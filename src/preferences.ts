@@ -140,6 +140,41 @@ export function persistScale(scale: number) {
   try { localStorage.setItem("bosscat.scale", String(clampScale(scale))); } catch { /* Keep resizing in this session. */ }
 }
 
+export function clampOpacity(value: number) {
+  return Number.isFinite(value) ? Math.min(1, Math.max(0.3, value)) : 1;
+}
+
+export function getInitialOpacity() {
+  try { const saved = localStorage.getItem("bosscat.opacity"); return saved?.trim() ? clampOpacity(Number(saved)) : 1; }
+  catch { return 1; }
+}
+
+export function persistOpacity(value: number) {
+  try { localStorage.setItem("bosscat.opacity", String(clampOpacity(value))); } catch { /* Keep this preference for the session. */ }
+}
+
+function readBooleanPreference(key: string, fallback: boolean) {
+  try {
+    const saved = localStorage.getItem(key);
+    return saved === "true" ? true : saved === "false" ? false : fallback;
+  } catch { return fallback; }
+}
+
+function persistBooleanPreference(key: string, enabled: boolean) {
+  try { localStorage.setItem(key, String(enabled)); } catch { /* Keep this preference for the session. */ }
+}
+
+export const getInitialFlip = () => readBooleanPreference("bosscat.flip", false);
+export const persistFlip = (enabled: boolean) => persistBooleanPreference("bosscat.flip", enabled);
+export const getInitialQuotaHud = () => readBooleanPreference("bosscat.quotaHud", true);
+export const persistQuotaHud = (enabled: boolean) => persistBooleanPreference("bosscat.quotaHud", enabled);
+export const getInitialGlobalHotkeys = () => readBooleanPreference("bosscat.globalHotkeys", true);
+export const persistGlobalHotkeys = (enabled: boolean) => persistBooleanPreference("bosscat.globalHotkeys", enabled);
+export const getInitialNotificationsEnabled = () => readBooleanPreference("bosscat.notifications", true);
+export const persistNotificationsEnabled = (enabled: boolean) => persistBooleanPreference("bosscat.notifications", enabled);
+export const getInitialTrayStatus = () => readBooleanPreference("bosscat.trayStatus", true);
+export const persistTrayStatus = (enabled: boolean) => persistBooleanPreference("bosscat.trayStatus", enabled);
+
 export function getInitialKnownAgents(): KnownAgentRegistry {
   try {
     const current = localStorage.getItem("bosscat.knownAgents");

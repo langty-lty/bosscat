@@ -128,3 +128,27 @@ describe("project nameplates and urgent desks", () => {
     expect(desk.props.className).toBe(`cat-desk${state === "waiting" || state === "error" ? ` is-${state}` : ""} settings-target`);
   });
 });
+
+
+describe("mirrored canvases and quota HUD", () => {
+  const props = { activeId: "first", language: "en" as const, live: true, onSelect: vi.fn(), onFocusSession: vi.fn() };
+  it.each([true, false])("forwards flip=%s to all canvases", (flip) => {
+    CatStage({ ...props, cats: [createCat("first"), createCat("second")], flip }).props.children.forEach((desk: any) => expect(desk.props.children[0].props.flip).toBe(flip));
+  });
+  it.each([["normal", 20], ["warn", 75], ["danger", 85]] as const)("renders %s quota text and its progress bar", (level, usedPercent) => {
+    const quotaBadges = { codex: { provider: "codex", level, usedPercent, compactText: `${usedPercent}% · 1h`, todayTokens: 10, estimatedCostUsd: 0 } };
+    const markup = renderToStaticMarkup(<CatStage {...props} cats={[createCat("first")]} quotaBadges={quotaBadges} />);
+    expect(markup).toContain(`class="quota-badge level-${level}">${usedPercent}% · 1h`);
+    expect(markup).toContain(`class="quota-bar level-${level}" aria-hidden="true" style="width:${usedPercent}%"`);
+  });
+  it("shows spending without a progress bar and never adds quotas to the resting pet", () => {
+    const quotaBadges = { codex: { provider: "codex", level: "normal" as const, compactText: "$0.12", todayTokens: 100, estimatedCostUsd: 0.12 } };
+    const markup = renderToStaticMarkup(<CatStage {...props} cats={[createCat("first")]} quotaBadges={quotaBadges} />);
+    expect(markup).toContain("$0.12"); expect(markup).not.toContain('class="quota-bar');
+    expect(renderToStaticMarkup(<CatStage {...props} cats={[createCat("bosscat-idle")]} quotaBadges={quotaBadges} />)).not.toContain('class="quota-badge');
+  });
+  it.each([[0, 4], [120, 100]])("clamps progress %s to %s percent", (usedPercent, width) => {
+    const quotaBadges = { codex: { provider: "codex", level: "danger" as const, usedPercent, compactText: "quota", todayTokens: 0, estimatedCostUsd: 0 } };
+    expect(renderToStaticMarkup(<CatStage {...props} cats={[createCat("first")]} quotaBadges={quotaBadges} />)).toContain(`style="width:${width}%"`);
+  });
+});

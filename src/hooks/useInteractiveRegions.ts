@@ -13,7 +13,7 @@ export function computeTightCanvasRect(rect: InteractiveRegion, dock: DockMode):
   }
 }
 
-const controls = ".session-pill, .alert-hit, .settings-panel, .boss-report, .toast";
+const controls = ".pomodoro-pill, .session-pill, .alert-hit, .settings-panel, .boss-report, .toast";
 export function collectInteractiveRegions(root: ParentNode, dock: DockMode, toolbarVisible: boolean): InteractiveRegion[] {
   const regions: InteractiveRegion[] = [];
   const add = (rect: InteractiveRegion, padding = 0) => {
@@ -80,7 +80,7 @@ export function useInteractiveRegions(rootRef: RefObject<HTMLElement | null>, do
     };
     const measure = () => {
       if (disposed) return;
-      const regions = collectInteractiveRegions(root, dock, hovered || toolbar?.matches(":focus-within") === true || toolbar?.matches(".is-expanded") === true);
+      const regions = collectInteractiveRegions(root, dock, hovered || toolbar?.matches(":focus-within") === true);
       const signature = JSON.stringify(regions);
       if (signature === lastSent.current) return;
       lastSent.current = signature;

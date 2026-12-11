@@ -1,6 +1,8 @@
 mod autostart;
 mod focus;
+mod hotkey;
 mod input_pulse;
+mod notify_os;
 mod passthrough;
 mod presence;
 mod report;
@@ -28,11 +30,40 @@ struct AppState {
     interactive_regions: Arc<Mutex<Vec<passthrough::InteractiveRegion>>>,
     cursor_events_ignored: AtomicBool,
     ghost_menu: MenuItem<tauri::Wry>,
+    tray: Mutex<Option<tauri::tray::TrayIcon<tauri::Wry>>>,
+    tray_status_enabled: Arc<AtomicBool>,
+    global_hotkeys_enabled: Arc<AtomicBool>,
     workers: Mutex<Vec<std::thread::JoinHandle<()>>>,
 }
 
 impl AppState {
-    fn shutdown(&self) {
+    fn refresh_tray(&self) -> Result<(), String> {
+        let sessions = self
+            .hub
+            .lock()
+            .map_err(|_| "Session hub unavailable")?
+            .list();
+        let (mac_title, tooltip) =
+            format_tray_status(&sessions, self.tray_status_enabled.load(Ordering::Relaxed));
+        let tray = self
+            .tray
+            .lock()
+            .map_err(|_| "System tray unavailable")?
+            .clone();
+        if let Some(tray) = tray {
+            #[cfg(target_os = "macos")]
+            let _ = tray.set_title(Some(&mac_title));
+            #[cfg(not(target_os = "macos"))]
+            let _ = mac_title;
+            tray.set_tooltip(Some(&tooltip))
+                .map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+
+    fn shutdown(&self, app: &tauri::AppHandle) {
+        hotkey::shutdown(app);
+        self.global_hotkeys_enabled.store(false, Ordering::Relaxed);
         self.stop.store(true, Ordering::Relaxed);
         if let Ok(mut workers) = self.workers.lock() {
             for worker in workers.drain(..) {
@@ -44,6 +75,77 @@ impl AppState {
             hub.save(true);
         }
     }
+}
+
+pub(crate) fn format_tray_status(
+    sessions: &[state::AgentSession],
+    enabled: bool,
+) -> (String, String) {
+    let mut waiting = 0;
+    let mut errors = 0;
+    let mut working = 0;
+    for session in sessions {
+        match session.state.as_str() {
+            "waiting" => waiting += 1,
+            "error" => errors += 1,
+            "coding" | "tool" | "thinking" => working += 1,
+            _ => {}
+        }
+    }
+    let title = if !enabled {
+        String::new()
+    } else if waiting > 0 {
+        format!(" ✋{waiting}")
+    } else if errors > 0 {
+        format!(" ⚠{errors}")
+    } else if working > 0 {
+        format!(" ⚡{working}")
+    } else {
+        String::new()
+    };
+    let mut tooltip = "BossCat".to_string();
+    for (count, label) in [
+        (working, "working"),
+        (waiting, "waiting"),
+        (errors, "error"),
+    ] {
+        if count > 0 {
+            tooltip.push_str(&format!(" · {count} {label}"));
+        }
+    }
+    (title, tooltip)
+}
+
+#[tauri::command]
+fn set_global_hotkeys(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+    enabled: bool,
+) -> Result<bool, String> {
+    let enabled = hotkey::set_enabled(&app, enabled)?;
+    state
+        .global_hotkeys_enabled
+        .store(enabled, Ordering::Relaxed);
+    Ok(enabled)
+}
+
+#[tauri::command]
+fn get_global_hotkeys(state: tauri::State<'_, AppState>) -> bool {
+    state.global_hotkeys_enabled.load(Ordering::Relaxed)
+}
+
+#[tauri::command]
+fn set_tray_status(state: tauri::State<'_, AppState>, enabled: bool) -> Result<bool, String> {
+    state.tray_status_enabled.store(enabled, Ordering::Relaxed);
+    state.refresh_tray()?;
+    Ok(enabled)
+}
+
+#[tauri::command]
+async fn send_system_notification(title: String, body: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || notify_os::send(&title, &body))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -157,6 +259,33 @@ fn apply_ghost_mode(
         .map_err(|e| e.to_string())?;
     menu_result.map_err(|e| e.to_string())?;
     Ok(enabled)
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+pub(crate) fn toggle_ghost_mode(app: &tauri::AppHandle) -> Result<(), String> {
+    let window = app
+        .get_webview_window("pet")
+        .ok_or("Pet window unavailable")?;
+    let state = app.state::<AppState>();
+    apply_ghost_mode(
+        app,
+        &window,
+        &state.ghost_mode,
+        !state.ghost_mode.load(Ordering::Relaxed),
+    )
+    .map(|_| ())
+}
+
+pub(crate) fn toggle_pet_visibility(app: &tauri::AppHandle) -> Result<(), String> {
+    let window = app
+        .get_webview_window("pet")
+        .ok_or("Pet window unavailable")?;
+    if window.is_visible().map_err(|e| e.to_string())? {
+        window.hide().map_err(|e| e.to_string())
+    } else {
+        window.show().map_err(|e| e.to_string())?;
+        window.set_focus().map_err(|e| e.to_string())
+    }
 }
 
 fn show_interactive_pet_window(
@@ -479,6 +608,10 @@ pub fn run() {
             set_follow_keyboard,
             set_ghost_mode,
             get_ghost_mode,
+            set_global_hotkeys,
+            get_global_hotkeys,
+            set_tray_status,
+            send_system_notification,
             set_interactive_regions,
             set_click_through,
             set_always_on_top,
@@ -492,6 +625,7 @@ pub fn run() {
             get_token_usage,
             get_hook_info,
             report::save_report_png,
+            report::save_character_pack,
             focus_session_window
         ])
         .setup(|app| {
@@ -509,6 +643,16 @@ pub fn run() {
             let handle = app.handle().clone();
             let notify: server::Notify = Arc::new(move || {
                 let _ = handle.emit("sessions-updated", ());
+                let app = handle.clone();
+                // Never make a producer wait for UI work, especially while the
+                // main thread joins producer threads during shutdown.
+                let _ = handle.run_on_main_thread(move || {
+                    if let Some(state) = app.try_state::<AppState>() {
+                        if let Err(error) = state.refresh_tray() {
+                            eprintln!("BossCat tray status update failed: {error}");
+                        }
+                    }
+                });
             });
             let port = std::env::var("BOSSCAT_PORT")
                 .ok()
@@ -567,6 +711,9 @@ pub fn run() {
                 interactive_regions,
                 cursor_events_ignored: AtomicBool::new(false),
                 ghost_menu: ghost.clone(),
+                tray: Mutex::new(None),
+                tray_status_enabled: Arc::new(AtomicBool::new(true)),
+                global_hotkeys_enabled: Arc::new(AtomicBool::new(false)),
                 workers: Mutex::new(workers),
             });
             let toggle = MenuItem::with_id(
@@ -615,14 +762,7 @@ pub fn run() {
                                 )
                                 .map(|_| ())
                             }
-                            "toggle" => (|| {
-                                if window.is_visible().map_err(|e| e.to_string())? {
-                                    window.hide().map_err(|e| e.to_string())
-                                } else {
-                                    window.show().map_err(|e| e.to_string())?;
-                                    window.set_focus().map_err(|e| e.to_string())
-                                }
-                            })(),
+                            "toggle" => toggle_pet_visibility(app),
                             "settings" => (|| {
                                 show_interactive_pet_window(app, &window)?;
                                 window.emit("open-settings", ()).map_err(|e| e.to_string())
@@ -645,7 +785,16 @@ pub fn run() {
             // Keep the requested explicit non-template setting on Tauri 2.13.
             #[allow(deprecated)]
             let tray = tray.icon_as_template(false);
-            tray.build(app)?;
+            let tray = tray.build(app)?;
+            let state = app.state::<AppState>();
+            *state.tray.lock().map_err(|_| "System tray unavailable")? = Some(tray);
+            state.refresh_tray()?;
+            match hotkey::set_enabled(app.handle(), true) {
+                Ok(enabled) => state
+                    .global_hotkeys_enabled
+                    .store(enabled, Ordering::Relaxed),
+                Err(error) => eprintln!("BossCat global shortcuts unavailable: {error}"),
+            }
             Ok(())
         })
         .build(tauri::generate_context!())
@@ -660,7 +809,7 @@ pub fn run() {
                 }
             }
             if matches!(event, tauri::RunEvent::Exit) {
-                app.state::<AppState>().shutdown();
+                app.state::<AppState>().shutdown(app);
             }
         });
 }
@@ -669,9 +818,79 @@ pub fn run() {
 mod tests {
     use super::{
         checked_dock, checked_size, clamp_window_position, detect_dock_from_rect,
-        position_before_resize, position_for_dock, DOCK_SNAP_THRESHOLD,
+        format_tray_status, position_before_resize, position_for_dock, DOCK_SNAP_THRESHOLD,
     };
     use tauri::{PhysicalPosition, PhysicalRect, PhysicalSize};
+
+    fn status_session(state: &str) -> crate::state::AgentSession {
+        serde_json::from_value(serde_json::json!({
+            "id": state, "provider": "codex", "name": "Cat", "state": state,
+            "intensity": 0.0, "tokensTotal": 0, "linesChanged": 0,
+            "toolCalls": 0, "activeSeconds": 0, "updatedAt": 0,
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn tray_status_prioritizes_waiting_then_error_then_working() {
+        let mut sessions: Vec<_> = [
+            "coding", "tool", "thinking", "waiting", "error", "idle", "done",
+        ]
+        .into_iter()
+        .map(status_session)
+        .collect();
+        assert_eq!(
+            format_tray_status(&sessions, true),
+            (
+                " ✋1".into(),
+                "BossCat · 3 working · 1 waiting · 1 error".into()
+            )
+        );
+        sessions.retain(|session| session.state != "waiting");
+        assert_eq!(format_tray_status(&sessions, true).0, " ⚠1");
+        sessions.retain(|session| session.state != "error");
+        assert_eq!(
+            format_tray_status(&sessions, true),
+            (" ⚡3".into(), "BossCat · 3 working".into())
+        );
+    }
+
+    #[test]
+    fn tray_status_idle_unknown_and_empty_do_not_take_menu_bar_space() {
+        for sessions in [
+            vec![],
+            vec![
+                status_session("idle"),
+                status_session("done"),
+                status_session("unknown"),
+            ],
+        ] {
+            for enabled in [true, false] {
+                assert_eq!(
+                    format_tray_status(&sessions, enabled),
+                    (String::new(), "BossCat".into())
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn tray_status_counts_all_waiting_and_error_sessions_and_keeps_tooltip_when_disabled() {
+        for (state, title, tooltip) in [
+            ("waiting", " ✋2", "BossCat · 2 waiting"),
+            ("error", " ⚠2", "BossCat · 2 error"),
+        ] {
+            let sessions = vec![status_session(state), status_session(state)];
+            assert_eq!(
+                format_tray_status(&sessions, true),
+                (title.into(), tooltip.into())
+            );
+            assert_eq!(
+                format_tray_status(&sessions, false),
+                (String::new(), tooltip.into())
+            );
+        }
+    }
 
     #[test]
     fn all_docks_snap_and_clamp_on_offset_monitor() {

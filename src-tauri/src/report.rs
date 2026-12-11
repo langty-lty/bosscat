@@ -1,6 +1,7 @@
 use tauri::{AppHandle, Manager};
 
 const MAX_PNG_BYTES: usize = 5 * 1024 * 1024;
+const MAX_PACK_BYTES: usize = 3 * 1024 * 1024;
 
 fn decode_base64(input: &str) -> Result<Vec<u8>, String> {
     if input.is_empty() || input.len() > MAX_PNG_BYTES.div_ceil(3) * 4 || input.len() % 4 != 0 {
@@ -43,9 +44,17 @@ fn decode_base64(input: &str) -> Result<Vec<u8>, String> {
 }
 
 fn safe_filename(filename: &str) -> Result<&str, String> {
+    safe_export_filename(filename, ".png")
+}
+
+fn safe_pack_filename(filename: &str) -> Result<&str, String> {
+    safe_export_filename(filename, ".bosscat.json")
+}
+
+fn safe_export_filename<'a>(filename: &'a str, suffix: &str) -> Result<&'a str, String> {
     let stem = filename
-        .strip_suffix(".png")
-        .ok_or("Filename must end in .png")?;
+        .strip_suffix(suffix)
+        .ok_or_else(|| format!("Filename must end in {suffix}"))?;
     if stem.is_empty()
         || filename.len() > 128
         || !stem
@@ -53,7 +62,7 @@ fn safe_filename(filename: &str) -> Result<&str, String> {
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
     {
         return Err(
-            "Use only letters, numbers, hyphens and underscores in the PNG filename".into(),
+            "Use only letters, numbers, hyphens and underscores in the filename stem".into(),
         );
     }
     let upper = stem.to_ascii_uppercase();
@@ -90,6 +99,77 @@ pub fn save_report_png(
 ) -> Result<String, String> {
     let filename = safe_filename(&filename)?;
     let bytes = png_bytes(&png_base64)?;
+    save_export(&app, filename, &bytes).map_err(|e| format!("Could not save report: {e}"))
+}
+
+fn validate_character_pack(pack_json: &str) -> Result<(), String> {
+    if pack_json.len() > MAX_PACK_BYTES {
+        return Err("Character pack exceeds 3 MB".into());
+    }
+    let pack: serde_json::Value =
+        serde_json::from_str(pack_json).map_err(|e| format!("Invalid character pack JSON: {e}"))?;
+    let object = pack.as_object().ok_or("Character pack must be an object")?;
+    if object.get("format").and_then(|v| v.as_str()) != Some("bosscat-character-v1") {
+        return Err("Unsupported character pack format".into());
+    }
+    if !object
+        .get("name")
+        .and_then(|v| v.as_str())
+        .is_some_and(|name| !name.trim().is_empty())
+    {
+        return Err("Character pack name must not be empty".into());
+    }
+    for key in ["idleImage", "codingImage", "codingAltImage", "alertImage"] {
+        let value = match object.get(key) {
+            Some(value) => value,
+            None if key != "idleImage" => continue,
+            None => return Err("Character pack requires idleImage".into()),
+        };
+        let image = value
+            .as_str()
+            .and_then(|image| image.strip_prefix("data:image/png;base64,"))
+            .ok_or_else(|| format!("{key} must be a base64 PNG data URL"))?;
+        png_bytes(image).map_err(|e| format!("Invalid {key}: {e}"))?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn save_character_pack(
+    app: AppHandle,
+    pack_json: String,
+    filename: String,
+) -> Result<String, String> {
+    let filename = safe_pack_filename(&filename)?;
+    validate_character_pack(&pack_json)?;
+    save_export(&app, filename, pack_json.as_bytes())
+        .map_err(|e| format!("Could not save character pack: {e}"))
+}
+
+fn write_new_export(
+    folder: &std::path::Path,
+    filename: &str,
+    bytes: &[u8],
+) -> Result<String, String> {
+    use std::io::Write;
+    std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
+    let path = folder.join(filename);
+    // Atomic exclusive creation also rejects existing symlinks and prevents a
+    // check-then-write race from replacing an earlier export.
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path)
+        .map_err(|e| e.to_string())?;
+    if let Err(error) = file.write_all(bytes).and_then(|()| file.sync_all()) {
+        drop(file);
+        let _ = std::fs::remove_file(&path);
+        return Err(error.to_string());
+    }
+    Ok(path.to_string_lossy().into_owned())
+}
+
+fn save_export(app: &AppHandle, filename: &str, bytes: &[u8]) -> Result<String, String> {
     let paths = app.path();
     let mut last_error = "No export folder is available".to_string();
     for folder in [
@@ -99,21 +179,14 @@ pub fn save_report_png(
     ] {
         let result = (|| -> Result<String, String> {
             let folder = folder.map_err(|e| e.to_string())?;
-            std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-            let path = folder.join(filename);
-            // Avoid replacing earlier exports; generated names include a timestamp.
-            if path.symlink_metadata().is_ok() {
-                return Err("A file with this name already exists. Try saving again.".into());
-            }
-            std::fs::write(&path, &bytes).map_err(|e| e.to_string())?;
-            Ok(path.to_string_lossy().into_owned())
+            write_new_export(&folder, filename, bytes)
         })();
         match result {
             Ok(path) => return Ok(path),
             Err(error) => last_error = error,
         }
     }
-    Err(format!("Could not save report: {last_error}"))
+    Err(last_error)
 }
 
 #[cfg(test)]
@@ -121,6 +194,130 @@ mod tests {
     use super::*;
 
     const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aZQAAAABJRU5ErkJggg==";
+
+    fn pack() -> serde_json::Value {
+        serde_json::json!({"format": "bosscat-character-v1", "name": "猫😺", "idleImage": format!("data:image/png;base64,{PNG}")})
+    }
+
+    #[test]
+    fn character_pack_accepts_required_and_optional_png_images() {
+        let mut value = pack();
+        assert!(validate_character_pack(&value.to_string()).is_ok());
+        for key in ["codingImage", "codingAltImage", "alertImage"] {
+            value[key] = value["idleImage"].clone();
+        }
+        assert!(validate_character_pack(&value.to_string()).is_ok());
+    }
+
+    #[test]
+    fn character_pack_rejects_missing_fields_wrong_types_and_formats() {
+        for json in ["null", "[]", "\"text\"", "{", "{}"] {
+            assert!(validate_character_pack(json).is_err());
+        }
+        for (key, invalid) in [
+            ("format", serde_json::json!("v2")),
+            ("name", serde_json::json!(" \n\t")),
+            ("name", serde_json::json!(1)),
+            ("idleImage", serde_json::Value::Null),
+        ] {
+            let mut value = pack();
+            value[key] = invalid;
+            assert!(
+                validate_character_pack(&value.to_string()).is_err(),
+                "{key}"
+            );
+        }
+        let mut value = pack();
+        value.as_object_mut().unwrap().remove("idleImage");
+        assert!(validate_character_pack(&value.to_string()).is_err());
+    }
+
+    #[test]
+    fn character_pack_rejects_scripts_non_png_and_malformed_images_in_every_slot() {
+        for key in ["idleImage", "codingImage", "codingAltImage", "alertImage"] {
+            for image in [
+                "javascript:alert(1)",
+                "<script>alert(1)</script>",
+                "data:image/svg+xml;base64,PHN2Zz4=",
+                "https://example.com/image.png",
+                "data:image/png;base64,TWFu",
+                "data:image/png;base64,AAAA",
+                "data:image/png;base64,",
+                "data:image/png;base64,!!!!",
+            ] {
+                let mut value = pack();
+                value[key] = serde_json::json!(image);
+                assert!(
+                    validate_character_pack(&value.to_string()).is_err(),
+                    "{key}: {image}"
+                );
+            }
+            let mut value = pack();
+            value[key] = serde_json::Value::Null;
+            assert!(validate_character_pack(&value.to_string()).is_err());
+        }
+    }
+
+    #[test]
+    fn character_pack_enforces_byte_size_before_parsing() {
+        let json = pack().to_string();
+        let mut boundary = json.clone();
+        boundary.push_str(&" ".repeat(MAX_PACK_BYTES - json.len()));
+        assert!(validate_character_pack(&boundary).is_ok());
+        boundary.push(' ');
+        assert!(validate_character_pack(&boundary)
+            .unwrap_err()
+            .contains("3 MB"));
+        assert!(
+            validate_character_pack(&"猫".repeat(MAX_PACK_BYTES / 3 + 1))
+                .unwrap_err()
+                .contains("3 MB")
+        );
+    }
+
+    #[test]
+    fn pack_filename_is_portable_and_cannot_escape_export_folder() {
+        assert_eq!(
+            safe_pack_filename("Cat_2-dark.bosscat.json").unwrap(),
+            "Cat_2-dark.bosscat.json"
+        );
+        for name in [
+            ".bosscat.json",
+            "../a.bosscat.json",
+            "a/b.bosscat.json",
+            "a\\b.bosscat.json",
+            "a b.bosscat.json",
+            "a.json",
+            "a.BOSSCAT.JSON",
+            "a:stream.bosscat.json",
+            "a\0.bosscat.json",
+            "中文.bosscat.json",
+            "CON.bosscat.json",
+            "prn.bosscat.json",
+            "COM9.bosscat.json",
+            "lpt1.bosscat.json",
+        ] {
+            assert!(safe_pack_filename(name).is_err(), "{name}");
+        }
+        assert!(safe_pack_filename(&format!("{}.bosscat.json", "a".repeat(116))).is_err());
+        assert!(safe_pack_filename(&format!("{}.bosscat.json", "a".repeat(115))).is_ok());
+    }
+
+    #[test]
+    fn export_never_replaces_an_existing_file() {
+        let directory = std::env::temp_dir().join(format!(
+            "bosscat-export-{}-{}",
+            std::process::id(),
+            crate::state::now_ms()
+        ));
+        write_new_export(&directory, "cat.bosscat.json", b"original").unwrap();
+        assert!(write_new_export(&directory, "cat.bosscat.json", b"replacement").is_err());
+        assert_eq!(
+            std::fs::read(directory.join("cat.bosscat.json")).unwrap(),
+            b"original"
+        );
+        std::fs::remove_dir_all(directory).unwrap();
+    }
 
     #[test]
     fn decodes_base64_with_all_padding_forms() {

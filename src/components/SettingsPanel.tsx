@@ -1,13 +1,20 @@
 import { useEffect, useRef, useState } from "react";
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import { POMODORO_PRESETS, type usePomodoro } from "../hooks/usePomodoro";
 import { SKIN_IDS } from "../cat/skins";
 import { getCharacterSkin } from "../cat/characters";
 import { DOCK_MODES, type DockMode, MASCOT_CHARACTER_IDS, AI_GIRL_CHARACTER_IDS, normalizeProvider, type CatSkinId, type CharacterId, type HookConnectionInfo } from "../types/agent";
 import { translations, type Language } from "../i18n";
 import { getAgentKey, getSlotAppearance, LAYOUT_ROW_MODES, MAX_CATS_OPTIONS, MAX_DESK_CATS, mergeKnownAgents, removeSlotAppearance, setSlotAppearance, type KnownAgentRegistry, type LayoutRows, type MaxCats } from "../preferences";
 import type { DemoCat } from "../demo/scenarios";
-import { characterPalettes, deleteCustomCharacter, fallbackCustomReferences, getCustomCharacters, isCustomCharacterId, MAX_CUSTOM_CHARACTERS, prepareCustomPngDataUrl, saveCustomCharacter } from "../cat/customCharacters";
+import { characterPackFilename, serializeCharacterPack, importCharacterPackJson, type CustomCharacter, characterPalettes, deleteCustomCharacter, fallbackCustomReferences, getCustomCharacters, isCustomCharacterId, MAX_CUSTOM_CHARACTERS, prepareCustomPngDataUrl, saveCustomCharacter } from "../cat/customCharacters";
 
 interface Props {
+  onOpenReport?: () => void;
+  opacity?: number; onOpacity?: (opacity: number) => void; flip?: boolean; onFlip?: () => void;
+  pomodoro?: ReturnType<typeof usePomodoro>;
+  quotaHud?: boolean; onQuotaHud?: () => void; globalHotkeys?: boolean; onGlobalHotkeys?: () => void;
+  notificationsEnabled?: boolean; onNotificationsEnabled?: () => void; trayStatus?: boolean; onTrayStatus?: () => void;
   cats?: DemoCat[]; activeId?: string; onSelect?: (id: string) => void;
   mergeSameAgent?: boolean; onMergeSameAgent?: (enabled: boolean) => void; onlineAgentCounts?: Record<string, number>;
   activeOnly?: boolean; onActiveOnly?: (enabled: boolean) => void;
@@ -68,6 +75,33 @@ export function SettingsPanel(props: Props) {
     } catch (error) { setImportError(String(error)); }
     finally { setImporting(false); }
   }
+  async function exportCharacter(entry: CustomCharacter) {
+    try {
+      const packJson = serializeCharacterPack(entry);
+      const filename = characterPackFilename(entry.name);
+      let savedPath = filename;
+      if (isTauri()) savedPath = await invoke<string>("save_character_pack", { packJson, filename });
+      else {
+        const url = URL.createObjectURL(new Blob([packJson], { type: "application/json" }));
+        const link = document.createElement("a");
+        link.href = url; link.download = filename;
+        try { document.body.appendChild(link); link.click(); }
+        finally { link.remove(); window.setTimeout(() => URL.revokeObjectURL(url), 0); }
+      }
+      props.onNotify(`${zh ? "已导出皮肤包" : "Exported skin pack"}: ${savedPath}`);
+    } catch (error) { props.onNotify(String(error)); }
+  }
+  async function importPack(input: HTMLInputElement) {
+    const file = input.files?.[0];
+    if (!file || importing) return;
+    setImporting(true); setImportError("");
+    try {
+      const created = await importCharacterPackJson(await file.text());
+      setCustomCharacters(getCustomCharacters()); props.onCharacter(created.id);
+      props.onNotify(`${zh ? "已导入皮肤包" : "Imported skin pack"}: ${created.name}`);
+    } catch (error) { setImportError(String(error)); }
+    finally { setImporting(false); input.value = ""; }
+  }
   function removeCharacter(id: CharacterId) {
     try {
       deleteCustomCharacter(id); setCustomCharacters(getCustomCharacters());
@@ -79,7 +113,7 @@ export function SettingsPanel(props: Props) {
     } catch (error) { props.onNotify(String(error)); }
   }
   return <aside className="settings-panel" ref={panel} role="dialog" aria-labelledby="settings-title" tabIndex={-1} onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); props.onClose(); } }}>
-    <header className="settings-header"><h2 id="settings-title">{t.settings}</h2><button className="icon-button" onClick={props.onClose} aria-label={zh ? "关闭设置" : "Close settings"}>×</button></header>
+    <header className="settings-header"><h2 id="settings-title">{t.settings}</h2><div className="settings-header-actions">{props.onOpenReport && <button type="button" className="header-report-button" onClick={props.onOpenReport} title={t.reportTitle}>{t.report}</button>}<button className="icon-button" onClick={props.onClose} aria-label={zh ? "关闭设置" : "Close settings"}>×</button></div></header>
     <div className="settings-tabs" role="tablist" aria-label={t.settings} onKeyDown={(event) => {
       const index = tabs.indexOf(tab);
       const next = event.key === "ArrowRight" ? (index + 1) % 4 : event.key === "ArrowLeft" ? (index + 3) % 4 : event.key === "Home" ? 0 : event.key === "End" ? 3 : -1;
@@ -93,19 +127,24 @@ export function SettingsPanel(props: Props) {
         {canHideActive && <button className="hide-active" aria-label={`${t.hideAI} ${active?.session.name}`} aria-pressed={false} title={t.hideAITitle} onClick={() => props.onToggleHidden(activeKey)}>{t.hideAI}</button>}
       </div>}
       <div className="character-tabs" role="group" aria-label={t.cast}>{groups.map(([id, , ids]) => <button key={id} aria-pressed={group === id} aria-controls="character-choices" onClick={() => setGroup(id)}>{id === "mascots" ? (zh ? "萌宠" : "Mascots") : (zh ? "AI 娘" : "AI Girls")} ({ids.length})</button>)}<button aria-pressed={group === "custom"} aria-controls="character-choices" onClick={() => setGroup("custom")}>{zh ? "自定义" : "Custom"} ({customCharacters.length})</button></div>
-      <div id="character-choices" className="character-pills">{group === "custom" ? customCharacters.map((entry) => <span className="custom-character-pill" key={entry.id}><button aria-pressed={props.character === entry.id} onClick={() => props.onCharacter(entry.id)}><img src={entry.idleImage} alt="" />{entry.name}</button><button aria-label={`${zh ? "删除" : "Delete"} ${entry.name}`} onClick={() => removeCharacter(entry.id)}>×</button></span>) : (group === "mascots" ? MASCOT_CHARACTER_IDS : AI_GIRL_CHARACTER_IDS).map((id) => <button key={id} aria-pressed={props.character === id} title={t.characterHints[id]} onClick={() => props.onCharacter(id)}>{t.characters[id]}</button>)}</div>
+      <div id="character-choices" className="character-pills">{group === "custom" ? customCharacters.map((entry) => <span className="custom-character-pill" key={entry.id}><button aria-pressed={props.character === entry.id} onClick={() => props.onCharacter(entry.id)}><img src={entry.idleImage} alt="" />{entry.name}</button><button type="button" aria-label={`${zh ? "导出" : "Export"} ${entry.name}`} onClick={() => void exportCharacter(entry)}>↓</button><button aria-label={`${zh ? "删除" : "Delete"} ${entry.name}`} onClick={() => removeCharacter(entry.id)}>×</button></span>) : (group === "mascots" ? MASCOT_CHARACTER_IDS : AI_GIRL_CHARACTER_IDS).map((id) => <button key={id} aria-pressed={props.character === id} title={t.characterHints[id]} onClick={() => props.onCharacter(id)}>{t.characters[id]}</button>)}</div>
       {group === "custom" && <details className="custom-import"><summary>+ {zh ? "导入 PNG 角色" : "Import PNG character"}</summary><form onSubmit={(event) => void importCharacter(event)}>
         <label>{zh ? "角色名称" : "Character name"}<input aria-label={zh ? "角色名称" : "Character name"} required maxLength={40} placeholder={zh ? "我家橘猫 / 卡皮巴拉" : "My orange cat / Capybara"} value={characterName} onChange={(event) => setCharacterName(event.target.value)} /></label>
         {(["idleImage", "codingImage", "codingAltImage", "alertImage"] as const).map((key, i) => <label key={key}>{(zh ? ["待机图 (PNG)", "敲键盘图（可选）", "敲键盘备用图（可选）", "提醒图（可选）"] : ["Idle image (PNG)", "Coding image (optional)", "Alternate coding image (optional)", "Alert image (optional)"])[i]}<input aria-label={key} type="file" accept="image/png,image/webp,image/gif,image/jpeg" required={i === 0} onChange={(event) => { const file = event.target.files?.[0]; setUploads((current) => ({ ...current, [key]: file })); }} /></label>)}
         <p>{zh ? "自动缩小至 256 × 256 PNG · 最多 8 个角色" : "Resized to 256 × 256 PNG · Up to 8 characters"}</p>
-        {importError && <p role="alert">{importError}</p>}<button type="submit" disabled={importing || customCharacters.length >= MAX_CUSTOM_CHARACTERS}>{importing ? (zh ? "导入中…" : "Importing…") : (zh ? "保存并启用" : "Save & activate")}</button>
+        <button type="submit" disabled={importing || customCharacters.length >= MAX_CUSTOM_CHARACTERS}>{importing ? (zh ? "导入中…" : "Importing…") : (zh ? "保存并启用" : "Save & activate")}</button>
       </form></details>}
+      {group === "custom" && <><label className="skin-pack-import">{zh ? "导入皮肤包 (.bosscat.json)" : "Import skin pack (.bosscat.json)"}<input type="file" accept=".json,application/json" disabled={importing || customCharacters.length >= MAX_CUSTOM_CHARACTERS} aria-label={zh ? "导入皮肤包" : "Import skin pack"} onChange={(event) => void importPack(event.currentTarget)} /></label>{importError && <p role="alert">{importError}</p>}</>}
       <div className="palette-dots" role="group" aria-label={t.palette}>{SKIN_IDS.map((id) => <button className="palette-dot" key={id} aria-label={characterPalettes(props.character, props.language)[id]} title={characterPalettes(props.character, props.language)[id]} aria-pressed={props.skin === id} style={{ background: getCharacterSkin(props.character, id).fur }} onClick={() => props.onSkin(id)} />)}</div>
     </section>}
     {tab === "layout" && <section className="settings-section">
       <div className="setting-row"><label htmlFor="pet-scale">{zh ? "尺寸" : "Size"}</label><output htmlFor="pet-scale">{Math.round(props.scale * 100)}%</output></div>
       <div className="size-presets">{[[0.55, zh ? "迷你" : "Mini"], [0.75, zh ? "小" : "Small"], [1, zh ? "中" : "Medium"], [1.3, zh ? "大" : "Large"]].map(([scale, label]) => <button key={scale} aria-pressed={Math.abs(props.scale - Number(scale)) < 0.005} onClick={() => props.onScale(Number(scale))}>{label} <span>{Number(scale) * 100}%</span></button>)}</div>
       <input id="pet-scale" className="scale-slider" aria-label={zh ? "尺寸" : "Size"} type="range" min="35" max="160" value={Math.round(props.scale * 100)} onPointerDown={props.onScaleDragStart} onPointerUp={props.onScaleDragEnd} onPointerCancel={props.onScaleDragEnd} onLostPointerCapture={props.onScaleDragEnd} onMouseUp={props.onScaleDragEnd} onBlur={props.onScaleDragEnd} onChange={(event) => props.onScale(Number(event.target.value) / 100)} />
+      <div className="setting-row"><label htmlFor="pet-opacity">{t.opacity}</label><output htmlFor="pet-opacity">{Math.round((props.opacity ?? 1) * 100)}%</output></div>
+      <input id="pet-opacity" className="scale-slider" aria-label={t.opacity} type="range" min="30" max="100" value={Math.round((props.opacity ?? 1) * 100)} onChange={(event) => props.onOpacity?.(Number(event.target.value) / 100)} />
+      <button type="button" className="flip-switch" role="switch" aria-checked={props.flip ?? false} onClick={props.onFlip}>{t.flip}<span aria-hidden="true">{props.flip ? "●" : "○"}</span></button>
+      <div className="pomodoro-controls" role="group" aria-label={t.pomodoro}><span>☕ {t.pomodoro}</span><div>{props.pomodoro?.running ? <><output>☕ {props.pomodoro.formatted}</output><button type="button" onClick={props.pomodoro.togglePause}>{props.pomodoro.paused ? t.resume : t.pause}</button><button type="button" onClick={props.pomodoro.reset}>{t.pomodoroReset}</button></> : POMODORO_PRESETS.map((minutes) => <button type="button" key={minutes} onClick={() => props.pomodoro?.start(minutes)}>{minutes}m</button>)}</div></div>
       <div className="dock-control"><label>{zh ? "停靠位置" : "Dock"}</label><div className="dock-pills" role="group" aria-label={zh ? "停靠位置" : "Dock"}>{DOCK_MODES.map((mode, i) => <button key={mode} aria-pressed={(props.dock ?? "free") === mode} onClick={() => props.onDock?.(mode)}>{(zh ? ["自由", "贴底", "贴顶", "贴左", "贴右"] : ["Free", "Bottom", "Top", "Left", "Right"])[i]}</button>)}</div></div>
       <div className="layout-options">
         <div><label>{t.layoutRows}</label><div className="layout-row-pills" role="group" aria-label={t.layoutRows}>{LAYOUT_ROW_MODES.map((mode) => <button key={mode} aria-pressed={(props.layoutRows ?? "single") === mode} onClick={() => props.onLayoutRows?.(mode)}>{t.rowModes[mode]}</button>)}</div></div>
@@ -158,6 +197,12 @@ export function SettingsPanel(props: Props) {
         <button role="switch" aria-checked={props.followKeyboard ?? true} title={t.followKeyboardTitle} onClick={props.onFollowKeyboard}>{t.followKeyboard}<span aria-hidden="true">{props.followKeyboard ?? true ? "●" : "○"}</span></button>
         <button role="switch" aria-checked={props.autostart ?? false} title={t.autostartTitle} disabled={props.windowBusy} onClick={props.onAutostart}>{t.autostart}<span aria-hidden="true">{props.autostart ? "●" : "○"}</span></button>
         <button role="switch" aria-checked={props.ghostMode ?? false} title={t.ghostModeTitle} disabled={props.windowBusy} onClick={props.onGhostMode}>{t.ghostMode}<span aria-hidden="true">{props.ghostMode ? "●" : "○"}</span></button>
+        {([
+          [t.quotaHud, t.quotaHudTitle, props.quotaHud ?? true, props.onQuotaHud],
+          [t.globalHotkeys, t.globalHotkeysTitle, props.globalHotkeys ?? true, props.onGlobalHotkeys],
+          [t.notifications, t.notificationsTitle, props.notificationsEnabled ?? true, props.onNotificationsEnabled],
+          [t.trayStatus, t.trayStatusTitle, props.trayStatus ?? true, props.onTrayStatus],
+        ] as const).map(([label, title, enabled, onClick]) => <button type="button" key={label} role="switch" aria-checked={enabled} title={title} onClick={onClick}>{label}<span aria-hidden="true">{enabled ? "●" : "○"}</span></button>)}
         <button onClick={props.onLanguage} aria-label={t.language}>中 / EN</button>
         <button disabled={props.windowBusy} onClick={props.onReset}>{t.reset}</button>
       </div>

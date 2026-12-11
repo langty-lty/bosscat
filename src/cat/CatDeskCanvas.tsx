@@ -10,16 +10,16 @@ import { deskCanvasSize } from "../preferences";
 import { drawDocked, dockAlertRect } from "./drawDocked";
 import { characterName, characterPalettes, drawCustomCharacterDocked, isCustomCharacterId } from "./customCharacters";
 
-interface Props { session: AgentSession; skin: CatSkinId; character: CharacterId; language: Language; scale?: number; dock?: DockMode; pettedUntil?: number; banterText?: string; onPet?: (session: AgentSession) => void; onDragEnd?: () => void; onFocusSession: (session: AgentSession) => void }
+interface Props { session: AgentSession; skin: CatSkinId; character: CharacterId; language: Language; scale?: number; dock?: DockMode; pettedUntil?: number; banterText?: string; flip?: boolean; onPet?: (session: AgentSession) => void; onDragEnd?: () => void; onFocusSession: (session: AgentSession) => void }
 
-export function CatDeskCanvas({ session, skin, character, language, scale = 1, dock = "free", pettedUntil = 0, banterText, onPet, onDragEnd, onFocusSession }: Props) {
+export function CatDeskCanvas({ session, skin, character, language, scale = 1, dock = "free", pettedUntil = 0, banterText, flip = false, onPet, onDragEnd, onFocusSession }: Props) {
   const t = translations[language];
   const { width: canvasWidth, height: canvasHeight } = deskCanvasSize(dock);
   const alert = dockAlertRect(dock);
   const canvas = useRef<HTMLCanvasElement>(null);
   const cancelPendingDrag = useRef<(() => void) | undefined>(undefined);
-  const current = useRef({ session, skin, character, language, scale, dock, pettedUntil, banterText });
-  current.current = { session, skin, character, language, scale, dock, pettedUntil, banterText };
+  const current = useRef({ session, skin, character, language, scale, dock, pettedUntil, banterText, flip });
+  current.current = { session, skin, character, language, scale, dock, pettedUntil, banterText, flip };
 
   useEffect(() => {
     const element = canvas.current;
@@ -44,7 +44,7 @@ export function CatDeskCanvas({ session, skin, character, language, scale = 1, d
       ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0); ctx.clearRect(0, 0, width / (dpr * scale), height / (dpr * scale));
       updateParticles(animation, active, now / 1000, dt, current.current.pettedUntil);
       const draw = isCustomCharacterId(current.current.character) ? drawCustomCharacterDocked : drawDocked;
-      draw(ctx, current.current.dock, active, getCharacterSkin(current.current.character, fur), now / 1000, animation, media.matches, current.current.language, current.current.character, current.current.pettedUntil, current.current.banterText);
+      draw(ctx, current.current.dock, active, getCharacterSkin(current.current.character, fur), now / 1000, animation, media.matches, current.current.language, current.current.character, current.current.pettedUntil, current.current.banterText, current.current.flip);
       if (active.state === "coding") soundEngine.tick(now, active.intensity);
     };
     frame = requestAnimationFrame(paint);

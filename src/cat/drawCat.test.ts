@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { drawCat, updateParticles, type CatAnimation } from "./drawCat";
+import { CAT_WIDTH, drawCat, updateParticles, type CatAnimation } from "./drawCat";
 import { getSkin, SKIN_IDS } from "./skins";
 import { createCat } from "../demo/scenarios";
 import type { Language } from "../i18n";
@@ -8,6 +8,63 @@ import { getCharacterSkin } from "./characters";
 
 beforeEach(() => vi.stubGlobal("Path2D", class { constructor(public path: string) { expect(path).not.toMatch(/NaN|undefined|Infinity/); } }));
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+function flipContext() {
+  type Matrix = [number, number, number, number, number, number];
+  let matrix: Matrix = [1, 0, 0, 1, 0, 0];
+  const stack: Matrix[] = [];
+  const texts: { value: string; x: number; y: number; matrix: Matrix }[] = [];
+  const geometry: Matrix[] = [];
+  const transforms: [number, number][] = [];
+  const ctx = new Proxy({} as Record<string, any>, {
+    get(target, key: string) {
+      if (key in target) return target[key];
+      if (key === "save") return () => stack.push([...matrix]);
+      if (key === "restore") return () => { matrix = stack.pop()!; };
+      if (key === "translate") return (x: number, y: number) => { const [a, b, c, d, e, f] = matrix; matrix = [a, b, c, d, e + a * x + c * y, f + b * x + d * y]; };
+      if (key === "scale") return (x: number, y: number) => { transforms.push([x, y]); matrix = [matrix[0] * x, matrix[1] * x, matrix[2] * y, matrix[3] * y, matrix[4], matrix[5]]; };
+      if (key === "rotate") return (angle: number) => { const [a, b, c, d, e, f] = matrix; const cos = Math.cos(angle), sin = Math.sin(angle); matrix = [a * cos + c * sin, b * cos + d * sin, c * cos - a * sin, d * cos - b * sin, e, f]; };
+      if (key === "fillText") return (value: string, x: number, y: number) => texts.push({ value, x, y, matrix: [...matrix] });
+      if (key === "fill") return () => geometry.push([...matrix]);
+      if (key === "createRadialGradient" || key === "createLinearGradient") return () => ({ addColorStop() {} });
+      return () => {};
+    },
+  }) as unknown as CanvasRenderingContext2D;
+  return { ctx, texts, geometry, transforms, stack };
+}
+
+describe("readable horizontal reflection", () => {
+  it.each(CHARACTER_IDS)("reflects %s and its desk while leaving all drawn glyphs readable", (character) => {
+    for (const state of AGENT_STATES) {
+      const { session } = createCat("flip", "codex", state, 0.8, character);
+      session.toolName = "Search";
+      const frame = flipContext();
+      const animation: CatAnimation = { particles: [{ kind: "chip", text: "lib.rs", x: 100, y: 80, vx: 0, vy: 0, life: 1, maxLife: 2, size: 3, color: "#fff" }], state, enteredAt: 0, lastSpawn: 0 };
+      drawCat(frame.ctx, session, getCharacterSkin(character, "tuxedo"), 0, animation, true, "en", character, false, 0, "Friendly banter", true);
+      expect(frame.transforms).toContainEqual([-1, 1]);
+      expect(frame.geometry.some((matrix) => matrix[0] < 0)).toBe(true);
+      expect(frame.stack).toHaveLength(0);
+      for (const { matrix } of frame.texts) {
+        expect(matrix[0]).toBeGreaterThan(0);
+        expect(matrix[0] * matrix[3] - matrix[1] * matrix[2]).toBeGreaterThan(0);
+      }
+      if (state === "tool") expect(frame.texts.some(({ value }) => value === "⌕ Search")).toBe(true);
+      const particle = frame.texts.find(({ value }) => value === "lib.rs")!;
+      expect(particle.matrix[4]).toBe(CAT_WIDTH - 100);
+      expect(particle.matrix[5]).toBe(81);
+      const overlay = frame.texts.find(({ value }) => value === (state === "waiting" ? "Needs your approval!" : "Friendly banter"))!;
+      expect(overlay.matrix).toEqual([1, 0, 0, 1, 0, 0]);
+    }
+  });
+  it("defaults to the original direction and balances head-only mirror state", () => {
+    const { session } = createCat("head", "codex", "idle");
+    const animation: CatAnimation = { particles: [], state: "idle", enteredAt: 0, lastSpawn: 0 };
+    const normal = flipContext(); drawCat(normal.ctx, session, getSkin("tuxedo"), 0, animation, true);
+    expect(normal.transforms).not.toContainEqual([-1, 1]);
+    const head = flipContext(); drawCat(head.ctx, session, getSkin("tuxedo"), 0, animation, true, "en", "cyber-cat", true, 0, undefined, true);
+    expect(head.transforms).toContainEqual([-1, 1]); expect(head.stack).toHaveLength(0);
+  });
+});
 
 describe("canvas speech localization", () => {
   it("spawns one pink/gold heart burst per pet, keeps it across state changes, and expires it", () => {

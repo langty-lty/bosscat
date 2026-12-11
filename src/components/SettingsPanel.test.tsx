@@ -31,7 +31,9 @@ describe("compact settings", () => {
     const markup = renderToStaticMarkup(<SettingsPanel language="en" scale={1} character={entry.id} skin="tuxedo" knownAgents={recognized} sound={false} pinned windowBusy={false} liveError="" onScale={noop} onScaleDragStart={noop} onScaleDragEnd={noop} onCharacter={noop} onSkin={noop} onKnownAgents={noop} onToggleHidden={noop} onSound={noop} onPin={noop} onLanguage={noop} onReset={noop} onClose={noop} onNotify={noop} />);
     expect(markup).toContain("Custom (1)"); expect(markup).toContain("My orange cat");
     expect(markup).toContain("Import PNG character"); expect(markup).toContain('aria-label="Delete My orange cat"');
-    expect(markup.match(/type="file"/g)).toHaveLength(4);
+    expect(markup.match(/type="file"/g)).toHaveLength(5);
+    expect(markup).toContain('aria-label="Export My orange cat"');
+    expect(markup).toContain('aria-label="Import skin pack"');
     expect(markup).toContain("Save &amp; activate");
     expect(markup).not.toContain("undefined");
   });

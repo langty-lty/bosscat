@@ -1,6 +1,12 @@
 export type Language = "zh-CN" | "en";
 
 const zh = {
+  opacity: "不透明度", flip: "水平镜像", pomodoro: "咖啡专注", pomodoroToggleTitle: "点击暂停 / 继续咖啡专注",
+  pause: "暂停", resume: "继续", pomodoroReset: "重置", coffeeBreak: "♡ ☕ 专注结束，喝杯咖啡休息一下！",
+  quotaHud: "额度条", quotaHudTitle: "桌面铭牌显示实时额度进度与花费", quotaWarning: "☕ 额度已用 {percent}%，留意限流，休息一下吧！",
+  globalHotkeys: "全局热键", globalHotkeysTitle: "⌥/Alt+Shift+G 切换鼠标穿透 · ⌥/Alt+Shift+B 显示/隐藏",
+  notifications: "系统通知", notificationsTitle: "AI 待审批、报错或 30 秒以上任务完成时发送系统提醒",
+  trayStatus: "菜单栏战况", trayStatusTitle: "在菜单栏 / 托盘实时显示运行中 ⚡ 与待审批 ✋ 数量",
   settings: "设置", waitingForAI: "等待 AI 开工",
   settingsTabs: { cast: "形象", layout: "布局", ais: "AI", prefs: "设置" },
   layoutRows: "排列", rowModes: { single: "单排", multi: "多排" }, maxCats: "最多显示",
@@ -57,6 +63,12 @@ const zh = {
 };
 
 const en: typeof zh = {
+  opacity: "Opacity", flip: "Flip", pomodoro: "Coffee focus", pomodoroToggleTitle: "Click to pause / resume coffee focus",
+  pause: "Pause", resume: "Resume", pomodoroReset: "Reset", coffeeBreak: "♡ ☕ Focus complete. Time for a coffee break!",
+  quotaHud: "Quota HUD", quotaHudTitle: "Show live quota progress and spending on nameplates", quotaWarning: "☕ {percent}% of quota used. Watch for rate limits and take a break!",
+  globalHotkeys: "Hotkeys", globalHotkeysTitle: "⌥/Alt+Shift+G toggle click-through · ⌥/Alt+Shift+B show/hide",
+  notifications: "Alerts", notificationsTitle: "Notify when AI needs approval, errors, or completes a task lasting 30 seconds or more",
+  trayStatus: "Tray status", trayStatusTitle: "Show running ⚡ and approval ✋ counts in the menu bar / tray",
   settings: "Settings", waitingForAI: "Waiting for AI",
   settingsTabs: { cast: "Cast", layout: "Layout", ais: "AIs", prefs: "Prefs" },
   layoutRows: "Rows", rowModes: { single: "Single row", multi: "Multi-row" }, maxCats: "Max pets",

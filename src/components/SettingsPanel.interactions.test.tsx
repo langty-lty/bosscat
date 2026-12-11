@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { SettingsPanel } from "./SettingsPanel";
 import { createCat } from "../demo/scenarios";
 import { getInitialKnownAgents, getSlotAppearance, mergeKnownAgents, setAgentHidden, setSlotAppearance, type KnownAgentRegistry } from "../preferences";
@@ -7,8 +8,10 @@ import { CHARACTER_IDS, DOCK_MODES, type CharacterId, type CatSkinId } from "../
 import { translations } from "../i18n";
 import * as custom from "../cat/customCharacters";
 
+vi.mock("@tauri-apps/api/core", () => ({ isTauri: vi.fn(() => false), invoke: vi.fn().mockResolvedValue("/tmp/cat.bosscat.json") }));
+
 const hooks = vi.hoisted(() => ({ index: 0, slots: [] as any[] }));
-afterEach(() => { hooks.slots = []; hooks.index = 0; vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+afterEach(() => { hooks.slots = []; hooks.index = 0; vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.clearAllMocks(); vi.mocked(isTauri).mockReturnValue(false); });
 vi.mock("react", async (original) => ({
   ...await original<typeof import("react")>(),
   useState: (initial: unknown) => {
@@ -36,6 +39,7 @@ function panel(overrides: Partial<Parameters<typeof SettingsPanel>[0]> = {}, tab
     language: "en" as const, scale: 1, dock: "right" as const, onDock: vi.fn(), character: "whale" as const, skin: "tuxedo" as const,
     knownAgents: recognized, onlineAgentKeys: ["dsh"], sound: false, pinned: true, windowBusy: false, liveError: "",
     cats: [createCat("first", "gemini"), createCat("second", "codex")], activeId: "second", onSelect: vi.fn(),
+    onQuotaHud: vi.fn(), onGlobalHotkeys: vi.fn(), onNotificationsEnabled: vi.fn(), onTrayStatus: vi.fn(),
     banterEnabled: true, followKeyboard: true, autostart: false, ghostMode: false,
     onBanter: vi.fn(), onFollowKeyboard: vi.fn(), onAutostart: vi.fn(), onGhostMode: vi.fn(),
     onScale: vi.fn(), onScaleDragStart: vi.fn(), onScaleDragEnd: vi.fn(), onCharacter: vi.fn(), onSkin: vi.fn(),
@@ -319,9 +323,9 @@ describe("compact settings pages", () => {
   });
   it.each(["en", "zh-CN"] as const)("renders all preferences and only keeps the collapsed Hooks section in %s", (language) => {
     const { props, tree } = panel({ language }, "prefs");
-    const buttons = byClass(tree, "preference-buttons").props.children;
-    expect(buttons).toHaveLength(8);
-    const handlers = [props.onSound, props.onPin, props.onBanter, props.onFollowKeyboard, props.onAutostart, props.onGhostMode, props.onLanguage, props.onReset];
+    const buttons = byClass(tree, "preference-buttons").props.children.flat();
+    expect(buttons).toHaveLength(12);
+    const handlers = [props.onSound, props.onPin, props.onBanter, props.onFollowKeyboard, props.onAutostart, props.onGhostMode, props.onQuotaHud, props.onGlobalHotkeys, props.onNotificationsEnabled, props.onTrayStatus, props.onLanguage, props.onReset];
     buttons.forEach((button: any, i: number) => { button.props.onClick(); expect(handlers[i]).toHaveBeenCalledOnce(); });
     expect(buttons.slice(0, 6).map((button: any) => button.props["aria-checked"])).toEqual([false, true, true, true, false, false]);
     expect(buttons.slice(0, 6).every((button: any) => button.props.role === "switch" && button.props.title.length > 0)).toBe(true);
@@ -416,5 +420,78 @@ describe("layout, activity and Codex Notify controls", () => {
     button.props.onClick(); await Promise.resolve();
     expect(props.onNotify).toHaveBeenCalledWith(translations.en.clipboardUnavailable);
     expect(find(tree, (node) => node.type === "pre").props.children).toContain(info.codexNotifySnippet);
+  });
+});
+
+
+describe("desktop additions", () => {
+  it.each(["en", "zh-CN"] as const)("opens report from the header and retains the author contact in %s", async (language) => {
+    const onOpenReport = vi.fn(); const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    const { props, tree } = panel({ language, onOpenReport }, "prefs");
+    byClass(tree, "header-report-button").props.onClick(); expect(onOpenReport).toHaveBeenCalledOnce();
+    const contact = byClass(tree, "author-contact");
+    expect(contact.props.children[0].props.children).toContain("673102075");
+    contact.props.children[1].props.onClick(); await Promise.resolve();
+    expect(writeText).toHaveBeenCalledWith("673102075"); expect(props.onNotify).toHaveBeenCalledWith("Copied: QQ 673102075".replace("Copied", translations[language].copied));
+  });
+  it.each(["en", "zh-CN"] as const)("changes opacity, mirror and coffee focus controls in %s", (language) => {
+    const onOpacity = vi.fn(); const onFlip = vi.fn();
+    const pomodoro = { running: false, paused: false, minutes: 25 as const, remainingMs: 1500000, formatted: "25:00", progress: 0, start: vi.fn(), togglePause: vi.fn(), reset: vi.fn() };
+    const { props, render } = panel({ language, opacity: 0.7, flip: false, onOpacity, onFlip, pomodoro }, "layout");
+    const t = translations[language]; const slider = byLabel(render(), t.opacity).props;
+    expect(slider).toMatchObject({ min: "30", max: "100", value: 70 });
+    slider.onChange({ target: { value: "30" } }); expect(onOpacity).toHaveBeenCalledWith(0.3);
+    byClass(render(), "flip-switch").props.onClick(); expect(onFlip).toHaveBeenCalledOnce();
+    props.flip = true; expect(byClass(render(), "flip-switch").props["aria-checked"]).toBe(true);
+    const coffeeButtons = () => nodes(byClass(render(), "pomodoro-controls")).filter((node) => node.type === "button");
+    coffeeButtons().forEach((button, index) => { button.props.onClick(); expect(pomodoro.start).toHaveBeenLastCalledWith(index === 0 ? 25 : 45); });
+    pomodoro.running = true; coffeeButtons()[0].props.onClick(); expect(pomodoro.togglePause).toHaveBeenCalledOnce();
+    expect(coffeeButtons()[0].props.children).toBe(t.pause);
+    pomodoro.paused = true; expect(coffeeButtons()[0].props.children).toBe(t.resume);
+    coffeeButtons()[1].props.onClick(); expect(pomodoro.reset).toHaveBeenCalledOnce();
+  });
+  it("exports a skin through Tauri with the serialized pack and suggested filename", async () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value) });
+    const entry = custom.saveCustomCharacter({ name: "Mittens", idleImage: "data:image/png;base64,YQ==" });
+    vi.mocked(isTauri).mockReturnValue(true);
+    const { props, tree } = panel({ character: entry.id });
+    byLabel(tree, "Export Mittens").props.onClick(); await Promise.resolve();
+    expect(invoke).toHaveBeenCalledWith("save_character_pack", { packJson: custom.serializeCharacterPack(entry), filename: expect.stringMatching(/mittens.*\.bosscat\.json$/) });
+    expect(props.onNotify).toHaveBeenCalledWith("Exported skin pack: /tmp/cat.bosscat.json");
+  });
+  it("downloads skin packs in the browser and revokes the temporary URL", () => {
+    vi.useFakeTimers();
+    try {
+      const storage = new Map<string, string>();
+      vi.stubGlobal("localStorage", { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value) });
+      const entry = custom.saveCustomCharacter({ name: "Browser cat", idleImage: "data:image/png;base64,YQ==" });
+      const link = { href: "", download: "", click: vi.fn(), remove: vi.fn() }; const revokeObjectURL = vi.fn();
+      vi.stubGlobal("URL", { createObjectURL: vi.fn(() => "blob:skin"), revokeObjectURL });
+      vi.stubGlobal("document", { createElement: () => link, body: { appendChild: vi.fn() } });
+      vi.stubGlobal("window", { setTimeout });
+      const { props, tree } = panel({ character: entry.id });
+      byLabel(tree, "Export Browser cat").props.onClick();
+      expect(link.href).toBe("blob:skin"); expect(link.download).toMatch(/\.bosscat\.json$/); expect(link.click).toHaveBeenCalledOnce(); expect(link.remove).toHaveBeenCalledOnce();
+      vi.runAllTimers(); expect(revokeObjectURL).toHaveBeenCalledWith("blob:skin"); expect(props.onNotify).toHaveBeenCalledWith(expect.stringContaining("Exported skin pack:")); expect(invoke).not.toHaveBeenCalled();
+    } finally { vi.useRealTimers(); }
+  });
+  it("imports a skin pack, activates it, and displays validation errors without dropping the current character", async () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value) });
+    custom.getCustomCharacters();
+    const created = custom.saveCustomCharacter({ name: "Imported cat", idleImage: "data:image/png;base64,YQ==" });
+    const importer = vi.spyOn(custom, "importCharacterPackJson").mockResolvedValue(created);
+    const { props, render } = panel({ character: created.id });
+    const input = { files: [{ text: vi.fn().mockResolvedValue("skin json") }], value: "skin.json" };
+    byLabel(render(), "Import skin pack").props.onChange({ currentTarget: input });
+    await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+    expect(importer).toHaveBeenCalledWith("skin json"); expect(props.onCharacter).toHaveBeenCalledWith(created.id); expect(input.value).toBe("");
+    expect(byLabel(render(), "Export Imported cat")).toBeDefined(); expect(props.onNotify).toHaveBeenCalledWith("Imported skin pack: Imported cat");
+    importer.mockRejectedValue(Error("Invalid skin pack")); vi.mocked(props.onCharacter).mockClear();
+    byLabel(render(), "Import skin pack").props.onChange({ currentTarget: input });
+    await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+    expect(find(render(), (node) => node.props?.role === "alert").props.children).toContain("Invalid skin pack"); expect(props.onCharacter).not.toHaveBeenCalled();
   });
 });

@@ -71,3 +71,13 @@ it.each(["en", "zh-CN"] as const)("labels row modes, desk limits, activity and C
   expect(t.activeOnlyTitle).toContain(zh ? "空闲" : "idle");
   expect(t.copyCodexNotify).toBe(zh ? "复制 Codex Notify" : "Copy Codex Notify");
 });
+
+
+it.each(["en", "zh-CN"] as const)("labels desktop appearance, focus and system integration in %s", (language) => {
+  const t = translations[language]; const zh = language === "zh-CN";
+  expect(t.opacity).toBe(zh ? "不透明度" : "Opacity"); expect(t.flip).toBe(zh ? "水平镜像" : "Flip");
+  expect(t.pomodoro).toBe(zh ? "咖啡专注" : "Coffee focus");
+  expect(t.globalHotkeysTitle).toContain("Shift+G"); expect(t.globalHotkeysTitle).toContain("Shift+B");
+  expect(t.notificationsTitle).toContain("30"); expect(t.trayStatusTitle).toContain("✋");
+  expect(t.quotaWarning.replace("{percent}", "85")).toContain("85%"); expect(t.coffeeBreak).toContain("☕");
+});

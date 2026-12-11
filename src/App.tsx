@@ -6,18 +6,22 @@ import { soundEngine } from "./audio/soundEngine";
 import { getInitialCharacter, persistCharacter } from "./cat/characters";
 import { fallbackCustomReferences } from "./cat/customCharacters";
 import { pickBanterLine, pickPetLine, type CatReaction } from "./cat/banter";
-import { clampIntensity } from "./types/agent";
+import { normalizeProvider, clampIntensity } from "./types/agent";
 import { CatStage } from "./components/CatStage";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { BossReportModal } from "./components/BossReportModal";
 import type { AgentSession, CatSkinId, CharacterId, DockMode, DetectedAgent } from "./types/agent";
 import { useLiveSessions } from "./hooks/useLiveSessions";
 import { useInteractiveRegions } from "./hooks/useInteractiveRegions";
+import { usePomodoro } from "./hooks/usePomodoro";
+import { useQuotaHud } from "./hooks/useQuotaHud";
 import { liveCats } from "./hooks/liveCats";
-import { getInitialLanguage, persistLanguage, translations } from "./i18n";
+import { getInitialLanguage, persistLanguage, translations, waitingText } from "./i18n";
 import { clampScale, compactWindowSize, deskCanvasSize, getInitialDock, persistDock, getInitialPalette, getInitialKnownAgents, getInitialScale, persistPalette, persistKnownAgents, persistScale, screenFitScale, getAgentKey, isAgentHidden, mergeKnownAgents, sessionAgent, setAgentHidden } from "./preferences";
 import { getInitialBanterEnabled, persistBanterEnabled, getInitialFollowKeyboard, persistFollowKeyboard } from "./preferences";
 import { getInitialMergeSameAgent, persistMergeSameAgent, getSlotAppearance, setSlotAppearance, deskGridDimensions, getInitialMaxCats, persistMaxCats, getInitialLayoutRows, persistLayoutRows, getInitialActiveOnly, persistActiveOnly } from "./preferences";
+
+import { clampOpacity, getInitialOpacity, persistOpacity, getInitialFlip, persistFlip, getInitialQuotaHud, persistQuotaHud, getInitialGlobalHotkeys, persistGlobalHotkeys, getInitialNotificationsEnabled, persistNotificationsEnabled, getInitialTrayStatus, persistTrayStatus } from "./preferences";
 
 export default function App() {
   const [language, setLanguage] = useState(getInitialLanguage);
@@ -25,6 +29,12 @@ export default function App() {
   const [character, setCharacter] = useState(getInitialCharacter);
   const [skin, setSkin] = useState(getInitialPalette);
   const [scale, setScale] = useState(getInitialScale);
+  const [opacity, setOpacity] = useState(getInitialOpacity);
+  const [flip, setFlip] = useState(getInitialFlip);
+  const [quotaHud, setQuotaHud] = useState(getInitialQuotaHud);
+  const [globalHotkeys, setGlobalHotkeys] = useState(getInitialGlobalHotkeys);
+  const [notificationsEnabled, setNotificationsEnabled] = useState(getInitialNotificationsEnabled);
+  const [trayStatus, setTrayStatus] = useState(getInitialTrayStatus);
   const [dock, setDock] = useState(getInitialDock);
   const [banterEnabled, setBanterEnabled] = useState(getInitialBanterEnabled);
   const [followKeyboard, setFollowKeyboard] = useState(getInitialFollowKeyboard);
@@ -67,7 +77,14 @@ export default function App() {
   useEffect(() => persistLayoutRows(layoutRows), [layoutRows]);
   useEffect(() => persistActiveOnly(activeOnly), [activeOnly]);
   useEffect(() => persistKnownAgents(knownAgents), [knownAgents]);
+  useEffect(() => persistOpacity(opacity), [opacity]);
+  useEffect(() => persistFlip(flip), [flip]);
+  useEffect(() => persistQuotaHud(quotaHud), [quotaHud]);
+  useEffect(() => persistGlobalHotkeys(globalHotkeys), [globalHotkeys]);
+  useEffect(() => persistNotificationsEnabled(notificationsEnabled), [notificationsEnabled]);
+  useEffect(() => persistTrayStatus(trayStatus), [trayStatus]);
   const live = useLiveSessions();
+  const quota = useQuotaHud(quotaHud, live.sessions);
   useEffect(() => { setKnownAgents((current) => mergeKnownAgents(current, live.sessions.map(sessionAgent))); }, [live.sessions]);
   useEffect(() => {
     if (!isTauri()) return;
@@ -90,12 +107,6 @@ export default function App() {
   const [activeId, setActiveId] = useState("bosscat-idle");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
-  const [toolbarExpanded, setToolbarExpanded] = useState(false);
-  const toolbarCollapseTimer = useRef<number | undefined>(undefined);
-  const cancelToolbarCollapse = useCallback(() => {
-    window.clearTimeout(toolbarCollapseTimer.current);
-    toolbarCollapseTimer.current = undefined;
-  }, []);
   const sideDock = dock === "left" || dock === "right";
   // Leave a usable scrolling drawer when a large pet nearly fills a short monitor.
   const panelSpace = (settingsOpen || reportOpen) && !sideDock ? Math.min(260, workAreaHeight * 0.55) + 12 : 0;
@@ -109,6 +120,17 @@ export default function App() {
   const desk = useRef<HTMLDivElement>(null);
   const shellDrag = useRef<{ pointerId: number; x: number; y: number } | null>(null);
   const previousStates = useRef(new Map<string, AgentSession["state"]>());
+  const notificationStates = useRef(new Map<string, AgentSession["state"]>());
+  const initializedRef = useRef(false);
+  const initialSessionsRef = useRef(live.sessions);
+  const notificationCooldown = useRef(new Map<string, number>());
+  const warnedQuotaProviders = useRef(new Set<string>());
+  const pomodoro = usePomodoro(() => {
+    const now = Date.now();
+    setReactions((current) => ({ ...current, ...Object.fromEntries(cats.map(({ session }) => [session.id, { text: t.coffeeBreak, until: now + 7000, pet: true }])) }));
+    soundEngine.enter("done");
+    if (notificationsEnabled && isTauri()) void invoke("send_system_notification", { title: `BossCat · ${t.pomodoro}`, body: t.coffeeBreak }).catch(() => {});
+  });
   const notify = useCallback((message: string) => setToast(message), []);
   const active = cats.find((cat) => cat.session.id === activeId) || cats[0];
   // Follow keys changes only the canvas input; live sessions and reports stay authoritative.
@@ -117,17 +139,7 @@ export default function App() {
     : cats;
   const banterKey = JSON.stringify(cats.map(({ session, character }) => [session.id, session.state, character]));
   const waitingKey = JSON.stringify(cats.map(({ session }) => [session.id, session.state === "waiting"]));
-  useInteractiveRegions(app, dock, [cats.length, renderedScale, settingsOpen, reportOpen, toolbarExpanded, Boolean(toast), waitingKey, layoutRows, maxCats, activeOnly]);
-
-  useEffect(() => {
-    const collapse = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      cancelToolbarCollapse();
-      setToolbarExpanded(false);
-    };
-    window.addEventListener("keydown", collapse, true);
-    return () => { window.removeEventListener("keydown", collapse, true); cancelToolbarCollapse(); };
-  }, [cancelToolbarCollapse]);
+  useInteractiveRegions(app, dock, [cats.length, renderedScale, settingsOpen, reportOpen, pomodoro.running, Boolean(toast), waitingKey, layoutRows, maxCats, activeOnly]);
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -151,7 +163,7 @@ export default function App() {
 
   const applyGhostMode = useCallback((enabled: boolean) => {
     setGhostMode(enabled);
-    if (enabled) { setToolbarExpanded(false); setSettingsOpen(false); setReportOpen(false); notify(t.ghostModeOn); }
+    if (enabled) { setSettingsOpen(false); setReportOpen(false); notify(t.ghostModeOn); }
   }, [notify, t]);
 
   useEffect(() => {
@@ -215,6 +227,56 @@ export default function App() {
   }, [cats]);
 
   useEffect(() => {
+    if (!isTauri()) return;
+    void invoke<boolean>("set_global_hotkeys", { enabled: globalHotkeys }).catch((error: unknown) => notify(`${t.windowFailed}: ${String(error)}`));
+  }, [globalHotkeys, notify, t]);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    void invoke<boolean>("set_tray_status", { enabled: trayStatus }).catch((error: unknown) => notify(`${t.windowFailed}: ${String(error)}`));
+  }, [trayStatus, notify, t]);
+
+  useEffect(() => {
+    // The hook starts with an empty placeholder; its first fetched array is the baseline.
+    const initialSnapshot = !initializedRef.current;
+    if (live.sessions.length > 0 || live.sessions !== initialSessionsRef.current) initializedRef.current = true;
+    const now = Date.now();
+    const next = new Map<string, AgentSession["state"]>();
+    for (const key of notificationCooldown.current.keys()) {
+      if (now - notificationCooldown.current.get(key)! >= 15000) notificationCooldown.current.delete(key);
+    }
+    for (const session of live.sessions) {
+      next.set(session.id, session.state);
+      if (initialSnapshot || !notificationsEnabled || !isTauri() || session.id === "bosscat-idle" || notificationStates.current.get(session.id) === session.state) continue;
+      if (session.state !== "waiting" && session.state !== "error" && !(session.state === "done" && session.activeSeconds >= 30)) continue;
+      const key = `${session.id}:${session.state}`;
+      if (now - (notificationCooldown.current.get(key) ?? -Infinity) < 15000) continue;
+      notificationCooldown.current.set(key, now);
+      const body = session.state === "waiting" ? waitingText(session.waitingMessage, language) : session.state === "error" ? `${t.states.error}${session.detail ? `: ${session.detail}` : ""}` : t.states.done;
+      void invoke("send_system_notification", { title: `BossCat · ${session.name}`, body: `${body}${session.project ? ` (${session.project})` : ""}` }).catch(() => {});
+    }
+    notificationStates.current = next;
+  }, [live.sessions, notificationsEnabled, language, t]);
+
+  const quotaKey = JSON.stringify(quota.badges);
+  useEffect(() => {
+    if (!quotaHud) return;
+    const additions: Record<string, CatReaction> = {};
+    const newlyWarned = new Set<string>();
+    for (const { session } of cats) {
+      if (session.id === "bosscat-idle") continue;
+      const key = getAgentKey(session);
+      const provider = normalizeProvider(session.provider);
+      const badge = quota.badges[key] ?? quota.badges[provider];
+      if (badge?.level !== "danger" || warnedQuotaProviders.current.has(badge.provider)) continue;
+      additions[session.id] = { text: t.quotaWarning.replace("{percent}", String(badge.usedPercent ?? 85)), until: Date.now() + 7000, pet: true };
+      newlyWarned.add(badge.provider);
+    }
+    newlyWarned.forEach((key) => warnedQuotaProviders.current.add(key));
+    if (Object.keys(additions).length) setReactions((current) => ({ ...current, ...additions }));
+  }, [quotaKey, quotaHud, banterKey, t]);
+
+  useEffect(() => {
     const element = desk.current;
     let timer = 0;
     const resize = (event: WheelEvent) => {
@@ -253,8 +315,8 @@ export default function App() {
     };
     refreshMonitor();
     for (const [event, action] of [
-      ["open-settings", () => { setToolbarExpanded(false); setReportOpen(false); setSettingsOpen(true); }],
-      ["open-boss-report", () => { setToolbarExpanded(false); setSettingsOpen(false); setReportOpen(true); }],
+      ["open-settings", () => { setReportOpen(false); setSettingsOpen(true); }],
+      ["open-boss-report", () => { setSettingsOpen(false); setReportOpen(true); }],
       ["tauri://move", refreshMonitor],
       ["tauri://scale-change", refreshMonitor],
     ] as const) {
@@ -404,10 +466,7 @@ export default function App() {
   }
 
   return <main ref={app} style={{ "--grid-cols": String(grid.cols), "--canvas-width": `${Math.round(deskCanvasSize(dock).width * renderedScale)}px`, "--compact-height": `${compactWindowSize(renderedScale, cats.length, dock, layoutRows).height}px` } as CSSProperties} className={`boss-app dock-${dock}${layoutRows === "multi" && cats.length >= 3 ? " rows-multi" : ""}${settingsOpen || reportOpen ? " panel-open" : ""}`}>
-    <div className="desk-shell" ref={desk} onMouseEnter={cancelToolbarCollapse} onMouseLeave={() => {
-      cancelToolbarCollapse();
-      if (toolbarExpanded) toolbarCollapseTimer.current = window.setTimeout(() => { toolbarCollapseTimer.current = undefined; setToolbarExpanded(false); }, 320);
-    }} onContextMenu={(event) => { event.preventDefault(); setToolbarExpanded(false); setReportOpen(false); setSettingsOpen((current) => !current); }} onPointerDown={(event) => {
+    <div className="desk-shell" style={{ opacity }} ref={desk} onContextMenu={(event) => { event.preventDefault(); setReportOpen(false); setSettingsOpen((current) => !current); }} onPointerDown={(event) => {
       if (event.button !== 0 || (event.target as Element).closest(".cat-canvas-wrap, button") || !isTauri()) return;
       shellDrag.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
       event.currentTarget.setPointerCapture(event.pointerId);
@@ -419,14 +478,15 @@ export default function App() {
       if (!(event.buttons & 1)) return;
       void getCurrentWindow().startDragging().then(settleDockAfterDrag).catch((error: unknown) => notify(`${t.windowFailed}: ${String(error)}`));
     }} onPointerUp={() => { shellDrag.current = null; }} onPointerCancel={() => { shellDrag.current = null; }} onLostPointerCapture={() => { shellDrag.current = null; }}>
-      <nav className={`mini-toolbar${toolbarExpanded ? " is-expanded" : ""}`} aria-label={t.controls}>
-        {toolbarExpanded && <button type="button" aria-label={t.settings} aria-pressed={settingsOpen} onClick={() => { setToolbarExpanded(false); setReportOpen(false); setSettingsOpen(!settingsOpen); }} title={t.settings}>⚙</button>}
-        {toolbarExpanded && <button type="button" aria-label={t.report} aria-pressed={reportOpen} onClick={() => { setToolbarExpanded(false); setSettingsOpen(false); setReportOpen(!reportOpen); }} title={t.reportTitle}>📊</button>}
-        <button type="button" className="mini-toolbar-trigger" aria-label={t.controls} aria-expanded={toolbarExpanded} title={t.controls} onClick={() => { cancelToolbarCollapse(); setToolbarExpanded(!toolbarExpanded); }}>{toolbarExpanded ? "×" : "⚙"}</button>
+      <nav className="mini-toolbar" aria-label={t.controls}>
+        <button type="button" className="mini-toolbar-trigger" aria-label={t.settings} aria-pressed={settingsOpen} title={t.settings} onClick={() => { setReportOpen(false); setSettingsOpen((current) => !current); }}>⚙</button>
       </nav>
-      <CatStage language={language} live scale={renderedScale} dock={dock} cats={visualCats} reactions={reactions} onPet={petSession} idleDetail={live.sessions.length > 0 ? cats[0].session.detail : undefined} activeId={active.session.id} settingsOpen={settingsOpen} onDragEnd={settleDockAfterDrag} onSelect={setActiveId} onOpenSettings={(id) => { setToolbarExpanded(false); setActiveId(id); setReportOpen(false); setSettingsOpen(true); }} onFocusSession={(session) => void focusSession(session)} />
+      <CatStage flip={flip} quotaBadges={quota.badges} language={language} live scale={renderedScale} dock={dock} cats={visualCats} reactions={reactions} onPet={petSession} idleDetail={live.sessions.length > 0 ? cats[0].session.detail : undefined} activeId={active.session.id} settingsOpen={settingsOpen} onDragEnd={settleDockAfterDrag} onSelect={setActiveId} onOpenSettings={(id) => { setActiveId(id); setReportOpen(false); setSettingsOpen(true); }} onFocusSession={(session) => void focusSession(session)} />
+      {pomodoro.running && <button type="button" className="pomodoro-pill" aria-label={t.pomodoro} title={t.pomodoroToggleTitle} onClick={pomodoro.togglePause}>☕ {pomodoro.formatted}{pomodoro.paused ? " ⏸" : ""}</button>}
     </div>
-    {settingsOpen && <SettingsPanel language={language} scale={scale} dock={dock} onDock={updateDock} character={active.character} skin={active.skin} defaultSkin={skin} knownAgents={knownAgents} cats={cats} activeId={active.session.id} onSelect={setActiveId} sound={sound} pinned={alwaysOnTop} windowBusy={windowBusy} hookInfo={live.info} liveError={live.error}
+    {settingsOpen && <SettingsPanel opacity={opacity} onOpacity={(value) => setOpacity(clampOpacity(value))} flip={flip} onFlip={() => setFlip((current) => !current)} pomodoro={pomodoro}
+      quotaHud={quotaHud} onQuotaHud={() => setQuotaHud((current) => !current)} globalHotkeys={globalHotkeys} onGlobalHotkeys={() => setGlobalHotkeys((current) => !current)} notificationsEnabled={notificationsEnabled} onNotificationsEnabled={() => setNotificationsEnabled((current) => !current)} trayStatus={trayStatus} onTrayStatus={() => setTrayStatus((current) => !current)}
+      onOpenReport={() => { setSettingsOpen(false); setReportOpen(true); }} language={language} scale={scale} dock={dock} onDock={updateDock} character={active.character} skin={active.skin} defaultSkin={skin} knownAgents={knownAgents} cats={cats} activeId={active.session.id} onSelect={setActiveId} sound={sound} pinned={alwaysOnTop} windowBusy={windowBusy} hookInfo={live.info} liveError={live.error}
       onScale={(value) => { setWheelScaling(false); if (scaleDragging) startScaleDrag(); setScale(clampScale(value)); }} onScaleDragStart={startScaleDrag} onScaleDragEnd={endScaleDrag} onCharacter={updateCharacter} onSkin={updateSkin} onKnownAgents={setKnownAgents} onToggleHidden={toggleHidden} onlineAgentKeys={live.sessions.map(getAgentKey)} onlineAgentCounts={onlineAgentCounts} mergeSameAgent={mergeSameAgent} onMergeSameAgent={setMergeSameAgent} maxCats={maxCats} onMaxCats={setMaxCats} layoutRows={layoutRows} onLayoutRows={setLayoutRows} activeOnly={activeOnly} onActiveOnly={setActiveOnly} onDeleteCustomCharacter={(id) => { setCharacter((current) => current === id ? "overtime-cat" : current); setKnownAgents((current) => fallbackCustomReferences(current, id)); }}
       onSound={() => void toggleSound()} onPin={() => void windowAction("set_always_on_top")} onLanguage={() => setLanguage(language === "zh-CN" ? "en" : "zh-CN")} onReset={() => void windowAction("reset_window_position")}
       banterEnabled={banterEnabled} followKeyboard={followKeyboard} autostart={autostart} ghostMode={ghostMode} onBanter={() => setBanterEnabled(!banterEnabled)} onFollowKeyboard={() => setFollowKeyboard(!followKeyboard)} onAutostart={() => void toggleDesktopPreference("set_autostart", !autostart)} onGhostMode={() => void toggleDesktopPreference("set_ghost_mode", !ghostMode)}

@@ -2,7 +2,7 @@ import type { AgentSession, CharacterId, DockMode } from "../types/agent";
 import { waitingText, type Language } from "../i18n";
 import type { CatSkin } from "./skins";
 import { getProviderTheme } from "./skins";
-import { ALERT_RECT, drawCat, drawBanterBubble, drawPetHearts, type CatAnimation } from "./drawCat";
+import { ALERT_RECT, drawCat, drawBanterBubble, drawPetHearts, uprightCanvasText, type CatAnimation } from "./drawCat";
 import { canvasShapes } from "./canvasShapes";
 import { isAnimeGirl } from "./animeGirls";
 import { isCustomCharacterId } from "./customCharacters";
@@ -13,16 +13,19 @@ export function dockAlertRect(dock: DockMode) {
   return dock === "bottom" ? { ...ALERT_RECT, y: ALERT_RECT.y + 22 } : ALERT_RECT;
 }
 
-export function drawDocked(ctx: CanvasRenderingContext2D, dock: DockMode, session: AgentSession, skin: CatSkin, time: number, animation: CatAnimation, reducedMotion: boolean, language: Language, character: CharacterId, pettedUntil = 0, banterText?: string) {
+export function drawDocked(ctx: CanvasRenderingContext2D, dock: DockMode, session: AgentSession, skin: CatSkin, time: number, animation: CatAnimation, reducedMotion: boolean, language: Language, character: CharacterId, pettedUntil = 0, banterText?: string, flip = false) {
   if (dock === "free" || dock === "bottom") {
     ctx.save();
     if (dock === "bottom") ctx.translate(0, 22);
-    drawCat(ctx, session, skin, time, animation, reducedMotion, language, character, false, pettedUntil, banterText);
+    drawCat(ctx, session, skin, time, animation, reducedMotion, language, character, false, pettedUntil, banterText, flip);
     ctx.restore(); return;
   }
   const t = reducedMotion ? 0 : time;
   const state = session.state;
   const side = dock === "left" || dock === "right";
+  const original = ctx;
+  // Side poses already face inward. Reflect only the horizontal top pose.
+  if (flip && !side) { ctx.save(); ctx.translate(256, 0); ctx.scale(-1, 1); ctx = uprightCanvasText(ctx); }
   const typing = state === "coding" || state === "tool";
   const accent = getProviderTheme(session.provider).color;
   const { oval, curve, shape } = canvasShapes(ctx, "#26334d");
@@ -113,6 +116,7 @@ export function drawDocked(ctx: CanvasRenderingContext2D, dock: DockMode, sessio
   }
   ctx.restore();
   drawPetHearts(ctx, animation, side ? 81 : 128, side ? 96 : 55, 0.66);
+  if (flip && !side) { ctx.restore(); ctx = original; }
   // Text and its matching DOM hit target stay upright on both side edges.
   if (state === "waiting") {
     const alert = dockAlertRect(dock);

@@ -4,7 +4,7 @@ import { getInitialCharacter } from "./characters";
 import { getInitialKnownAgents } from "../preferences";
 import { getSkin } from "./skins";
 import { pickPetLine } from "./banter";
-import { deleteCustomCharacter, drawCustomCharacterDocked, drawCustomCharacterOnDesk, fallbackCustomReferences, getCustomCharacters, getLoadedCustomImage, isCustomCharacterId, loadCustomCharacterImages, prepareCustomPngDataUrl, saveCustomCharacter } from "./customCharacters";
+import { characterPackFilename, createCharacterPack, importCharacterPackJson, serializeCharacterPack, deleteCustomCharacter, drawCustomCharacterDocked, drawCustomCharacterOnDesk, fallbackCustomReferences, getCustomCharacters, getLoadedCustomImage, isCustomCharacterId, loadCustomCharacterImages, prepareCustomPngDataUrl, saveCustomCharacter } from "./customCharacters";
 
 const png = "data:image/png;base64,YQ==";
 let storage: Map<string, string>;
@@ -14,6 +14,89 @@ beforeEach(() => {
   getCustomCharacters();
 });
 afterEach(() => vi.unstubAllGlobals());
+
+describe("portable character packs", () => {
+  const validPng = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a2ioAAAAASUVORK5CYII=";
+  const pack = (extra = {}) => JSON.stringify({ format: "bosscat-character-v1", name: "Portable", idleImage: validPng, ...extra });
+  const drawImage = vi.fn();
+  beforeEach(() => {
+    drawImage.mockClear();
+    vi.stubGlobal("URL", { createObjectURL: () => "blob:pack", revokeObjectURL: vi.fn() });
+    vi.stubGlobal("Image", class { naturalWidth = 1; naturalHeight = 1; onload?: () => void; set src(_: string) { this.onload?.(); } });
+    vi.stubGlobal("document", { createElement: () => ({ width: 0, height: 0, getContext: () => ({ drawImage }), toDataURL: () => validPng }) });
+  });
+  it("exports only portable fields and pretty-prints the versioned JSON", () => {
+    const entry = saveCustomCharacter({ name: "Cat", idleImage: validPng, codingImage: validPng, codingAltImage: validPng, alertImage: validPng });
+    const exported = createCharacterPack(entry);
+    expect(exported).toEqual({ format: "bosscat-character-v1", name: "Cat", idleImage: validPng, codingImage: validPng, codingAltImage: validPng, alertImage: validPng });
+    expect(serializeCharacterPack(entry)).toContain('\n  "format":');
+    expect(JSON.parse(serializeCharacterPack(entry))).toEqual(exported);
+    expect(exported).not.toHaveProperty("id");
+    expect(exported).not.toHaveProperty("createdAt");
+  });
+  it.each(["../Bad Skin\\path", "老板猫", "", "CON", "a".repeat(300), "🌸../../x;$(echo evil)"])("generates a bounded safe ASCII filename for %s", (name) => {
+    const filename = characterPackFilename(name);
+    expect(filename).toMatch(/^bosscat-skin-[a-z0-9_-]+-[a-z0-9]+\.bosscat\.json$/);
+    expect(filename.length).toBeLessThanOrEqual(128);
+    if (name === "老板猫" || !name) expect(filename).toContain("skin-custom-");
+  });
+  it("round-trips all four images with new identity through the PNG pipeline", async () => {
+    const entry = saveCustomCharacter({ name: "Portable", idleImage: validPng, codingImage: validPng, codingAltImage: validPng, alertImage: validPng });
+    const imported = await importCharacterPackJson(serializeCharacterPack(entry));
+    expect(createCharacterPack(imported)).toEqual(createCharacterPack(entry));
+    expect(imported.id).not.toBe(entry.id);
+    expect(getCustomCharacters()).toEqual([entry, imported]);
+    expect(drawImage).toHaveBeenCalledTimes(4);
+  });
+  it("scales oversized valid PNGs through the shared canvas pipeline", async () => {
+    vi.stubGlobal("Image", class { naturalWidth = 1024; naturalHeight = 512; onload?: () => void; set src(_: string) { this.onload?.(); } });
+    await importCharacterPackJson(pack());
+    expect(drawImage).toHaveBeenCalledWith(expect.anything(), 0, 0, 256, 128);
+  });
+  it.each(["javascript:alert(1)", "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=", "https://example.com/cat.png", "http://example.com/cat.png", png, "data:image/png;base64,PHN2Zz48L3N2Zz4=", "data:image/png;base64,***"])("rejects unsafe or fake PNG payload %s without saving", async (url) => {
+    await expect(importCharacterPackJson(pack({ idleImage: url }))).rejects.toThrow();
+    expect(getCustomCharacters()).toEqual([]);
+  });
+  it.each(["codingImage", "codingAltImage", "alertImage"])("strictly validates optional %s", async (key) => {
+    await expect(importCharacterPackJson(pack({ [key]: "javascript:alert(1)" }))).rejects.toThrow();
+    await expect(importCharacterPackJson(pack({ [key]: null }))).rejects.toThrow();
+    expect(getCustomCharacters()).toEqual([]);
+  });
+  it.each(["{", "null", "[]", "{}", pack({ format: "other" }), pack({ name: " " }), pack({ name: 42 }), pack({ name: "a".repeat(41) }), pack({ idleImage: undefined })])("rejects corrupt JSON or invalid schema %s", async (raw) => {
+    await expect(importCharacterPackJson(raw)).rejects.toThrow();
+    expect(getCustomCharacters()).toEqual([]);
+  });
+  it("rejects JSON over 3 MB before decoding", async () => {
+    await expect(importCharacterPackJson(" ".repeat(3 * 1024 * 1024 + 1))).rejects.toThrow("3 MB");
+    expect(drawImage).not.toHaveBeenCalled();
+  });
+  it("rejects decode errors and revokes the object URL", async () => {
+    vi.stubGlobal("Image", class { onerror?: () => void; set src(_: string) { this.onerror?.(); } });
+    await expect(importCharacterPackJson(pack())).rejects.toThrow("decode");
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:pack");
+    expect(getCustomCharacters()).toEqual([]);
+  });
+  it("rejects zero-sized and decompression-bomb PNG headers before decoding", async () => {
+    for (const width of [0, 100_000]) {
+      const bytes = Uint8Array.from(atob(validPng.split(",")[1]), (char) => char.charCodeAt(0));
+      new DataView(bytes.buffer).setUint32(16, width);
+      await expect(importCharacterPackJson(pack({ idleImage: `data:image/png;base64,${btoa(String.fromCharCode(...bytes))}` }))).rejects.toThrow("dimensions");
+    }
+    expect(drawImage).not.toHaveBeenCalled();
+  });
+  it("reports the eight-character limit without overwriting any entries", async () => {
+    for (let i = 0; i < 8; i++) saveCustomCharacter({ name: `${i}`, idleImage: validPng });
+    await expect(importCharacterPackJson(pack())).rejects.toThrow("8");
+    expect(getCustomCharacters()).toHaveLength(8);
+  });
+  it("rechecks capacity when two async imports compete for the last slot", async () => {
+    for (let i = 0; i < 7; i++) saveCustomCharacter({ name: `${i}`, idleImage: validPng });
+    const results = await Promise.allSettled([importCharacterPackJson(pack()), importCharacterPackJson(pack())]);
+    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+    expect(results.filter((result) => result.status === "rejected")).toHaveLength(1);
+    expect(getCustomCharacters()).toHaveLength(8);
+  });
+});
 
 describe("custom character persistence", () => {
   it("saves a trimmed name, restores character assignments and caps imports at eight", () => {

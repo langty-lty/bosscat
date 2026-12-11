@@ -15,13 +15,14 @@ function recordingContext() {
   const fills: (typeof path & { color: string })[] = [];
   const strokes: { color: string; width: number }[] = [];
   const texts: { value: string; x: number; y: number; maxWidth?: number; matrix: Matrix }[] = [];
+  const scales: [number, number][] = [];
   const props: Record<string, any> = {};
   const ctx = new Proxy(props, { get: (target, key: string) => {
     if (key in target) return target[key];
     if (key === "save") return () => stack.push({ matrix: [...matrix], clipped });
     if (key === "restore") return () => { const saved = stack.pop()!; matrix = saved.matrix; clipped = saved.clipped; };
     if (key === "translate") return (x: number, y: number) => { matrix = [...matrix.slice(0, 4), matrix[4] + matrix[0] * x + matrix[2] * y, matrix[5] + matrix[1] * x + matrix[3] * y] as Matrix; };
-    if (key === "scale") return (x: number, y: number) => { matrix = [matrix[0] * x, matrix[1] * x, matrix[2] * y, matrix[3] * y, matrix[4], matrix[5]]; };
+    if (key === "scale") return (x: number, y: number) => { scales.push([x, y]); matrix = [matrix[0] * x, matrix[1] * x, matrix[2] * y, matrix[3] * y, matrix[4], matrix[5]]; };
     if (key === "rotate") return (angle: number) => {
       const [a, b, c, d, e, f] = matrix; const cos = Math.cos(angle); const sin = Math.sin(angle);
       matrix = [a * cos + c * sin, b * cos + d * sin, c * cos - a * sin, d * cos - b * sin, e, f];
@@ -34,13 +35,53 @@ function recordingContext() {
     if (key === "createLinearGradient" || key === "createRadialGradient") return () => ({ addColorStop() {} });
     return () => {};
   } }) as CanvasRenderingContext2D;
-  return { ctx, fills, strokes, texts };
+  return { ctx, fills, strokes, texts, scales };
 }
 
 beforeEach(() => vi.stubGlobal("Path2D", class { constructor(path: string) { expect(path).not.toMatch(/NaN|undefined|Infinity/); } }));
 afterEach(() => vi.unstubAllGlobals());
 
 describe("all-character edge poses", () => {
+  it.each(DOCK_MODES)("mirrors %s only when the pose can keep facing inward", (dock) => {
+    const normal = recordingContext(), flipped = recordingContext();
+    const { session, character } = createCat("flip", "codex", "tool");
+    const animation = { particles: [], lastSpawn: 0, state: session.state, enteredAt: 0 };
+    drawDocked(normal.ctx, dock, session, getCharacterSkin(character, "tuxedo"), 2.4, animation, false, "en", character);
+    drawDocked(flipped.ctx, dock, session, getCharacterSkin(character, "tuxedo"), 2.4, animation, false, "en", character, 0, undefined, true);
+    if (dock === "left" || dock === "right") {
+      expect(flipped.fills).toEqual(normal.fills);
+      expect(flipped.scales).not.toContainEqual([-1, 1]);
+    } else {
+      expect(flipped.scales).toContainEqual([-1, 1]);
+      const original = normal.fills.find((fill) => fill.width === (dock === "top" ? 116 : 125))!;
+      const mirrored = flipped.fills.find((fill) => fill.width === original.width)!;
+      expect(mirrored.matrix[0]).toBe(-original.matrix[0]);
+      const anchorX = (fill: typeof original) => fill.matrix[0] * fill.x + fill.matrix[2] * fill.y + fill.matrix[4];
+      expect(anchorX(mirrored)).toBeCloseTo(deskCanvasSize(dock).width - anchorX(original));
+      for (const text of flipped.texts) {
+        expect(text.matrix[0]).toBeGreaterThan(0);
+        expect(text.matrix[0] * text.matrix[3] - text.matrix[1] * text.matrix[2]).toBeGreaterThan(0);
+      }
+    }
+  });
+  it.each(DOCK_MODES)("keeps flipped %s approvals and banter at their original hit rectangles", (dock) => {
+    for (const state of ["waiting", "idle"] as const) {
+      const { ctx, texts, fills } = recordingContext();
+      const { session, character } = createCat("bubble-flip", "codex", state);
+      drawDocked(ctx, dock, session, getCharacterSkin(character, "tuxedo"), 0, { particles: [], lastSpawn: 0, state, enteredAt: 0 }, false, "en", character, 0, "Hello boss!", true);
+      const text = texts.find((text) => text.value === (state === "waiting" ? "Needs your approval!" : "Hello boss!"))!;
+      expect(text.matrix.slice(0, 4)).toEqual([1, 0, 0, 1]);
+      if (state === "waiting") {
+        const alert = dockAlertRect(dock);
+        const x = text.x + text.matrix[4], y = text.y + text.matrix[5];
+        expect(x).toBe(alert.x + alert.width / 2);
+        expect(y).toBe(alert.y + alert.height / 2);
+        const bubble = fills.find((fill) => fill.width === alert.width && fill.height === alert.height)!;
+        expect(bubble.x + bubble.matrix[4]).toBe(alert.x);
+        expect(bubble.y + bubble.matrix[5]).toBe(alert.y);
+      }
+    }
+  });
   it.each(["top", "left", "right"] as const)("keeps the opaque %s deck and both key rows inside the canvas in every palette", (dock) => {
     for (const skin of SKIN_IDS) for (const state of ["idle", "thinking", "coding", "tool"] as const) {
       const { ctx, fills, strokes } = recordingContext();

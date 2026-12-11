@@ -1,3 +1,4 @@
+import { clampOpacity, getInitialOpacity, persistOpacity, getInitialFlip, persistFlip, getInitialQuotaHud, persistQuotaHud, getInitialGlobalHotkeys, persistGlobalHotkeys, getInitialNotificationsEnabled, persistNotificationsEnabled, getInitialTrayStatus, persistTrayStatus } from "./preferences";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { clampScale, compactWindowSize, deskCanvasSize, getInitialDock, persistDock, getInitialPalette, getInitialKnownAgents, getInitialScale, persistPalette, persistKnownAgents, persistScale, screenFitScale, defaultCharacterForProvider, getAgentKey, isAgentHidden, mergeKnownAgents, sessionAgent, setAgentHidden } from "./preferences";
 import { CHARACTER_IDS, DOCK_MODES, normalizeProvider } from "./types/agent";
@@ -367,5 +368,34 @@ describe("eight-desk layout preferences", () => {
     }
     expect(deskGridDimensions(0, dock, layout)).toEqual(deskGridDimensions(1, dock, layout));
     expect(deskGridDimensions(9, dock, layout)).toEqual(deskGridDimensions(8, dock, layout));
+  });
+});
+
+
+describe("v0.6 desktop preferences", () => {
+  it("defaults opacity to full and clamps both saved values and writes", () => {
+    const values = storage();
+    expect(getInitialOpacity()).toBe(1);
+    for (const [value, expected] of [[0, 0.3], [0.7, 0.7], [2, 1], [NaN, 1], [Infinity, 1]]) {
+      expect(clampOpacity(value)).toBe(expected);
+      persistOpacity(value); expect(values.get("bosscat.opacity")).toBe(String(expected)); expect(getInitialOpacity()).toBe(expected);
+    }
+    for (const invalid of ["", " ", "oops"]) { values.set("bosscat.opacity", invalid); expect(getInitialOpacity()).toBe(1); }
+    values.set("bosscat.opacity", "0.1"); expect(getInitialOpacity()).toBe(0.3);
+    vi.stubGlobal("localStorage", { getItem: () => { throw Error("blocked"); }, setItem: () => { throw Error("blocked"); } });
+    expect(getInitialOpacity()).toBe(1); expect(() => persistOpacity(0.5)).not.toThrow();
+  });
+  it.each([
+    ["flip", getInitialFlip, persistFlip, false],
+    ["quotaHud", getInitialQuotaHud, persistQuotaHud, true],
+    ["globalHotkeys", getInitialGlobalHotkeys, persistGlobalHotkeys, true],
+    ["notifications", getInitialNotificationsEnabled, persistNotificationsEnabled, true],
+    ["trayStatus", getInitialTrayStatus, persistTrayStatus, true],
+  ] as const)("round-trips %s and tolerates corrupt or blocked storage", (key, read, write, fallback) => {
+    const values = storage(); expect(read()).toBe(fallback);
+    for (const enabled of [true, false]) { write(enabled); expect(values.get(`bosscat.${key}`)).toBe(String(enabled)); expect(read()).toBe(enabled); }
+    for (const invalid of ["", "TRUE", "0", "invalid"]) { values.set(`bosscat.${key}`, invalid); expect(read()).toBe(fallback); }
+    vi.stubGlobal("localStorage", { getItem: () => { throw Error("blocked"); }, setItem: () => { throw Error("blocked"); } });
+    expect(read()).toBe(fallback); expect(() => write(!fallback)).not.toThrow();
   });
 });

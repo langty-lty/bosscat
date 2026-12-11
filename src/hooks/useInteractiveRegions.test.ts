@@ -47,6 +47,11 @@ describe("tight canvas regions", () => {
 });
 
 describe("interactive region collection", () => {
+  it("keeps the running coffee timer clickable outside canvas bounds", () => {
+    const rect = { x: 310, y: 100, width: 65, height: 22 };
+    const { root } = fixture(element(".pomodoro-pill", rect));
+    expect(collectInteractiveRegions(root, "free", false)).toEqual([rect]);
+  });
   it("excludes the hidden toolbar and its transparent approach area", () => {
     const { root } = fixture(element(".cat-canvas-wrap", canvasRect), element(".mini-toolbar", { x: 70, y: 0, width: 60, height: 15 }));
     expect(collectInteractiveRegions(root, "free", false)).toEqual([{ x: 26, y: 34, width: 168, height: 86 }]);
@@ -311,24 +316,7 @@ describe("interactive region reporting", () => {
     expect(shell.getAttribute("data-toolbar-hovered")).toBeNull();
     expect(vi.mocked(invoke).mock.lastCall?.[1]).toEqual({ regions: collectInteractiveRegions(root, "free", false) });
   });
-  it("immediately reports the expanded capsule on a dependency change even without hover or focus", () => {
-    const toolbar = element(".mini-toolbar", { x: 220, y: 80, width: 22, height: 22 });
-    const { root, shell } = fixture(element(".cat-canvas-wrap", canvasRect), toolbar);
-    mount(root);
-    expect(vi.mocked(invoke).mock.lastCall?.[1]).toEqual({ regions: collectInteractiveRegions(root, "free", false) });
-    toolbar.expanded = true;
-    toolbar.rect = { x: 219, y: 30, width: 26, height: 72 };
-    cleanups.pop()!();
-    mount(root, "free", [true]);
-    expect(vi.mocked(invoke).mock.lastCall?.[1]).toEqual({ regions: collectInteractiveRegions(root, "free", true) });
-    shell.dispatchEvent(new Event("mouseleave"));
-    vi.advanceTimersByTime(320);
-    expect(vi.mocked(invoke).mock.lastCall?.[1]).toEqual({ regions: collectInteractiveRegions(root, "free", true) });
-    toolbar.expanded = false;
-    cleanups.pop()!();
-    mount(root, "free", [false]);
-    expect(vi.mocked(invoke).mock.lastCall?.[1]).toEqual({ regions: collectInteractiveRegions(root, "free", false) });
-  });
+
   it("cancels pending collapse on re-entry and starts a fresh grace period on the next leave", () => {
     const toolbar = element(".mini-toolbar", { x: 70, y: 0, width: 60, height: 15 });
     const { root, shell } = fixture(element(".cat-canvas-wrap", canvasRect), toolbar);

@@ -10,6 +10,69 @@ export interface CustomCharacter {
   id: `custom:${string}`; name: string; idleImage: string; codingImage?: string;
   codingAltImage?: string; alertImage?: string; createdAt: number;
 }
+export interface CustomCharacterPack {
+  format: "bosscat-character-v1";
+  name: string;
+  idleImage: string;
+  codingImage?: string;
+  codingAltImage?: string;
+  alertImage?: string;
+}
+
+export function createCharacterPack(entry: CustomCharacter): CustomCharacterPack {
+  const { name, idleImage, codingImage, codingAltImage, alertImage } = entry;
+  return { format: "bosscat-character-v1", name, idleImage,
+    ...(codingImage === undefined ? {} : { codingImage }),
+    ...(codingAltImage === undefined ? {} : { codingAltImage }),
+    ...(alertImage === undefined ? {} : { alertImage }) };
+}
+
+export function serializeCharacterPack(entry: CustomCharacter): string {
+  return JSON.stringify(createCharacterPack(entry), null, 2);
+}
+
+export function characterPackFilename(name: string): string {
+  const slug = name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48);
+  return `bosscat-skin-${slug || "custom"}-${Date.now().toString(36)}.bosscat.json`;
+}
+
+async function importPackImage(value: unknown): Promise<string> {
+  if (typeof value !== "string" || !/^data:image\/png;base64,(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) {
+    throw new Error("仅支持 PNG data URL / Only PNG data URLs are allowed");
+  }
+  const binary = atob(value.slice("data:image/png;base64,".length));
+  const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+  // A MIME label alone is not evidence that the payload is PNG. Check IHDR
+  // before the browser decoder and redraw to remove any embedded metadata.
+  if (bytes.length < 33 || ![137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82].every((byte, index) => bytes[index] === byte)) {
+    throw new Error("PNG 文件无效 / Invalid PNG payload");
+  }
+  const header = new DataView(bytes.buffer);
+  const width = header.getUint32(16), height = header.getUint32(20);
+  if (!width || !height || width > 16384 || height > 16384 || width * height > 40_000_000) {
+    throw new Error("PNG 尺寸无效或过大 / Invalid or oversized PNG dimensions");
+  }
+  return prepareCustomPngDataUrl(new File([bytes], "character.png", { type: "image/png" }));
+}
+
+export async function importCharacterPackJson(rawJson: string): Promise<CustomCharacter> {
+  if (rawJson.length > 3 * 1024 * 1024) throw new Error("皮肤包不得超过 3 MB / Character pack exceeds 3 MB");
+  let pack: unknown;
+  try { pack = JSON.parse(rawJson); } catch { throw new Error("皮肤包 JSON 无效 / Invalid character pack JSON"); }
+  if (!pack || typeof pack !== "object" || Array.isArray(pack)) throw new Error("皮肤包无效 / Invalid character pack");
+  const input = pack as Record<string, unknown>;
+  if (input.format !== "bosscat-character-v1" || typeof input.name !== "string" || !input.name.trim() || input.name.trim().length > 40) {
+    throw new Error("皮肤包格式或名称无效 / Invalid character pack format or name");
+  }
+  if (getCustomCharacters().length >= MAX_CUSTOM_CHARACTERS) throw new Error("最多导入 8 个角色 / Maximum 8 characters");
+  const idleImage = await importPackImage(input.idleImage);
+  const optional: Pick<CustomCharacterPack, "codingImage" | "codingAltImage" | "alertImage"> = {};
+  for (const key of ["codingImage", "codingAltImage", "alertImage"] as const) {
+    if (Object.hasOwn(input, key)) optional[key] = await importPackImage(input[key]);
+  }
+  // saveCustomCharacter rechecks capacity after asynchronous decoding.
+  return saveCustomCharacter({ name: input.name, idleImage, ...optional });
+}
 const STORAGE_KEY = "bosscat.customCharacters";
 export const MAX_CUSTOM_CHARACTERS = 8;
 let characters: CustomCharacter[] = [];
@@ -138,6 +201,6 @@ export function drawCustomCharacterBody(ctx: CanvasRenderingContext2D, id: Chara
 export function drawCustomCharacterOnDesk(ctx: CanvasRenderingContext2D, session: AgentSession, skin: CatSkin, time: number, animation: CatAnimation, reducedMotion: boolean, language: Language, character: CharacterId, pettedUntil = 0, banterText?: string) {
   drawCat(ctx, session, skin, time, animation, reducedMotion, language, character, false, pettedUntil, banterText);
 }
-export function drawCustomCharacterDocked(ctx: CanvasRenderingContext2D, dock: DockMode, session: AgentSession, skin: CatSkin, time: number, animation: CatAnimation, reducedMotion: boolean, language: Language, character: CharacterId, pettedUntil = 0, banterText?: string) {
-  drawDocked(ctx, dock, session, skin, time, animation, reducedMotion, language, character, pettedUntil, banterText);
+export function drawCustomCharacterDocked(ctx: CanvasRenderingContext2D, dock: DockMode, session: AgentSession, skin: CatSkin, time: number, animation: CatAnimation, reducedMotion: boolean, language: Language, character: CharacterId, pettedUntil = 0, banterText?: string, flip = false) {
+  drawDocked(ctx, dock, session, skin, time, animation, reducedMotion, language, character, pettedUntil, banterText, flip);
 }

@@ -5,15 +5,14 @@ import App from "./App";
 afterEach(() => vi.unstubAllGlobals());
 
 describe("minimal automatic companion", () => {
-  it("starts at rest with a collapsed toolbar trigger and no demo console", () => {
+  it("starts at rest with a single settings button and no demo console", () => {
     vi.stubGlobal("localStorage", { getItem: () => null });
     vi.stubGlobal("navigator", { language: "en" });
     const markup = renderToStaticMarkup(<App />);
     const toolbar = markup.match(/<nav.*?<\/nav>/)?.[0];
     expect(toolbar?.match(/<button/g)).toHaveLength(1);
-    expect(toolbar).toContain('aria-label="BossCat controls"');
-    expect(toolbar).toContain('aria-expanded="false"');
-    expect(toolbar).not.toContain('aria-label="Settings"');
+    expect(toolbar).toContain('aria-label="Settings"');
+    expect(toolbar).toContain('aria-pressed="false"');
     expect(toolbar).not.toContain('aria-label="Report"');
     expect(toolbar).not.toContain('aria-label="Pin"');
     expect(markup).toContain("Waiting for AI");

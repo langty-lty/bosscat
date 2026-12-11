@@ -82,7 +82,27 @@ export function drawPetHearts(ctx: CanvasRenderingContext2D, animation: CatAnima
   ctx.restore();
 }
 
-export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, skin: CatSkin, time: number, animation: CatAnimation, reducedMotion: boolean, language: Language = "en", character: CharacterId = "cyber-cat", headOnly = false, pettedUntil = 0, banterText?: string) {
+/** Keep glyphs readable at their mirrored anchor, including text in character renderers. */
+export function uprightCanvasText(ctx: CanvasRenderingContext2D): CanvasRenderingContext2D {
+  return new Proxy(ctx, {
+    get(target, key) {
+      if (key === "fillText" || key === "strokeText") return (value: string, x: number, y: number, maxWidth?: number) => {
+        target.save(); target.translate(x, y); target.scale(-1, 1);
+        // Swapping alignment preserves the text's occupied area after reflection.
+        if (target.textAlign === "left") target.textAlign = "right";
+        else if (target.textAlign === "right") target.textAlign = "left";
+        target[key](value, 0, 0, maxWidth); target.restore();
+      };
+      const value = Reflect.get(target, key, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+    set(target, key, value) { return Reflect.set(target, key, value, target); },
+  });
+}
+
+export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, skin: CatSkin, time: number, animation: CatAnimation, reducedMotion: boolean, language: Language = "en", character: CharacterId = "cyber-cat", headOnly = false, pettedUntil = 0, banterText?: string, flip = false) {
+  const original = ctx;
+  if (flip) { ctx.save(); ctx.translate(CAT_WIDTH, 0); ctx.scale(-1, 1); ctx = uprightCanvasText(ctx); }
   const state = session.state;
   const t = reducedMotion ? 0 : time;
   const age = time - animation.enteredAt;
@@ -218,7 +238,7 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
     ellipse(119, cheekY + bounce, 10, 4, "#ff8eb69c"); ellipse(181, cheekY + bounce, 10, 4, "#ff8eb69c");
   }
 
-  if (headOnly) { ctx.restore(); return; }
+  if (headOnly) { ctx.restore(); if (flip) ctx.restore(); return; }
 
   // Desk perspective and RGB keyboard.
   line([[53, 211], [48, 256]], "#1a2137", 9); line([[244, 211], [250, 256]], "#1a2137", 9);
@@ -316,6 +336,7 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
   }
   ctx.restore();
   drawPetHearts(ctx, animation);
+  if (flip) { ctx.restore(); ctx = original; }
   if (state === "waiting") {
     const { x, y, width, height } = ALERT_RECT;
     rect(x, y, width, height, 13, "#ff748b", "#ffd3db");

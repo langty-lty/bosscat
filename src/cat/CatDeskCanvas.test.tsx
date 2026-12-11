@@ -58,9 +58,9 @@ describe("direct cat dragging", () => {
     await Promise.resolve();
     expect(onDragEnd).toHaveBeenCalledOnce();
   });
-  it.each(DOCK_MODES)("focuses the waiting alert at its scaled %s position", (dock) => {
+  it.each(DOCK_MODES.flatMap((dock) => [false, true].map((flip) => ({ dock, flip }))))("focuses the waiting alert at its scaled $dock position with flip=$flip", ({ dock, flip }) => {
     const cat = createCat("waiting", "codex", "waiting"); const focus = vi.fn(); const scale = 0.75;
-    const tree = CatDeskCanvas({ ...cat, dock, scale, language: "en", onFocusSession: focus });
+    const tree = CatDeskCanvas({ ...cat, dock, flip, scale, language: "en", onFocusSession: focus });
     const hit = tree.props.children[1]; const alert = dockAlertRect(dock);
     expect(hit && hit.props.style).toEqual({ left: alert.x * scale, top: alert.y * scale, width: alert.width * scale, height: alert.height * scale });
     if (hit) hit.props.onClick(); expect(focus).toHaveBeenCalledExactlyOnceWith(cat.session);
@@ -128,6 +128,23 @@ describe("direct cat dragging", () => {
 });
 
 describe("sharp scaled rendering", () => {
+  it.each(DOCK_MODES.flatMap((dock) => (["overtime-cat", "custom:canvas"] as const).map((character) => ({ dock, character }))))("forwards Flip for $character at $dock while keeping side poses inward", ({ dock, character }) => {
+    const scale = vi.fn();
+    const context = new Proxy({}, { get: (_, key) => key === "scale" ? scale : key === "createLinearGradient" || key === "createRadialGradient" ? () => ({ addColorStop: vi.fn() }) : vi.fn() });
+    canvasRef.current = { width: 0, height: 0, getContext: () => context };
+    let paint: FrameRequestCallback = () => {};
+    vi.stubGlobal("window", { devicePixelRatio: 2, matchMedia: () => ({ matches: false }) });
+    vi.stubGlobal("document", { hidden: false });
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => { paint = callback; return 1; });
+    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+    vi.stubGlobal("Path2D", class {});
+    CatDeskCanvas({ ...createCat("flip"), character, dock, flip: true, language: "en", onFocusSession: vi.fn() });
+    const cleanup = vi.mocked(useEffect).mock.calls[0][0]();
+    paint(performance.now() + 16);
+    if (dock === "left" || dock === "right") expect(scale).not.toHaveBeenCalledWith(-1, 1);
+    else expect(scale).toHaveBeenCalledWith(-1, 1);
+    if (typeof cleanup === "function") cleanup();
+  });
   it("forwards petting and bubble state to the animation loop", () => {
     const fillText = vi.fn();
     const context = new Proxy({}, { get: (_, key) => key === "fillText" ? fillText : key === "createLinearGradient" || key === "createRadialGradient" ? () => ({ addColorStop: vi.fn() }) : vi.fn() });

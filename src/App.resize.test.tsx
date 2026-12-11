@@ -7,10 +7,11 @@ import { DOCK_MODES } from "./types/agent";
 import { createCat } from "./demo/scenarios";
 import App from "./App";
 import { soundEngine } from "./audio/soundEngine";
+import { useQuotaHud, type ProviderQuotaBadge } from "./hooks/useQuotaHud";
 import { useInteractiveRegions } from "./hooks/useInteractiveRegions";
 
 // Run App's hooks without a DOM; child canvases are deliberately not mounted.
-const hooks = vi.hoisted(() => ({ index: 0, slots: [] as any[], pending: [] as (() => void)[], sessions: [] as any[] }));
+const hooks = vi.hoisted(() => ({ index: 0, slots: [] as any[], pending: [] as (() => void)[], sessions: [] as any[], badges: {} as Record<string, ProviderQuotaBadge> }));
 vi.mock("react", async (original) => ({
   ...await original<typeof import("react")>(),
   useState: (initial: any) => {
@@ -36,6 +37,7 @@ vi.mock("@tauri-apps/api/core", () => ({ isTauri: vi.fn(() => true), invoke: vi.
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn().mockResolvedValue(() => {}) }));
 vi.mock("@tauri-apps/api/window", () => ({ currentMonitor: vi.fn(), getCurrentWindow: vi.fn() }));
 vi.mock("./hooks/useLiveSessions", () => ({ useLiveSessions: () => ({ sessions: hooks.sessions, error: "" }) }));
+vi.mock("./hooks/useQuotaHud", () => ({ useQuotaHud: vi.fn((enabled: boolean) => ({ badges: enabled ? hooks.badges : {}, report: null })) }));
 vi.mock("./hooks/useInteractiveRegions", () => ({ useInteractiveRegions: vi.fn() }));
 
 let surface: EventTarget;
@@ -61,13 +63,12 @@ function toolbarButtons(tree: ReturnType<typeof App>) {
   const children = toolbar(tree).children;
   return (Array.isArray(children) ? children : [children]).filter(Boolean);
 }
-function expandToolbar(tree = render()) {
-  toolbarButtons(tree).at(-1)!.props.onClick();
+function openSettings() {
+  toolbarButtons(render())[0].props.onClick();
   return render();
 }
-function openSettings() {
-  const tree = expandToolbar();
-  toolbarButtons(tree)[0].props.onClick();
+function openReport(tree = openSettings()) {
+  settings(tree).onOpenReport();
   return render();
 }
 function moveWindow() {
@@ -85,7 +86,7 @@ function emit(event: string, payload: unknown) {
 beforeEach(() => {
   vi.useFakeTimers();
   vi.mocked(isTauri).mockReturnValue(true);
-  hooks.sessions = [];
+  hooks.sessions = []; hooks.badges = {};
   drawer = null;
   vi.mocked(currentMonitor).mockResolvedValue(null);
   surface = new EventTarget();
@@ -107,59 +108,23 @@ afterEach(() => {
 });
 
 describe("compact toolbar", () => {
-  it("starts with one controls trigger and expands settings and report only on click", () => {
+  it("keeps a single settings gear that opens and closes settings in one click", () => {
     let tree = render();
     expect(toolbarButtons(tree)).toHaveLength(1);
-    expect(toolbarButtons(tree)[0].props).toMatchObject({ type: "button", className: "mini-toolbar-trigger", "aria-expanded": false, children: "⚙" });
+    expect(toolbarButtons(tree)[0].props).toMatchObject({ type: "button", className: "mini-toolbar-trigger", "aria-label": "Settings", "aria-pressed": false, children: "⚙" });
+    expect(tree.props.children[1]).toBe(false); expect(tree.props.children[2]).toBe(false);
+    toolbarButtons(tree)[0].props.onClick(); tree = render();
+    expect(settings(tree)).toBeDefined(); expect(toolbarButtons(tree)[0].props["aria-pressed"]).toBe(true);
+    toolbarButtons(tree)[0].props.onClick(); tree = render();
     expect(tree.props.children[1]).toBe(false);
-    expect(tree.props.children[2]).toBe(false);
-    tree.props.children[0].props.onMouseEnter(); tree = render();
-    expect(toolbarButtons(tree)).toHaveLength(1);
-    const collapsedDeps = vi.mocked(useInteractiveRegions).mock.lastCall![2];
-    tree = expandToolbar(tree);
-    expect(toolbar(tree).className).toBe("mini-toolbar is-expanded");
-    expect(toolbarButtons(tree).map((button) => button.props.children)).toEqual(["⚙", "📊", "×"]);
-    expect(toolbarButtons(tree)[2].props["aria-expanded"]).toBe(true);
-    expect(vi.mocked(useInteractiveRegions).mock.lastCall![2]).not.toEqual(collapsedDeps);
-    toolbarButtons(tree)[2].props.onClick(); tree = render();
     expect(toolbarButtons(tree)).toHaveLength(1);
   });
-  it.each(["settings", "report"])("opens %s exclusively and collapses the capsule", (panel) => {
-    let tree = expandToolbar();
-    toolbarButtons(tree)[panel === "settings" ? 0 : 1].props.onClick(); tree = render();
-    expect(Boolean(tree.props.children[1])).toBe(panel === "settings");
-    expect(Boolean(tree.props.children[2])).toBe(panel === "report");
+  it("opens report through settings and returns directly to settings with the gear", () => {
+    let tree = openReport();
+    expect(tree.props.children[1]).toBe(false); expect(tree.props.children[2]).toBeTruthy();
     expect(toolbarButtons(tree)).toHaveLength(1);
-    expect(toolbar(tree).className).toBe("mini-toolbar");
-    // Switch directly from the open panel to the other panel.
-    tree = expandToolbar(tree);
-    toolbarButtons(tree)[panel === "settings" ? 1 : 0].props.onClick(); tree = render();
-    expect(Boolean(tree.props.children[1])).toBe(panel === "report");
-    expect(Boolean(tree.props.children[2])).toBe(panel === "settings");
-    expect(toolbarButtons(tree)).toHaveLength(1);
-  });
-  it("collapses after 320ms outside the desk and cancels collapse on re-entry", () => {
-    let tree = expandToolbar();
-    tree.props.children[0].props.onMouseLeave();
-    vi.advanceTimersByTime(319); tree = render();
-    expect(toolbarButtons(tree)).toHaveLength(3);
-    tree.props.children[0].props.onMouseEnter();
-    vi.advanceTimersByTime(1); tree = render();
-    expect(toolbarButtons(tree)).toHaveLength(3);
-    tree.props.children[0].props.onMouseLeave();
-    vi.advanceTimersByTime(320); tree = render();
-    expect(toolbarButtons(tree)).toHaveLength(1);
-  });
-  it("collapses on Escape without closing an open settings panel", () => {
-    const addListener = vi.spyOn(window, "addEventListener");
-    let tree = expandToolbar(openSettings());
-    // Panel Escape handlers stop bubbling, so the toolbar must listen in capture.
-    expect(addListener).toHaveBeenCalledWith("keydown", expect.any(Function), true);
-    window.dispatchEvent(Object.assign(new Event("keydown"), { key: "Enter" })); tree = render();
-    expect(toolbarButtons(tree)).toHaveLength(3);
-    window.dispatchEvent(Object.assign(new Event("keydown"), { key: "Escape" })); tree = render();
-    expect(toolbarButtons(tree)).toHaveLength(1);
-    expect(tree.props.children[1]).toBeTruthy();
+    toolbarButtons(tree)[0].props.onClick(); tree = render();
+    expect(tree.props.children[1]).toBeTruthy(); expect(tree.props.children[2]).toBe(false);
   });
 });
 
@@ -381,7 +346,7 @@ describe("steady scale controls", () => {
       surface.dispatchEvent(Object.assign(new Event("wheel", { cancelable: true }), { ctrlKey: true, deltaY: 10, deltaMode: 0 }));
       tree = render();
     }
-    if (interaction === "report") { tree = expandToolbar(tree); toolbarButtons(tree)[1].props.onClick(); tree = render(); }
+    if (interaction === "report") tree = openReport(tree);
     vi.mocked(invoke).mockClear();
     await tree.props.children[0].props.children[1].props.onDragEnd();
     expect(invoke).not.toHaveBeenCalledWith("detect_dock_edge");
@@ -768,9 +733,8 @@ describe("companion interactions and desktop preferences", () => {
   });
   it.each(["settings", "report"])("closes the %s panel on a tray ghost event and shows the recovery toast", async (panel) => {
     let tree = render(); await Promise.resolve();
-    tree = expandToolbar(tree);
-    toolbarButtons(tree)[panel === "settings" ? 0 : 1].props.onClick();
-    tree = render();
+    tree = openSettings();
+    if (panel === "report") tree = openReport(tree);
     emit("ghost-mode-changed", true); tree = render();
     expect(tree.props.children[1]).toBe(false); expect(tree.props.children[2]).toBe(false);
     expect(tree.props.children[3].props.children).toBe("Ghost mode on · disable from system tray");
@@ -877,8 +841,91 @@ describe("eight-desk layouts and activity filters", () => {
   it("keeps boss report crews capped at four when eight pets are on the desk", () => {
     hooks.sessions = Array.from({ length: 8 }, (_, i) => createCat(String(i), "codex", "coding").session);
     let tree = render();
-    tree = expandToolbar(tree);
-    toolbarButtons(tree)[1].props.onClick(); tree = render();
+    tree = openReport();
     expect(tree.props.children[2].props.crew).toHaveLength(4);
+  });
+});
+
+
+describe("v0.6 desktop integration", () => {
+  const notifications = () => vi.mocked(invoke).mock.calls.filter(([command]) => command === "send_system_notification");
+  it("persists opacity and mirror while keeping settings and reports outside the faded shell", () => {
+    let tree = openSettings(); settings(tree).onOpacity(0.45); settings(tree).onFlip(); tree = render();
+    expect(tree.props.children[0].props.style.opacity).toBe(0.45); expect(stage(tree).flip).toBe(true);
+    expect(settings(tree).opacity).toBe(0.45); expect(tree.props.style).not.toHaveProperty("opacity");
+    expect(localStorage.setItem).toHaveBeenCalledWith("bosscat.opacity", "0.45"); expect(localStorage.setItem).toHaveBeenCalledWith("bosscat.flip", "true");
+    tree = openReport(tree); expect(tree.props.children[2].props.style).toBeUndefined();
+  });
+  it("syncs persisted hotkeys and tray status and applies both switch changes", () => {
+    vi.stubGlobal("localStorage", { getItem: (key: string) => ["bosscat.globalHotkeys", "bosscat.trayStatus"].includes(key) ? "false" : null, setItem: vi.fn() });
+    let tree = openSettings();
+    expect(invoke).toHaveBeenCalledWith("set_global_hotkeys", { enabled: false }); expect(invoke).toHaveBeenCalledWith("set_tray_status", { enabled: false });
+    settings(tree).onGlobalHotkeys(); settings(tree).onTrayStatus(); tree = render();
+    expect(settings(tree).globalHotkeys).toBe(true); expect(settings(tree).trayStatus).toBe(true);
+    expect(invoke).toHaveBeenCalledWith("set_global_hotkeys", { enabled: true }); expect(invoke).toHaveBeenCalledWith("set_tray_status", { enabled: true });
+    expect(localStorage.setItem).toHaveBeenCalledWith("bosscat.globalHotkeys", "true"); expect(localStorage.setItem).toHaveBeenCalledWith("bosscat.trayStatus", "true");
+  });
+  it("only warns the matching online cats once when quota reaches danger and hides disabled HUDs", () => {
+    hooks.sessions = [createCat("one", "codex", "coding").session, createCat("two", "codex", "coding").session, createCat("three", "claude", "coding").session];
+    hooks.badges = { codex: { provider: "codex", level: "warn", usedPercent: 84, compactText: "84%", todayTokens: 0, estimatedCostUsd: 0 } };
+    let tree = openSettings(); expect(Object.values(stage(tree).reactions).some((reaction: any) => reaction.text.includes("quota"))).toBe(false);
+    hooks.badges = { codex: { ...hooks.badges.codex, level: "danger", usedPercent: 85, compactText: "85%" } };
+    render(); tree = render();
+    expect(stage(tree).quotaBadges.codex.level).toBe("danger");
+    for (const id of ["one", "two"]) expect(stage(tree).reactions[id].text).toContain("85%");
+    expect(stage(tree).reactions.three?.text).not.toContain("85%");
+    const warning = stage(tree).reactions.one;
+    hooks.badges = { codex: { ...hooks.badges.codex, usedPercent: 86, compactText: "86%" } }; render(); tree = render();
+    expect(stage(tree).reactions.one).toBe(warning);
+    settings(tree).onQuotaHud(); tree = render(); expect(stage(tree).quotaBadges).toEqual({});
+    expect(useQuotaHud).toHaveBeenLastCalledWith(false, hooks.sessions);
+    expect(localStorage.setItem).toHaveBeenCalledWith("bosscat.quotaHud", "false");
+  });
+  it.each([true, false])("finishes a coffee timer with sound and all-cat reminders, notifications enabled=%s", (enabled) => {
+    const enter = vi.spyOn(soundEngine, "enter");
+    hooks.sessions = [createCat("one").session, createCat("two", "claude").session];
+    let tree = openSettings(); if (!enabled) { settings(tree).onNotificationsEnabled(); tree = render(); }
+    settings(tree).pomodoro.start(25); tree = render();
+    expect(tree.props.children[0].props.children[2].props).toMatchObject({ className: "pomodoro-pill", "aria-label": "Coffee focus" });
+    expect(settings(tree).pomodoro.formatted).toBe("25:00");
+    tree.props.children[0].props.children[2].props.onClick(); tree = render();
+    expect(settings(tree).pomodoro.paused).toBe(true); vi.advanceTimersByTime(2000); tree = render(); expect(settings(tree).pomodoro.formatted).toBe("25:00");
+    settings(tree).pomodoro.togglePause(); tree = render();
+    vi.setSystemTime(Date.now() + 25 * 60000); vi.advanceTimersByTime(1000); tree = render();
+    expect(settings(tree).pomodoro.running).toBe(false); expect(tree.props.children[0].props.children[2]).toBe(false);
+    expect(enter).toHaveBeenCalledWith("done"); for (const id of ["one", "two"]) expect(stage(tree).reactions[id].text).toContain("coffee break");
+    expect(notifications()).toHaveLength(enabled ? 1 : 0);
+    if (enabled) expect(notifications()[0][1]).toMatchObject({ title: "BossCat · Coffee focus", body: expect.stringContaining("☕") });
+  });
+  it("skips the first asynchronously loaded snapshot then notifies approval and errors with a 15s cooldown", () => {
+    render();
+    hooks.sessions = [{ ...createCat("work", "codex", "waiting").session, waitingMessage: "Approve command", project: "BossCat" }];
+    let tree = render(); expect(notifications()).toHaveLength(0);
+    hooks.sessions = [{ ...hooks.sessions[0], state: "coding" }]; render();
+    hooks.sessions = [{ ...hooks.sessions[0], state: "waiting" }]; render();
+    expect(notifications()).toHaveLength(1); expect(notifications()[0][1]).toMatchObject({ title: expect.stringContaining("Codex"), body: "Approve command (BossCat)" });
+    hooks.sessions = [{ ...hooks.sessions[0], state: "coding" }]; render();
+    hooks.sessions = [{ ...hooks.sessions[0], state: "waiting" }]; render(); expect(notifications()).toHaveLength(1);
+    vi.advanceTimersByTime(15000);
+    hooks.sessions = [{ ...hooks.sessions[0], state: "coding" }]; render();
+    hooks.sessions = [{ ...hooks.sessions[0], state: "waiting" }]; render(); expect(notifications()).toHaveLength(2);
+    hooks.sessions = [{ ...hooks.sessions[0], state: "error", detail: "Build failed" }]; tree = render();
+    expect(notifications()).toHaveLength(3); expect(notifications()[2][1]).toMatchObject({ body: expect.stringContaining("Build failed") });
+    tree = openSettings(); settings(tree).onNotificationsEnabled(); tree = render();
+    expect(settings(tree).notificationsEnabled).toBe(false); expect(localStorage.setItem).toHaveBeenCalledWith("bosscat.notifications", "false");
+    hooks.sessions = [{ ...hooks.sessions[0], state: "done", activeSeconds: 40 }]; render(); expect(notifications()).toHaveLength(3);
+  });
+  it("only notifies task completion at 30 seconds or longer and suppresses browser IPC", () => {
+    hooks.sessions = [createCat("work", "codex", "coding").session]; render();
+    hooks.sessions = [{ ...hooks.sessions[0], state: "done", activeSeconds: 29 }]; render(); expect(notifications()).toHaveLength(0);
+    hooks.sessions = [{ ...hooks.sessions[0], state: "coding" }]; render();
+    hooks.sessions = [{ ...hooks.sessions[0], state: "done", activeSeconds: 30 }]; render(); expect(notifications()).toHaveLength(1);
+    vi.mocked(isTauri).mockReturnValue(false); hooks.sessions = [{ ...hooks.sessions[0], state: "error" }]; render(); expect(notifications()).toHaveLength(1);
+  });
+  it("silently absorbs failed system notifications", async () => {
+    vi.mocked(invoke).mockImplementation(async (command) => { if (command === "send_system_notification") throw Error("denied"); return command === "get_detected_agents" ? [] : false; });
+    hooks.sessions = [createCat("work", "codex", "coding").session]; render();
+    hooks.sessions = [{ ...hooks.sessions[0], state: "waiting" }]; let tree = render(); await Promise.resolve(); tree = render();
+    expect(notifications()).toHaveLength(1); expect(tree.props.children[3]).toBe("");
   });
 });
