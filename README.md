@@ -18,9 +18,9 @@ BossCat is a transparent, always-on-top desktop companion for Codex, Claude Code
 
 ## Meet your crew
 
-![Four animated BossCat characters at their desks](docs/assets/characters-showcase.png)
+![All 14 animated BossCat characters at their desks](docs/assets/characters-showcase.png)
 
-Open **Settings → Cast & palette** to choose **Cyber Cat**, **Overtime Cat**, **Whale Maid**, or **Milk Dragon**, each with four palettes and its own state animations. Cast is automatic: Codex gets Milk Dragon, T3/Gemini get Whale Maid, Claude gets Overtime Cat, and Cursor/custom tools get Cyber Cat. Customize these in **Per-AI cast**; your choices stay on this computer.
+Open **Settings → Cast & palette** for two compact categories: **Mascots & memes (5)** — Overtime Cat, Claude Lobster, Milk Dragon, Doubao and Cyber Cat; **AI girl collection (9)** — Whale Maid (DeepSeek), GPT Girl, Claude Girl, Gemini Girl, Grok Girl, GLM Girl, Qwen Girl, Kimi Girl and ERNIE Girl. All 14 support seven animated states, four palettes, crisp scaling and the Boss Report Card. Codex defaults to Milk Dragon, Claude to Lobster, T3 to Whale Maid, Gemini to Gemini Girl, Cursor to Overtime Cat and custom tools to Doubao. Customize the grouped **Per-AI cast** menu; saved choices stay on this computer.
 
 | Cat state | What's happening on the desk |
 | --- | --- |
@@ -32,7 +32,7 @@ Open **Settings → Cast & palette** to choose **Cyber Cat**, **Overtime Cat**, 
 | `error` | Smoke, crossed eyes, and a very relatable moment |
 | `done` | Paws up. Coffee raised. Turn complete. |
 
-- **Multi-character crew.** Up to four visible sessions, prioritized by urgency. Mix four characters side by side, with four independently selectable palettes each. The classic Cyber Cat also keeps six provider costumes. [Add your own skin in five minutes.](docs/SKINS.md)
+- **Multi-character crew.** Up to four visible sessions, prioritized by urgency. Mix any of 14 characters side by side, with four independently selectable palettes each. The classic Cyber Cat also keeps six provider costumes. [Add your own skin in five minutes.](docs/SKINS.md)
 - **Zero-config local watchers.** Codex/Claude Code logs provide metadata-based state and counters. T3 and Gemini/Antigravity use recent file writes as **estimated activity**. Cursor/custom tools connect through hooks.
 - **One-click window focus.** Click a live cat's name or waiting bubble to restore its matching **Windows** window. Identical terminal titles/tabs can be ambiguous. macOS/Linux native focus is not implemented yet.
 - **Daily Boss Report Card.** A 1200 × 630 PNG in English or Chinese, with your character and palette, boss rank, activity, tools, tokens, alerts, and provider shares. Choose live data or a clearly labeled sample.

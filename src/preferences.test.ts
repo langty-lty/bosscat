@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_PROVIDER_CHARACTERS, clampScale, compactWindowSize, getInitialPalette, getInitialProviderCharacters, getInitialScale, persistPalette, persistProviderCharacters, persistScale } from "./preferences";
+import { CHARACTER_IDS } from "./types/agent";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -25,13 +26,17 @@ describe("automatic companion preferences", () => {
   });
   it("persists provider assignments and validates every stored character", () => {
     const values = storage();
-    expect(getInitialProviderCharacters()).toEqual({ codex: "milk-dragon", t3: "whale", gemini: "whale", claude: "overtime-cat", cursor: "cyber-cat", custom: "cyber-cat" });
+    expect(getInitialProviderCharacters()).toEqual({ codex: "milk-dragon", t3: "whale", gemini: "gemini-girl", claude: "lobster", cursor: "overtime-cat", custom: "doubao" });
     const cast = { ...DEFAULT_PROVIDER_CHARACTERS, codex: "whale" as const };
     persistProviderCharacters(cast);
     expect(getInitialProviderCharacters()).toEqual(cast);
     values.set("bosscat.providerCharacters", '{"codex":"whale","t3":"__proto__","claude":5}');
     expect(getInitialProviderCharacters()).toEqual(cast);
     for (const invalid of ["{", "null", "[]", "9"]) { values.set("bosscat.providerCharacters", invalid); expect(getInitialProviderCharacters()).toEqual(DEFAULT_PROVIDER_CHARACTERS); }
+    for (const character of CHARACTER_IDS) {
+      const saved = { ...DEFAULT_PROVIDER_CHARACTERS, custom: character };
+      persistProviderCharacters(saved); expect(getInitialProviderCharacters()).toEqual(saved);
+    }
     persistPalette("sakura"); expect(getInitialPalette()).toBe("sakura");
     values.set("bosscat.palette", "bad"); expect(getInitialPalette()).toBe("tuxedo");
   });

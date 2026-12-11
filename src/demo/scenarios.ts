@@ -22,9 +22,9 @@ export function createCat(id: string, provider: AgentProvider = "codex", state: 
 export function getPreset(id: PresetId): DemoCat[] {
   if (id === "all-star") return [
     createCat("cat-1", "codex", "coding", 0.95, "overtime-cat"),
-    { ...createCat("cat-2", "gemini", "coding", 0.9, "whale"), skin: "tuxedo" },
-    { ...createCat("cat-3", "claude", "tool", 0.8, "milk-dragon"), skin: "tuxedo" },
-    createCat("cat-4", "t3", "done", 0.7, "cyber-cat"),
+    { ...createCat("cat-2", "claude", "coding", 0.9, "lobster"), skin: "tuxedo" },
+    { ...createCat("cat-3", "t3", "tool", 0.8, "whale"), skin: "tuxedo" },
+    { ...createCat("cat-4", "gemini", "done", 0.7, "gemini-girl"), skin: "tuxedo" },
   ];
   if (id === "crew") return [createCat("cat-1", "codex", "coding", 0.95), createCat("cat-2", "claude", "tool"), createCat("cat-3", "gemini", "thinking")];
   return [createCat("cat-1", "codex", id === "frenzy" ? "coding" : id, id === "frenzy" ? 0.95 : 0.7)];
@@ -46,6 +46,7 @@ export function getReelFrame(elapsed: number, language: Language = "en") {
   const position = ((Number.isFinite(elapsed) ? elapsed : 0) % REEL_DURATION + REEL_DURATION) % REEL_DURATION;
   let cue: (typeof reelCues)[number] = reelCues[0];
   for (const item of reelCues) { if (position >= item.at) cue = item; }
-  const cats = cue.state === "crew" ? getPreset("all-star") : [createCat("cat-1", "codex", cue.state, cue.state === "coding" ? 0.95 : 0.6)];
+  const character = (["overtime-cat", "claude-girl", "lobster", "whale", "doubao", "milk-dragon", "gpt-girl", "kimi-girl"] as const)[reelCues.indexOf(cue)];
+  const cats = cue.state === "crew" ? getPreset("all-star") : [{ ...createCat("cat-1", "codex", cue.state, cue.state === "coding" ? 0.95 : 0.6, character), skin: "tuxedo" as const }];
   return { position, cue: { ...cue, label: translations[language].cues[reelCues.indexOf(cue)] }, cats };
 }

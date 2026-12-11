@@ -45,8 +45,10 @@ button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-v
 .size-presets span { color: #91a2bf; font-size: 10px; }
 input[type="range"] { accent-color: #8bdfff; cursor: pointer; }
 .scale-slider { display: block; width: 100%; height: 4px; margin: 13px 0 3px; }
-.character-pills { display: flex; flex-wrap: wrap; gap: 5px; }
-.character-pills button { flex: 1; white-space: nowrap; padding: 6px 7px; font-size: 11px; }
+.character-tabs { display: flex; gap: 5px; margin-bottom: 8px; }
+.character-tabs button { flex: 1; padding: 6px 4px; font-size: 11px; }
+.character-pills { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+.character-pills button { white-space: nowrap; padding: 6px 3px; font-size: 11px; }
 .palette-dots { display: flex; gap: 11px; padding: 12px 3px; }
 .palette-dot { width: 19px; height: 19px; padding: 0; border-radius: 50%; border: 2px solid #ffffff40; }
 .palette-dot[aria-pressed="true"] { outline: 2px solid #a9ecff; outline-offset: 3px; border-color: #ffffff80; }

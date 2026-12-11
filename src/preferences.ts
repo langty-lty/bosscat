@@ -4,7 +4,7 @@ import { CHARACTER_IDS, PROVIDERS, type AgentProvider, type CatSkinId, type Char
 
 export type ProviderCharacters = Record<AgentProvider, CharacterId>;
 export const DEFAULT_PROVIDER_CHARACTERS: ProviderCharacters = {
-  codex: "milk-dragon", t3: "whale", gemini: "whale", claude: "overtime-cat", cursor: "cyber-cat", custom: "cyber-cat",
+  codex: "milk-dragon", t3: "whale", gemini: "gemini-girl", claude: "lobster", cursor: "overtime-cat", custom: "doubao",
 };
 
 export function clampScale(value: number) {

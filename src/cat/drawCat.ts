@@ -5,6 +5,9 @@ import type { CatSkin } from "./skins";
 import { providerThemes } from "./skins";
 import { drawCharacterBody, drawOvertimeDesk } from "./drawCharacter";
 import { drawCreatureHand } from "./drawCreature";
+import { drawLobsterClaw } from "./drawLobster";
+import { drawGirlDesk } from "./drawAnimeGirl";
+import { isAnimeGirl } from "./animeGirls";
 
 export const CAT_WIDTH = 300;
 export const CAT_HEIGHT = 280;
@@ -57,7 +60,8 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
   const accent = providerThemes[session.provider].color;
   const ink = "#151d31";
   const typing = state === "coding";
-  const creature = character === "whale" || character === "milk-dragon";
+  const creature = character !== "cyber-cat" && character !== "overtime-cat";
+  const anime = isAnimeGirl(character);
   const danger = state === "waiting" || state === "error";
   const phase = t * (13 + intensity * 29);
   const bounce = state === "done" ? -Math.abs(Math.sin(t * 5.4)) * 13 : state === "waiting" ? -Math.abs(Math.sin(t * 6)) * 7 : Math.sin(t * 2) * (character === "overtime-cat" && state === "idle" ? 4 : 1.5);
@@ -201,7 +205,8 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
     if (state === "waiting" && side === 1) { x = 214; y = 118 + Math.sin(t * 9) * 8; }
     if (!creature) line([[150 + side * 31, 155 + bounce], [x, y]], skin.shade, 17);
     if (typing) for (let i = 3; i > 0; i--) ellipse(x, y - i * 7, 13, 8, `${skin.muzzle}${i === 3 ? "15" : i === 2 ? "30" : "55"}`);
-    if (creature) drawCreatureHand(ctx, character === "whale", skin, side, x, y, bounce);
+    if (character === "lobster") drawLobsterClaw(ctx, skin, side, x, y, bounce, state, t);
+    else if (creature) drawCreatureHand(ctx, character === "whale" || anime, skin, side, x, y, bounce);
     else {
       ctx.save(); ctx.translate(x, y);
       ellipse(0, 0, 14, 10, skin.fur, ink);
@@ -241,6 +246,7 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
   }
 
   if (character === "overtime-cat") drawOvertimeDesk(ctx, t);
+  if (anime) drawGirlDesk(ctx, character, skin);
 
   if (state === "thinking" && character !== "whale") {
     for (let i = 0; i < 3; i++) ellipse(215 + i * 12, 62 - Math.sin(t * 4 - i) * 4, 3 + i, 3 + i, accent);

@@ -37,17 +37,19 @@ describe("scenario contract", () => {
     expect(getReelFrame(9500).cats).toHaveLength(1);
     expect(new Set(reelCues.flatMap((cue) => getReelFrame(cue.at).cats.map((cat) => cat.session.state)))).toEqual(new Set(AGENT_STATES));
   });
-  it("casts the four characters in the all-star preset and reel", () => {
-    expect(CHARACTER_IDS).toEqual(["cyber-cat", "overtime-cat", "whale", "milk-dragon"]);
+  it("mixes mascots and AI girls in the all-star preset and reel", () => {
     expect(createCat("default").character).toBe("cyber-cat");
     const crew = getPreset("all-star");
     expect(crew.map((cat) => [cat.character, cat.session.provider, cat.session.state])).toEqual([
-      ["overtime-cat", "codex", "coding"], ["whale", "gemini", "coding"], ["milk-dragon", "claude", "tool"], ["cyber-cat", "t3", "done"],
+      ["overtime-cat", "codex", "coding"], ["lobster", "claude", "coding"], ["whale", "t3", "tool"], ["gemini-girl", "gemini", "done"],
     ]);
     expect(crew[0].session.intensity).toBe(0.95);
     expect(getReelFrame(6500).cats).toEqual(crew);
     crew[0].character = "whale";
     expect(getPreset("all-star")[0].character).toBe("overtime-cat");
+    const reelCast = new Set(reelCues.flatMap((cue) => getReelFrame(cue.at).cats.map((cat) => cat.character)));
+    for (const character of ["overtime-cat", "lobster", "whale", "milk-dragon", "doubao", "gemini-girl", "gpt-girl", "claude-girl", "kimi-girl"] as const) expect(reelCast.has(character)).toBe(true);
+    expect([...reelCast].every((id) => CHARACTER_IDS.includes(id))).toBe(true);
   });
   it("localizes reel captions and leaves waiting copy to the canvas locale", () => {
     expect(getReelFrame(9500, "zh-CN").cue.label).toBe("老板，搭把手");

@@ -3,7 +3,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { SKIN_IDS } from "../cat/skins";
 import { hasActivity, SAMPLE_BOSS_STATS, type ReportLanguage } from "../report/bossRank";
 import { REPORT_HEIGHT, REPORT_WIDTH, renderReportCard } from "../report/renderReportCard";
-import { CHARACTER_IDS, type CatSkinId, type CharacterId, type DailyBossStats } from "../types/agent";
+import { MASCOT_CHARACTER_IDS, AI_GIRL_CHARACTER_IDS, type CatSkinId, type CharacterId, type DailyBossStats } from "../types/agent";
 
 import { translations, type Language } from "../i18n";
 
@@ -109,7 +109,7 @@ export function BossReportModal({ skin, character: activeCharacter, demo, langua
         <button aria-pressed={source === "live"} onClick={() => setSource("live")}>{zh ? "今日实况" : "Today's live stats"}</button>
         <button aria-pressed={source === "sample"} onClick={() => setSource("sample")}>{zh ? "样例预览" : "Sample preview"}</button>
       </div>
-      <label className="report-skin">{t.character}<select value={character} onChange={(event) => setCharacter(event.target.value as CharacterId)}>{CHARACTER_IDS.map((id) => <option value={id} key={id}>{t.characters[id]}</option>)}</select></label>
+      <label className="report-skin">{t.character}<select value={character} onChange={(event) => setCharacter(event.target.value as CharacterId)}>{([[t.characterGroups.mascots, MASCOT_CHARACTER_IDS], [t.characterGroups.girls, AI_GIRL_CHARACTER_IDS]] as const).map(([label, ids]) => <optgroup key={label} label={label}>{ids.map((id) => <option value={id} key={id}>{t.characters[id]}</option>)}</optgroup>)}</select></label>
       <label className="report-skin">{t.palette}<select value={skin} onChange={(event) => onSkin(event.target.value as CatSkinId)}>{SKIN_IDS.map((id) => <option value={id} key={id}>{t.palettes[character][id]}</option>)}</select></label>
     </div>
     {source === "sample" && <p className="report-notice">{zh ? "样例预览：展示数据，不计入你的真实统计。" : "Sample preview: illustrated activity, separate from your real stats."}</p>}

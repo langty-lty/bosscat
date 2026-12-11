@@ -6,7 +6,7 @@ import type { Language } from "../i18n";
 import { AGENT_STATES, CHARACTER_IDS } from "../types/agent";
 import { getCharacterSkin } from "./characters";
 
-beforeEach(() => vi.stubGlobal("Path2D", class { constructor(public path: string) {} }));
+beforeEach(() => vi.stubGlobal("Path2D", class { constructor(public path: string) { expect(path).not.toMatch(/NaN|undefined|Infinity/); } }));
 afterEach(() => vi.unstubAllGlobals());
 
 describe("canvas speech localization", () => {

@@ -2,6 +2,10 @@ import type { AgentState, CharacterId } from "../types/agent";
 import type { Language } from "../i18n";
 import type { CatSkin } from "./skins";
 import { drawCreatureBody } from "./drawCreature";
+import { drawLobster } from "./drawLobster";
+import { drawDoubao } from "./drawDoubao";
+import { drawAnimeGirl } from "./drawAnimeGirl";
+import { isAnimeGirl } from "./animeGirls";
 
 // All effects have fixed, small loop bounds; no offscreen images or per-frame asset loads.
 export function drawCharacterBody(ctx: CanvasRenderingContext2D, character: CharacterId, skin: CatSkin, state: AgentState, t: number, bounce: number, language: Language) {
@@ -59,7 +63,10 @@ export function drawCharacterBody(ctx: CanvasRenderingContext2D, character: Char
     ctx.restore(); return;
   }
 
-  drawCreatureBody(ctx, character === "whale", skin, state, t);
+  if (character === "lobster") drawLobster(ctx, skin, state, t);
+  else if (character === "doubao") drawDoubao(ctx, skin, state, t);
+  else if (isAnimeGirl(character)) drawAnimeGirl(ctx, character, skin, state, t);
+  else drawCreatureBody(ctx, character === "whale", skin, state, t);
   ctx.restore();
 }
 

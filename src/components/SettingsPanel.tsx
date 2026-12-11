@@ -1,7 +1,7 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SKIN_IDS } from "../cat/skins";
 import { getCharacterSkin } from "../cat/characters";
-import { CHARACTER_IDS, PROVIDERS, type CatSkinId, type CharacterId, type HookConnectionInfo } from "../types/agent";
+import { MASCOT_CHARACTER_IDS, AI_GIRL_CHARACTER_IDS, PROVIDERS, type CatSkinId, type CharacterId, type HookConnectionInfo } from "../types/agent";
 import { translations, type Language } from "../i18n";
 import type { ProviderCharacters } from "../preferences";
 
@@ -16,6 +16,10 @@ interface Props {
 export function SettingsPanel(props: Props) {
   const t = translations[props.language];
   const zh = props.language === "zh-CN";
+  const activeGroup = MASCOT_CHARACTER_IDS.some((id) => id === props.character) ? "mascots" : "girls";
+  const [group, setGroup] = useState(activeGroup);
+  useEffect(() => setGroup(activeGroup), [activeGroup, props.character]);
+  const groups = [["mascots", t.characterGroups.mascots, MASCOT_CHARACTER_IDS], ["girls", t.characterGroups.girls, AI_GIRL_CHARACTER_IDS]] as const;
   const panel = useRef<HTMLElement>(null);
   useEffect(() => {
     const previous = document.activeElement;
@@ -35,9 +39,10 @@ export function SettingsPanel(props: Props) {
     </section>
     <section className="settings-section">
       <h3>{zh ? "形象与配色" : "Cast & palette"}</h3>
-      <div className="character-pills">{CHARACTER_IDS.map((id) => <button key={id} aria-pressed={props.character === id} title={t.characterHints[id]} onClick={() => props.onCharacter(id)}>{t.characters[id]}</button>)}</div>
+      <div className="character-tabs" role="group" aria-label={t.cast}>{groups.map(([id, label, ids]) => <button key={id} aria-pressed={group === id} aria-controls="character-choices" onClick={() => setGroup(id)}>{label} ({ids.length})</button>)}</div>
+      <div id="character-choices" className="character-pills">{(group === "mascots" ? MASCOT_CHARACTER_IDS : AI_GIRL_CHARACTER_IDS).map((id) => <button key={id} aria-pressed={props.character === id} title={t.characterHints[id]} onClick={() => props.onCharacter(id)}>{t.characters[id]}</button>)}</div>
       <div className="palette-dots" role="group" aria-label={t.palette}>{SKIN_IDS.map((id) => <button className="palette-dot" key={id} aria-label={t.palettes[props.character][id]} title={t.palettes[props.character][id]} aria-pressed={props.skin === id} style={{ background: getCharacterSkin(props.character, id).fur }} onClick={() => props.onSkin(id)} />)}</div>
-      <details className="cast-settings"><summary>{zh ? "按 AI 分配角色" : "Per-AI cast"}</summary><div className="provider-cast">{PROVIDERS.map((provider) => <label key={provider}>{provider === "t3" ? "T3" : provider[0].toUpperCase() + provider.slice(1)}<select value={props.providerCharacters[provider]} onChange={(event) => props.onProviderCharacters({ ...props.providerCharacters, [provider]: event.target.value as CharacterId })}>{CHARACTER_IDS.map((id) => <option key={id} value={id}>{t.characters[id]}</option>)}</select></label>)}</div></details>
+      <details className="cast-settings"><summary>{zh ? "按 AI 分配角色" : "Per-AI cast"}</summary><div className="provider-cast">{PROVIDERS.map((provider) => <label key={provider}>{provider === "t3" ? "T3" : provider[0].toUpperCase() + provider.slice(1)}<select value={props.providerCharacters[provider]} onChange={(event) => props.onProviderCharacters({ ...props.providerCharacters, [provider]: event.target.value as CharacterId })}>{groups.map(([key, label, ids]) => <optgroup key={key} label={label}>{ids.map((id) => <option key={id} value={id}>{t.characters[id]}</option>)}</optgroup>)}</select></label>)}</div></details>
     </section>
     <section className="settings-section">
       <h3>{zh ? "偏好设置" : "Preferences"}</h3>

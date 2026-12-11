@@ -38,6 +38,8 @@ describe("app language", () => {
       expect(Object.keys(text.skins)).toEqual(SKIN_IDS);
       expect(Object.keys(text.accessories)).toEqual(PROVIDERS);
       expect(Object.keys(text.characters)).toEqual(CHARACTER_IDS);
+      expect(Object.keys(text.characterHints)).toEqual(CHARACTER_IDS);
+      expect(Object.keys(text.characterGroups)).toEqual(["mascots", "girls"]);
       for (const id of CHARACTER_IDS) expect(Object.keys(text.palettes[id])).toEqual(SKIN_IDS);
       expect(text.cues).toHaveLength(8);
     }
