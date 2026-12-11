@@ -14,8 +14,8 @@
       {
         "label": "pet",
         "title": "BossCat",
-        "width": 440,
-        "height": 260,
+        "width": 340,
+        "height": 335,
         "transparent": true,
         "decorations": false,
         "alwaysOnTop": true,

@@ -41,4 +41,12 @@ describe("live session pills", () => {
     expect(en).toContain("Needs approval");
     expect(en).toContain("Needs your approval!");
   });
+  it("scales canvas, desk, pill, and waiting hit area together", () => {
+    const markup = renderToStaticMarkup(<CatStage cats={[createCat("waiting", "codex", "waiting")]} activeId="waiting" language="en" live scale={0.75} onSelect={vi.fn()} onFocusSession={vi.fn()} />);
+    expect(markup).toContain("width:225px");
+    expect(markup).toContain("height:210px");
+    expect(markup).toContain("font-size:8.25px");
+    expect(markup).toContain("max-width:208.5px");
+    expect(markup).not.toContain("project-name");
+  });
 });

@@ -6,7 +6,7 @@ export function getInitialCharacter(): CharacterId {
     const saved = localStorage.getItem("bosscat.character");
     if (CHARACTER_IDS.includes(saved as CharacterId)) return saved as CharacterId;
   } catch { /* Storage may be disabled. */ }
-  return "cyber-cat";
+  return "overtime-cat";
 }
 
 export function persistCharacter(character: CharacterId) {

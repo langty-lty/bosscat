@@ -220,7 +220,15 @@ pub fn run() {
                 true,
                 None::<&str>,
             )?;
-            let demo = MenuItem::with_id(app, "demo", "导演台 (Director)", true, None::<&str>)?;
+            let settings =
+                MenuItem::with_id(app, "settings", "设置 (Settings)", true, None::<&str>)?;
+            let preview = MenuItem::with_id(
+                app,
+                "preview",
+                "演示预览 (Preview Reel)",
+                true,
+                None::<&str>,
+            )?;
             let report =
                 MenuItem::with_id(app, "report", "每日战报 (Daily Report)", true, None::<&str>)?;
             let reset = MenuItem::with_id(
@@ -231,7 +239,8 @@ pub fn run() {
                 None::<&str>,
             )?;
             let quit = MenuItem::with_id(app, "quit", "退出 (Quit)", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&toggle, &demo, &report, &reset, &quit])?;
+            let menu =
+                Menu::with_items(app, &[&toggle, &settings, &report, &preview, &reset, &quit])?;
             TrayIconBuilder::new()
                 .icon(
                     app.default_window_icon()
@@ -255,11 +264,18 @@ pub fn run() {
                                     window.set_focus().map_err(|e| e.to_string())
                                 }
                             })(),
-                            "demo" => (|| {
+                            "settings" | "preview" => (|| {
                                 window.show().map_err(|e| e.to_string())?;
                                 window.set_focus().map_err(|e| e.to_string())?;
                                 window
-                                    .emit("open-demo-console", ())
+                                    .emit(
+                                        if event.id.as_ref() == "settings" {
+                                            "open-settings"
+                                        } else {
+                                            "preview-reel"
+                                        },
+                                        (),
+                                    )
                                     .map_err(|e| e.to_string())
                             })(),
                             "report" => (|| {

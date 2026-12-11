@@ -20,7 +20,7 @@ BossCat is a transparent, always-on-top desktop companion for Codex, Claude Code
 
 ![Four animated BossCat characters at their desks](docs/assets/characters-showcase.png)
 
-Choose **Cast** to switch your selected desk between **Cyber Cat**, **Overtime Cat**, **Whale Maid**, and **Milk Dragon**. Overtime Cat brings a headband, tired eyes, warm lamp, and coffee tower; Whale Maid has ocean-blue wavy hair, whale-fin ears, a lace headband, and a navy apron dress; Milk Dragon has a smooth golden pear-shaped body, mint-green eye rings, a cream belly, and dark typing paws. Each character has four fur/palette options, its own state animations, and a place on your report card. The default cast is remembered locally; live sessions can each keep their own character.
+Open **Settings → Cast & palette** to choose **Cyber Cat**, **Overtime Cat**, **Whale Maid**, or **Milk Dragon**, each with four palettes and its own state animations. Cast is automatic: Codex gets Milk Dragon, T3/Gemini get Whale Maid, Claude gets Overtime Cat, and Cursor/custom tools get Cyber Cat. Customize these in **Per-AI cast**; your choices stay on this computer.
 
 | Cat state | What's happening on the desk |
 | --- | --- |
@@ -36,8 +36,8 @@ Choose **Cast** to switch your selected desk between **Cyber Cat**, **Overtime C
 - **Zero-config local watchers.** Codex/Claude Code logs provide metadata-based state and counters. T3 and Gemini/Antigravity use recent file writes as **estimated activity**. Cursor/custom tools connect through hooks.
 - **One-click window focus.** Click a live cat's name or waiting bubble to restore its matching **Windows** window. Identical terminal titles/tabs can be ambiguous. macOS/Linux native focus is not implemented yet.
 - **Daily Boss Report Card.** A 1200 × 630 PNG in English or Chinese, with your character and palette, boss rank, activity, tools, tokens, alerts, and provider shares. Choose live data or a clearly labeled sample.
-- **Director sandbox.** Six presets including **All-Star Crew**, a manual Character selector, an 18-second looping reel with all four characters, and optional procedural sound. Browser starts in Demo; desktop starts in Live.
-- **Fits your desk.** Drag, pin, hide, reset, or open the report from the tray. High-DPI canvas, reduced-motion support, and a content-sized window.
+- **Automatic companion.** One working AI means one pet, up to four. No sessions means one calm pet waiting for work. Typing, approval flags, errors, and confetti follow AI activity automatically. An optional 18-second recording preview lives under **Settings → Advanced** and in the tray; stopping it immediately returns to automatic mode.
+- **Fits your desk.** Left-drag the character/desk to move it. Right-click for compact Settings. **Ctrl + mouse wheel** or the size slider scales pets crisply from **50% to 160%** (quick sizes: 75%, 100%, 130%). Scale is remembered, and the window shrinks when panels close or finished pets leave.
 - **Privacy by construction.** Monitoring, stats, and PNG generation happen locally. No telemetry, account, API key, or outbound upload. Sharing a report is your choice.
 
 ## Quick start
@@ -49,9 +49,9 @@ npm ci
 npm run tauri dev
 ```
 
-Browser-only Demo: `npm run dev`.
+Browser-only UI preview: `npm run dev` (local AI monitoring requires the desktop app).
 
-Hover for **Director / Report / Live–Demo / Fur / Cast / Sound / Pin / Reset**. The tray also offers **Daily Report**. Sound starts muted. Open **Report → Sample preview** to see a full card before connecting agents.
+At rest, only your pets and tiny name/status pills remain. Hover for **⚙ Settings / 📊 Report / 📌 Pin**. Settings contains size, cast, palette, sound, language, pin, and position reset. Sound starts muted. Open **Report → Sample preview** to see a full card before connecting agents.
 
 ### Windows GNU toolchain
 
@@ -66,7 +66,7 @@ Ensure MinGW's `gcc` and `dlltool` are on `PATH`. Use `npm.cmd` if PowerShell bl
 
 ## Connect your agents
 
-Start BossCat and use Codex/Claude Code normally. The watcher polls every 1.2 seconds. For explicit approval/error/completion events, open **Director → Connect / Hooks** and copy settings using the **actual listening port**.
+Start BossCat and use Codex/Claude Code normally. The watcher polls every 1.2 seconds and ignores logs untouched for two minutes at startup. Codex approval/input requests raise a flag. T3/Gemini each use one estimated activity pet, celebrating after a brief pause and resting when quiet. For explicit approval/error/completion events, open **Settings → Advanced → Connect more AI (Hooks)** and copy settings using the **actual listening port**.
 
 Default: `http://127.0.0.1:19283`. Set `BOSSCAT_PORT` before launch to choose another port. When occupied, BossCat picks a free loopback port; update hook settings/scripts from Connect.
 
@@ -132,7 +132,7 @@ Open **Report**, choose a language, character, palette, and data source, then **
 
 Ranks unlock at 0 / 30 minutes / 2 / 4 / 6 cumulative AI hours: **Coffee Intern → Pawject Manager → Chief Coffee Officer → Keyboard Kingdom Boss → Supreme Paw Overlord**. Active duration sums concurrent agents. “Time saved” is a playful delegation estimate equal to active time; coffee uses one cup per 20 AI minutes. Neither measures human productivity. Tokens are observed counters, not billing; line counts require explicit hook deltas. Sample cards carry a visible sample label.
 
-Only today's aggregate snapshot persists in app-local `daily-stats.json`. Startup logs establish a baseline rather than recounting history. Windows uses the local calendar date; other platforms currently use UTC. Without new evidence, active states become idle after 35 seconds, done after 25; sessions disappear after ten minutes.
+Only today's aggregate snapshot persists in app-local `daily-stats.json`. Startup logs establish a baseline rather than recounting history. Windows uses the local calendar date; other platforms currently use UTC. Without new evidence, active states become idle after 35 seconds; completion celebrates for 12 seconds. Idle pets leave after 45 seconds beside ongoing work, or after 90 seconds when all are idle, leaving your default resting pet. Other stale sessions expire after ten minutes.
 
 ## What stays on your machine
 

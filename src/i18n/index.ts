@@ -1,6 +1,7 @@
 export type Language = "zh-CN" | "en";
 
 const zh = {
+  settings: "设置", waitingForAI: "等待 AI 开工",
   director: "导演台", report: "战报", live: "实况", demo: "演示", fur: "毛色", pin: "置顶", reset: "重置位置",
   controls: "BossCat 控制栏", drag: "拖动 BossCat", directorTitle: "导演台 / 演示沙盒", reportTitle: "每日老板战报",
   switchMode: "切换实况 / 演示", cycleFur: "切换当前猫咪毛色", mute: "关闭音效", unmute: "开启音效", pinTitle: "窗口置顶", language: "Switch to English",
@@ -26,7 +27,7 @@ const zh = {
   serverUnavailable: "Hook 服务暂不可用，本地日志监听仍在运行。", openDesktop: "打开 BossCat 桌面版，即可连接本地 AI。",
   presets: { frenzy: "单猫狂敲", crew: "三猫流水线", "all-star": "全明星爆款团", waiting: "举旗催确认", error: "报错冒烟", done: "撒花收工" },
   presetHints: { frenzy: "爪子虽小，提交不少。", crew: "三猫并行，包工头放心。", "all-star": "加班猫、鲸鱼娘、奶龙、赛博猫，四桌一起开工！", waiting: "老板，该你拍板了。", error: "在我的猫窝明明能跑。", done: "交付了，咖啡续上！" },
-  startReel: "▶ 18秒自动片花", stopReel: "■ 停止片花", reel: "18秒片花", setScene: "布好工位，开拍你的故事。", localDemo: "本地演示 · 不调用 AI",
+  startReel: "▶ 播放 18 秒演示预览", stopReel: "■ 停止预览", reel: "18秒片花", setScene: "布好工位，开拍你的故事。", localDemo: "本地演示 · 不调用 AI",
   cues: ["认识你的工位搭子", "灵光一闪", "进入狂敲模式", "猫咪班组集合", "老板，搭把手", "剧情突然报错", "再修最后一个", "收工，撒花！"],
   deskMate: "当前猫咪", costume: "工种配饰", catFur: "猫咪毛色", agentState: "猫咪状态", intensity: "打字火力", add: "+ 加猫", remove: "− 减猫", desks: "工位", soundOn: "♫ 音效开", soundOff: "♪ 音效关",
   trayFailed: "托盘监听失败", resizeFailed: "窗口调整失败", focusDesktop: "聚焦窗口需要打开桌面版。", focusLive: "切到实况并选择 AI 猫，即可聚焦它的窗口。", focused: "已聚焦", focusFailed: "聚焦失败", soundFailed: "音效暂不可用", controlsDesktop: "窗口控制需要打开桌面版。", backAtDesk: "已回到工位。", windowFailed: "窗口操作失败",
@@ -34,6 +35,7 @@ const zh = {
 };
 
 const en: typeof zh = {
+  settings: "Settings", waitingForAI: "Waiting for AI",
   director: "Director", report: "Report", live: "Live", demo: "Demo", fur: "Fur", pin: "Pin", reset: "Reset",
   controls: "BossCat controls", drag: "Drag BossCat", directorTitle: "Director / Demo Sandbox", reportTitle: "Daily Boss Report Card",
   switchMode: "Switch Live / Demo", cycleFur: "Cycle selected cat fur", mute: "Mute sound", unmute: "Enable sound", pinTitle: "Always on top", language: "切换到中文",
@@ -59,7 +61,7 @@ const en: typeof zh = {
   serverUnavailable: "Hook server unavailable; local log monitoring remains enabled.", openDesktop: "Open BossCat desktop to connect local agents.",
   presets: { frenzy: "Coding Frenzy", crew: "3-Cat AI Crew", "all-star": "All-Star Crew", waiting: "Waiting Alert", error: "Error Smoke", done: "Ship It!" },
   presetHints: { frenzy: "Tiny paws. Big commits.", crew: "Parallel purr-ocessing.", "all-star": "Overtime Cat, Whale Maid, Milk Dragon and Cyber Cat, all on deck!", waiting: "Your human is required.", error: "It worked on my desk.", done: "A well-earned coffee." },
-  startReel: "▶ Auto-Play 18s Reel", stopReel: "■ Stop reel", reel: "18 second reel", setScene: "Set the scene. Make it yours.", localDemo: "Local demo · No AI calls",
+  startReel: "▶ Play 18-second preview", stopReel: "■ Stop preview", reel: "18 second reel", setScene: "Set the scene. Make it yours.", localDemo: "Local demo · No AI calls",
   cues: ["Meet your desk mate", "A bright idea", "Into the flow", "Assemble the crew", "A little human help", "Plot twist", "One more fix", "Ship it!"],
   deskMate: "Desk mate", costume: "Costume", catFur: "Cat fur", agentState: "Agent state", intensity: "Paw power", add: "+ Cat", remove: "− Cat", desks: "desks", soundOn: "♫ Sound on", soundOff: "♪ Sound off",
   trayFailed: "Tray listener failed", resizeFailed: "Could not resize the window", focusDesktop: "Window focus is available in the desktop app.", focusLive: "Switch to Live and select an agent to focus its window.", focused: "Focused", focusFailed: "Could not focus window", soundFailed: "Sound is unavailable", controlsDesktop: "Window controls are available in the desktop app.", backAtDesk: "Back at your desk.", windowFailed: "Window action failed",

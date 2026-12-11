@@ -57,6 +57,8 @@ pub struct IncomingEvent {
     pub tokens_total: Option<u64>,
     #[serde(skip)]
     pub snapshot: bool,
+    #[serde(skip)]
+    pub counters_only: bool,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -93,6 +95,7 @@ pub enum Source {
 struct TrackedSession {
     session: AgentSession,
     source: Source,
+    state_since: u64,
     accounted_at: u64,
     active_ms: u64,
 }
@@ -101,6 +104,7 @@ pub struct SessionHub {
     pub stats: DailyBossStats,
     stats_path: PathBuf,
     last_save: u64,
+    last_tick: u64,
     dirty: bool,
 }
 
@@ -197,10 +201,16 @@ impl SessionHub {
             stats,
             stats_path,
             last_save: 0,
+            last_tick: 0,
             dirty: false,
         }
     }
-    pub fn update(&mut self, event: IncomingEvent, source: Source, now: u64) -> Result<(), String> {
+    pub fn update(
+        &mut self,
+        mut event: IncomingEvent,
+        source: Source,
+        now: u64,
+    ) -> Result<(), String> {
         if event.id.is_empty() || event.id.len() > 256 || event.id.chars().any(char::is_control) {
             return Err("Invalid session id".into());
         }
@@ -223,6 +233,15 @@ impl SessionHub {
         }
         // Fresh hooks beat the overlapping log tail; a later turn can still resume monitoring.
         self.tick(now);
+        if event.counters_only {
+            if let Some(tracked) = self.sessions.get(&event.id) {
+                event.state = tracked.session.state.clone();
+                event.intensity = Some(tracked.session.intensity);
+                event.detail = tracked.session.detail.clone();
+                event.tool_name = tracked.session.tool_name.clone();
+                event.waiting_message = tracked.session.waiting_message.clone();
+            }
+        }
         if !self.sessions.contains_key(&event.id) && self.sessions.len() >= 256 {
             return Err("Session limit reached".into());
         }
@@ -248,6 +267,7 @@ impl SessionHub {
                     updated_at: now,
                 },
                 source,
+                state_since: now,
                 accounted_at: now,
                 active_ms: 0,
             });
@@ -273,6 +293,9 @@ impl SessionHub {
             self.stats.total_tokens = self.stats.total_tokens.saturating_add(tokens);
             self.stats.total_lines_changed = self.stats.total_lines_changed.saturating_add(lines);
             self.stats.total_tool_calls = self.stats.total_tool_calls.saturating_add(calls);
+        }
+        if s.state != event.state {
+            tracked.state_since = now;
         }
         s.provider = event.provider;
         s.state = event.state;
@@ -312,6 +335,7 @@ impl SessionHub {
         Ok(())
     }
     pub fn tick(&mut self, now: u64) {
+        self.last_tick = self.last_tick.max(now);
         let date = today();
         if self.stats.date != date {
             self.save(true);
@@ -346,8 +370,13 @@ impl SessionHub {
             }
             t.accounted_at = t.accounted_at.max(now);
             if (active(&s.state) && now.saturating_sub(s.updated_at) >= 35_000)
-                || (s.state == "done" && now.saturating_sub(s.updated_at) >= 25_000)
+                || (s.state == "done" && now.saturating_sub(t.state_since) >= 12_000)
             {
+                t.state_since = if s.state == "done" {
+                    t.state_since.saturating_add(12_000)
+                } else {
+                    s.updated_at.saturating_add(35_000)
+                };
                 s.state = "idle".into();
                 s.intensity = 0.0;
                 s.detail = None;
@@ -359,7 +388,18 @@ impl SessionHub {
         self.save(false);
     }
     pub fn list(&self) -> Vec<AgentSession> {
-        let mut list: Vec<_> = self.sessions.values().map(|t| t.session.clone()).collect();
+        let now = self.last_tick;
+        let all_idle = self.sessions.values().all(|t| t.session.state == "idle");
+        let idle_limit = if all_idle { 90_000 } else { 45_000 };
+        // Prune idle pets from the desk, retaining short-lived counters for resumed turns.
+        let mut list: Vec<_> = self
+            .sessions
+            .values()
+            .filter(|t| {
+                t.session.state != "idle" || now.saturating_sub(t.state_since) <= idle_limit
+            })
+            .map(|t| t.session.clone())
+            .collect();
         list.sort_by(|a, b| {
             priority(&b.state)
                 .cmp(&priority(&a.state))
@@ -414,6 +454,114 @@ impl SessionHub {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn completion_celebrates_for_twelve_seconds_without_heartbeat_extension() {
+        let path = std::env::temp_dir().join(format!("bosscat-celebrate-{}.json", now_ms()));
+        let mut hub = SessionHub::new(path.clone());
+        let done = || IncomingEvent {
+            id: "done".into(),
+            provider: "codex".into(),
+            state: "done".into(),
+            ..Default::default()
+        };
+        hub.update(done(), Source::Hook, 1000).unwrap();
+        hub.update(done(), Source::Hook, 11_000).unwrap();
+        hub.tick(12_999);
+        assert_eq!(hub.list()[0].state, "done");
+        hub.tick(13_000);
+        assert_eq!(hub.list()[0].state, "idle");
+        assert_eq!(hub.list()[0].intensity, 0.0);
+        hub.tick(103_001);
+        assert!(
+            hub.list().is_empty(),
+            "last idle session yields to the default resting pet"
+        );
+        let _ = fs::remove_file(path);
+    }
+
+    #[test]
+    fn idle_sessions_are_pruned_after_45_seconds_beside_working_agents() {
+        let path = std::env::temp_dir().join(format!("bosscat-prune-{}.json", now_ms()));
+        let mut hub = SessionHub::new(path.clone());
+        let event = |id: &str, state: &str| IncomingEvent {
+            id: id.into(),
+            provider: "custom".into(),
+            state: state.into(),
+            ..Default::default()
+        };
+        hub.update(event("finished", "idle"), Source::Hook, 1000)
+            .unwrap();
+        hub.update(event("working", "coding"), Source::Hook, 30_000)
+            .unwrap();
+        // An idle heartbeat must not postpone the cleanup deadline.
+        hub.update(event("finished", "idle"), Source::Hook, 40_000)
+            .unwrap();
+        hub.tick(46_000);
+        assert_eq!(hub.list().len(), 2);
+        hub.tick(46_001);
+        assert_eq!(hub.list().len(), 1);
+        assert_eq!(hub.list()[0].id, "working");
+        let _ = fs::remove_file(path);
+    }
+
+    #[test]
+    fn all_idle_crew_shrinks_after_90_seconds_but_keeps_waiting_alerts() {
+        let path = std::env::temp_dir().join(format!("bosscat-all-idle-{}.json", now_ms()));
+        let mut hub = SessionHub::new(path.clone());
+        for id in ["a", "b"] {
+            hub.update(
+                IncomingEvent {
+                    id: id.into(),
+                    provider: "codex".into(),
+                    state: "idle".into(),
+                    ..Default::default()
+                },
+                Source::Hook,
+                1000,
+            )
+            .unwrap();
+        }
+        hub.tick(91_000);
+        assert_eq!(hub.list().len(), 2);
+        hub.tick(91_001);
+        assert!(hub.list().is_empty());
+        hub.update(
+            IncomingEvent {
+                id: "approval".into(),
+                provider: "codex".into(),
+                state: "waiting".into(),
+                ..Default::default()
+            },
+            Source::Hook,
+            92_000,
+        )
+        .unwrap();
+        hub.tick(200_000);
+        assert_eq!(hub.list()[0].state, "waiting");
+        let _ = fs::remove_file(path);
+    }
+
+    #[test]
+    fn a_pruned_pet_resumes_without_recounting_cumulative_tokens() {
+        let path = std::env::temp_dir().join(format!("bosscat-resume-{}.json", now_ms()));
+        let mut hub = SessionHub::new(path.clone());
+        let event = |state: &str, total| IncomingEvent {
+            id: "resume".into(),
+            provider: "codex".into(),
+            state: state.into(),
+            tokens_total: Some(total),
+            ..Default::default()
+        };
+        hub.update(event("done", 100), Source::Hook, 1000).unwrap();
+        hub.tick(103_001);
+        assert!(hub.list().is_empty());
+        hub.update(event("coding", 140), Source::Watcher, 104_000)
+            .unwrap();
+        assert_eq!(hub.list()[0].state, "coding");
+        assert_eq!(hub.stats.total_tokens, 140);
+        let _ = fs::remove_file(path);
+    }
 
     #[test]
     fn snapshots_seed_totals_without_recounting_history_and_hooks_allow_later_turns() {

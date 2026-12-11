@@ -10,9 +10,9 @@ describe("character preferences and palettes", () => {
     let saved: string | null = null;
     vi.stubGlobal("localStorage", { getItem: () => saved, setItem: (key: string, value: string) => { expect(key).toBe("bosscat.character"); saved = value; } });
     for (const id of CHARACTER_IDS) { persistCharacter(id); expect(getInitialCharacter()).toBe(id); }
-    for (const invalid of [null, "unknown", "__proto__"]) { saved = invalid; expect(getInitialCharacter()).toBe("cyber-cat"); }
+    for (const invalid of [null, "unknown", "__proto__"]) { saved = invalid; expect(getInitialCharacter()).toBe("overtime-cat"); }
     vi.stubGlobal("localStorage", { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("blocked"); } });
-    expect(getInitialCharacter()).toBe("cyber-cat");
+    expect(getInitialCharacter()).toBe("overtime-cat");
     expect(() => persistCharacter("whale")).not.toThrow();
   });
   it("preserves cat furs and gives each creature four distinct, readable palettes", () => {

@@ -1,14 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { PointerEvent } from "react";
+import { useEffect, type PointerEvent } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { CatDeskCanvas } from "./CatDeskCanvas";
 import { createCat } from "../demo/scenarios";
 
-vi.mock("react", () => ({ useEffect: vi.fn(), useRef: () => ({ current: null }) }));
+const canvasRef = vi.hoisted(() => ({ current: null as unknown }));
+vi.mock("react", () => ({ useEffect: vi.fn(), useRef: (value: unknown) => value === null ? canvasRef : { current: value } }));
 vi.mock("@tauri-apps/api/core", () => ({ isTauri: vi.fn() }));
 vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: vi.fn() }));
-afterEach(() => vi.resetAllMocks());
+afterEach(() => { vi.resetAllMocks(); vi.unstubAllGlobals(); canvasRef.current = null; });
 
 describe("direct cat dragging", () => {
   it.each([[true, 0, false, true], [false, 0, false, false], [true, 2, false, false], [true, 0, true, false]])("guards desktop=%s button=%s interactive=%s", (desktop, button, interactive, expected) => {
@@ -19,5 +20,28 @@ describe("direct cat dragging", () => {
     const wrapper = CatDeskCanvas({ ...cat, language: "zh-CN", onFocusSession: vi.fn() });
     wrapper.props.onPointerDown({ button, target: { closest: () => interactive ? {} : null } } as unknown as PointerEvent<HTMLDivElement>);
     expect(startDragging).toHaveBeenCalledTimes(expected ? 1 : 0);
+  });
+});
+
+describe("sharp scaled rendering", () => {
+  it.each([0.5, 0.75, 1, 1.3, 1.6])("paints at scale %s using the display DPR", (scale) => {
+    const context = { setTransform: vi.fn(), clearRect: vi.fn() };
+    const element = { width: 0, height: 0, getContext: () => context };
+    canvasRef.current = element;
+    let paint: FrameRequestCallback = () => {};
+    vi.stubGlobal("window", { devicePixelRatio: 2, matchMedia: () => ({ matches: false }) });
+    vi.stubGlobal("document", { hidden: false });
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => { paint = callback; return 1; });
+    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+    const cat = createCat("scaled");
+    CatDeskCanvas({ ...cat, language: "en", scale, onFocusSession: vi.fn() });
+    // Stop after the transform; drawing itself is covered by drawCat tests.
+    context.clearRect.mockImplementation(() => { throw new Error("painted"); });
+    const cleanup = vi.mocked(useEffect).mock.calls[0][0]();
+    expect(() => paint(performance.now() + 16)).toThrow("painted");
+    expect(element.width).toBe(Math.round(300 * scale) * 2);
+    expect(element.height).toBe(Math.round(280 * scale) * 2);
+    expect(context.setTransform).toHaveBeenCalledWith(2 * scale, 0, 0, 2 * scale, 0, 0);
+    if (typeof cleanup === "function") cleanup();
   });
 });

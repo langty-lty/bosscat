@@ -24,6 +24,7 @@ struct Cursor {
     offset: u64,
     id: String,
     project: Option<String>,
+    activity_state: String,
 }
 
 fn metadata(v: &Value, cursor: &mut Cursor) {
@@ -51,31 +52,68 @@ pub fn parse_codex_line(v: &Value) -> Option<IncomingEvent> {
         window_hint: Some("Codex".into()),
         ..Default::default()
     };
-    e.state = match (v["type"].as_str()?, kind) {
-        ("event_msg", "task_started" | "agent_reasoning") | ("response_item", "reasoning") => {
-            "thinking"
-        }
-        ("response_item", "function_call" | "custom_tool_call") => {
-            let name = payload["name"].as_str().unwrap_or("Tool");
-            e.tool_name = Some(name.into());
-            e.tool_call_delta = Some(1);
-            if coding_tool(name) {
-                "coding"
-            } else {
-                "tool"
+    e.state = if needs_input(kind) {
+        e.waiting_message = Some("Your input is needed".into());
+        "waiting"
+    } else {
+        match (v["type"].as_str()?, kind) {
+            ("event_msg", "task_started") => "thinking",
+            ("event_msg", "agent_reasoning" | "reasoning")
+            | ("response_item", "reasoning" | "agent_reasoning") => "coding",
+            ("response_item", "function_call" | "custom_tool_call") => {
+                let name = payload["name"].as_str().unwrap_or("Tool");
+                if needs_input(name) {
+                    e.waiting_message = Some("Your input is needed".into());
+                    e.state = "waiting".into();
+                    e.detail = Some("Input or permission requested".into());
+                    return Some(e);
+                }
+                e.tool_name = Some(name.into());
+                e.tool_call_delta = Some(1);
+                if coding_tool(name) {
+                    "coding"
+                } else {
+                    "tool"
+                }
             }
+            ("event_msg", "token_count") => {
+                e.tokens_total = payload["info"]["total_token_usage"]["total_tokens"].as_u64();
+                e.counters_only = true;
+                "thinking"
+            }
+            ("event_msg", "task_complete") => "done",
+            (_, "turn_aborted" | "error") => "error",
+            _ => return None,
         }
-        ("event_msg", "token_count") => {
-            e.tokens_total = payload["info"]["total_token_usage"]["total_tokens"].as_u64();
-            "thinking"
-        }
-        ("event_msg", "task_complete" | "agent_message") => "done",
-        ("event_msg", "turn_aborted") => "error",
-        _ => return None,
     }
     .into();
+    e.intensity = Some(if e.state == "coding" {
+        0.85
+    } else if e.state == "tool" {
+        0.7
+    } else {
+        0.2
+    });
     e.detail = Some("Local Codex activity".into());
     Some(e)
+}
+
+fn needs_input(kind: &str) -> bool {
+    kind.contains("approval") || kind.contains("user_input")
+}
+
+fn activity_state(age: u64) -> &'static str {
+    if age < 15_000 {
+        "coding"
+    } else if age < 28_000 {
+        "done"
+    } else {
+        "idle"
+    }
+}
+
+fn recent_log(modified: u64, now: u64) -> bool {
+    now.saturating_sub(modified) < 120_000
 }
 
 fn parse_claude_line(v: &Value) -> Option<IncomingEvent> {
@@ -279,13 +317,26 @@ pub fn watch(
                     };
                     let cursor = cursors.entry(cursor_key).or_default();
                     let same_file = cursor.path.as_ref() == Some(&path);
-                    if same_file && cursor.size == size && cursor.modified == modified {
+                    if !activity
+                        && (!recent_log(modified, now)
+                            || (same_file && cursor.size == size && cursor.modified == modified))
+                    {
                         continue;
                     }
                     let events = if activity {
-                        if now.saturating_sub(modified) >= 45_000 {
+                        let age = now.saturating_sub(modified);
+                        if cursor.path.is_none() && age >= 35_000 {
                             continue;
                         }
+                        let state = activity_state(age);
+                        if same_file
+                            && cursor.size == size
+                            && cursor.modified == modified
+                            && cursor.activity_state == state
+                        {
+                            continue;
+                        }
+                        cursor.activity_state = state.into();
                         vec![IncomingEvent {
                             id: format!("{provider}-activity"),
                             provider: provider.into(),
@@ -297,12 +348,8 @@ pub fn watch(
                                 }
                                 .into(),
                             ),
-                            state: if same_file && cursor.size > 0 && size > cursor.size {
-                                "coding"
-                            } else {
-                                "thinking"
-                            }
-                            .into(),
+                            state: state.into(),
+                            intensity: Some(if state == "coding" { 0.82 } else { 0.0 }),
                             window_hint: Some(
                                 if provider == "t3" {
                                     "T3 Code"
@@ -325,7 +372,11 @@ pub fn watch(
                     cursor.path = Some(path);
                     if let Ok(mut h) = hub.lock() {
                         for event in events {
-                            let _ = h.update(event, Source::Watcher, modified.min(now));
+                            let _ = h.update(
+                                event,
+                                Source::Watcher,
+                                if activity { now } else { modified.min(now) },
+                            );
                         }
                     }
                 }
@@ -354,6 +405,110 @@ pub fn watch(
 mod tests {
     use super::*;
     #[test]
+    fn codex_detects_approval_and_input_requests_without_copying_content() {
+        for kind in [
+            "request_user_input",
+            "exec_approval_request",
+            "apply_patch_approval_request",
+            "approval_required",
+            "user_input_request",
+            "custom_approval",
+            "custom_user_input",
+        ] {
+            let event = parse_codex_line(&serde_json::json!({ "type": "event_msg", "payload": { "type": kind, "text": "SECRET" } })).unwrap();
+            assert_eq!(event.state, "waiting", "{kind}");
+            assert_eq!(
+                event.waiting_message.as_deref(),
+                Some("Your input is needed")
+            );
+            assert!(!format!("{event:?}").contains("SECRET"));
+        }
+        for kind in ["function_call", "custom_tool_call"] {
+            let event = parse_codex_line(&serde_json::json!({ "type": "response_item", "payload": { "type": kind, "name": "functions.request_user_input", "arguments": "SECRET" } })).unwrap();
+            assert_eq!(event.state, "waiting");
+        }
+    }
+    #[test]
+    fn codex_maps_real_work_errors_and_completion() {
+        for (outer, kind, state) in [
+            ("response_item", "reasoning", "coding"),
+            ("event_msg", "agent_reasoning", "coding"),
+            ("event_msg", "turn_aborted", "error"),
+            ("event_msg", "error", "error"),
+            ("event_msg", "task_complete", "done"),
+        ] {
+            let event = parse_codex_line(
+                &serde_json::json!({ "type": outer, "payload": { "type": kind } }),
+            )
+            .unwrap();
+            assert_eq!(event.state, state);
+            if state == "coding" {
+                assert_eq!(event.intensity, Some(0.85));
+            }
+        }
+        for (tool, state) in [("apply_patch", "coding"), ("web_search", "tool")] {
+            let event = parse_codex_line(&serde_json::json!({ "type": "response_item", "payload": { "type": "function_call", "name": tool } })).unwrap();
+            assert_eq!(event.state, state);
+        }
+    }
+    #[test]
+    fn stale_logs_are_not_revived_and_estimated_activity_settles() {
+        assert!(recent_log(1000, 120_999));
+        assert!(!recent_log(1000, 121_000));
+        assert!(!recent_log(1000, 900_000));
+        assert_eq!(activity_state(0), "coding");
+        assert_eq!(activity_state(14_999), "coding");
+        assert_eq!(activity_state(15_000), "done");
+        assert_eq!(activity_state(27_999), "done");
+        assert_eq!(activity_state(28_000), "idle");
+        assert_eq!(activity_state(35_001), "idle");
+    }
+    #[test]
+    fn token_counters_do_not_dismiss_a_pending_approval_or_restart_a_finished_turn() {
+        let path = std::env::temp_dir().join(format!("bosscat-approval-tail-{}.jsonl", now_ms()));
+        for state in ["request_user_input", "task_complete"] {
+            let mut cursor = Cursor::default();
+            fs::write(&path, format!("{{\"type\":\"event_msg\",\"payload\":{{\"type\":\"{state}\"}}}}\n{{\"type\":\"event_msg\",\"payload\":{{\"type\":\"token_count\",\"info\":{{\"total_token_usage\":{{\"total_tokens\":42}}}}}}}}\n")).unwrap();
+            let events = tail_events(
+                &path,
+                "codex",
+                &mut cursor,
+                fs::metadata(&path).unwrap().len(),
+            )
+            .unwrap();
+            let stats_path = path.with_extension("json");
+            let mut hub = crate::state::SessionHub::new(stats_path.clone());
+            for event in events {
+                hub.update(event, Source::Watcher, 1000).unwrap();
+            }
+            assert_eq!(hub.list()[0].tokens_total, 42);
+            assert_eq!(
+                hub.list()[0].state,
+                if state == "request_user_input" {
+                    "waiting"
+                } else {
+                    "done"
+                }
+            );
+            let mut count = parse_codex_line(
+                &serde_json::json!({"type":"event_msg","payload":{"type":"token_count"}}),
+            )
+            .unwrap();
+            count.id = hub.list()[0].id.clone();
+            hub.update(count, Source::Watcher, 14_000).unwrap();
+            assert_eq!(
+                hub.list()[0].state,
+                if state == "request_user_input" {
+                    "waiting"
+                } else {
+                    "idle"
+                }
+            );
+            let _ = fs::remove_file(stats_path);
+        }
+        fs::remove_file(path).unwrap();
+    }
+    #[test]
     fn background_watcher_detects_agents_emits_changes_and_stops() {
         use std::{
             io::Write,
@@ -372,6 +527,17 @@ mod tests {
         fs::write(&claude, "{\"sessionId\":\"claude-test\",\"message\":{\"content\":[{\"type\":\"thinking\",\"thinking\":\"SECRET\"}]}}\n").unwrap();
         fs::write(&t3, "SECRET non-JSON transcript").unwrap();
         fs::write(&gemini, "SECRET brain content").unwrap();
+        let stale = codex.with_file_name("stale.jsonl");
+        fs::write(&stale, "{\"type\":\"session_meta\",\"payload\":{\"id\":\"stale-codex\"}}\n{\"type\":\"response_item\",\"payload\":{\"type\":\"reasoning\"}}\n").unwrap();
+        File::options()
+            .write(true)
+            .open(&stale)
+            .unwrap()
+            .set_times(
+                fs::FileTimes::new()
+                    .set_modified(UNIX_EPOCH + Duration::from_millis(now_ms() - 121_000)),
+            )
+            .unwrap();
         let hub = Arc::new(Mutex::new(crate::state::SessionHub::new(
             home.join("stats.json"),
         )));
@@ -428,6 +594,8 @@ mod tests {
         fs::remove_dir_all(home).unwrap();
         assert!(discovered && grew);
         assert!(rotated);
+        assert!(sessions.iter().all(|s| s.id != "stale-codex"));
+        assert!(sessions.iter().any(|s| s.id == "claude-test"));
         let t3_sessions: Vec<_> = sessions.iter().filter(|s| s.provider == "t3").collect();
         assert_eq!(
             t3_sessions.len(),
@@ -454,7 +622,7 @@ mod tests {
         let size = fs::metadata(&path).unwrap().len();
         let events = tail_events(&path, "codex", &mut cursor, size).unwrap();
         assert_eq!(events.len(), 3);
-        assert_eq!(events[0].state, "thinking");
+        assert_eq!(events[0].state, "coding");
         assert_eq!(events[1].state, "coding");
         assert_eq!(events[2].tokens_total, Some(42));
         assert_eq!(events[1].id, "test-thread");
