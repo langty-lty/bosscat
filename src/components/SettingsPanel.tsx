@@ -9,13 +9,13 @@ import type { DemoCat } from "../demo/scenarios";
 interface Props {
   cats?: DemoCat[]; activeId?: string; onSelect?: (id: string) => void;
   language: Language; scale: number; dock?: DockMode; onDock?: (dock: DockMode) => void; character: CharacterId; skin: CatSkinId; knownAgents: KnownAgentRegistry; onlineAgentKeys?: string[];
-  sound: boolean; pinned: boolean; windowBusy: boolean; reel: boolean; hookInfo?: HookConnectionInfo; liveError: string;
+  sound: boolean; pinned: boolean; windowBusy: boolean; hookInfo?: HookConnectionInfo; liveError: string;
   banterEnabled?: boolean; followKeyboard?: boolean; autostart?: boolean; ghostMode?: boolean;
   onBanter?: () => void; onFollowKeyboard?: () => void; onAutostart?: () => void; onGhostMode?: () => void;
   onScale: (scale: number) => void; onCharacter: (character: CharacterId) => void; onSkin: (skin: CatSkinId) => void;
   onScaleDragStart: () => void; onScaleDragEnd: () => void;
   onKnownAgents: (agents: KnownAgentRegistry) => void; onToggleHidden: (key: string) => void; onSound: () => void; onPin: () => void;
-  onLanguage: () => void; onReset: () => void; onReel: () => void; onClose: () => void; onNotify: (message: string) => void;
+  onLanguage: () => void; onReset: () => void; onClose: () => void; onNotify: (message: string) => void;
 }
 
 export function SettingsPanel(props: Props) {
@@ -33,7 +33,7 @@ export function SettingsPanel(props: Props) {
   const hiddenCount = agents.filter((agent) => agent.hidden).length;
   const active = props.cats?.find((cat) => cat.session.id === props.activeId) ?? props.cats?.[0];
   const activeKey = active ? getAgentKey(active.session) : "";
-  const canHideActive = !props.reel && active?.session.id !== "bosscat-idle" && online.has(activeKey);
+  const canHideActive = active?.session.id !== "bosscat-idle" && online.has(activeKey);
   const panel = useRef<HTMLElement>(null);
   useEffect(() => {
     const previous = document.activeElement;
@@ -94,10 +94,7 @@ export function SettingsPanel(props: Props) {
         <button onClick={props.onLanguage} aria-label={t.language}>中 / EN</button>
         <button disabled={props.windowBusy} onClick={props.onReset}>{t.reset}</button>
       </div>
-    <details className="advanced-settings"><summary>{zh ? "18 秒演示预览" : "18-second preview"}</summary>
-      <button className="preview-button" aria-pressed={props.reel} onClick={props.onReel}>{props.reel ? t.stopReel : t.startReel}</button>
-    </details>
-      <details className="connect-panel"><summary>{zh ? "连接 Hooks" : "Connect Hooks"}</summary><p>{t.privacy}</p>
+      <details className="connect-panel"><summary>{zh ? "连接更多 AI (Hooks)" : "Connect more AIs (Hooks)"}</summary><p>{t.privacy}</p>
         {props.liveError && <p role="status">{props.liveError}</p>}
         {props.hookInfo?.running ? <>
           <code>{props.hookInfo.eventUrl}</code>

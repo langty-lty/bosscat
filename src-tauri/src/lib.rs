@@ -326,6 +326,8 @@ fn snap_window_to_edge(
     Ok(())
 }
 
+const DOCK_SNAP_THRESHOLD: f64 = 16.0;
+
 #[tauri::command]
 fn detect_dock_edge(window: WebviewWindow) -> Result<String, String> {
     let monitor = window
@@ -338,7 +340,7 @@ fn detect_dock_edge(window: WebviewWindow) -> Result<String, String> {
         position,
         size,
         monitor.work_area(),
-        (64.0 * monitor.scale_factor()).round() as i32,
+        (DOCK_SNAP_THRESHOLD * monitor.scale_factor()).round() as i32,
     )
     .into())
 }
@@ -480,13 +482,6 @@ pub fn run() {
             )?;
             let settings =
                 MenuItem::with_id(app, "settings", "设置 (Settings)", true, None::<&str>)?;
-            let preview = MenuItem::with_id(
-                app,
-                "preview",
-                "演示预览 (Preview Reel)",
-                true,
-                None::<&str>,
-            )?;
             let report =
                 MenuItem::with_id(app, "report", "每日战报 (Daily Report)", true, None::<&str>)?;
             let reset = MenuItem::with_id(
@@ -497,10 +492,8 @@ pub fn run() {
                 None::<&str>,
             )?;
             let quit = MenuItem::with_id(app, "quit", "退出 (Quit)", true, None::<&str>)?;
-            let menu = Menu::with_items(
-                app,
-                &[&toggle, &settings, &ghost, &report, &preview, &reset, &quit],
-            )?;
+            let menu =
+                Menu::with_items(app, &[&toggle, &settings, &ghost, &report, &reset, &quit])?;
             TrayIconBuilder::new()
                 .icon(
                     app.default_window_icon()
@@ -534,19 +527,10 @@ pub fn run() {
                                     window.set_focus().map_err(|e| e.to_string())
                                 }
                             })(),
-                            "settings" | "preview" => (|| {
+                            "settings" => (|| {
                                 window.show().map_err(|e| e.to_string())?;
                                 window.set_focus().map_err(|e| e.to_string())?;
-                                window
-                                    .emit(
-                                        if event.id.as_ref() == "settings" {
-                                            "open-settings"
-                                        } else {
-                                            "preview-reel"
-                                        },
-                                        (),
-                                    )
-                                    .map_err(|e| e.to_string())
+                                window.emit("open-settings", ()).map_err(|e| e.to_string())
                             })(),
                             "report" => (|| {
                                 window.show().map_err(|e| e.to_string())?;
@@ -578,7 +562,8 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::{
-        checked_dock, checked_size, clamp_window_position, detect_dock_from_rect, position_for_dock,
+        checked_dock, checked_size, clamp_window_position, detect_dock_from_rect,
+        position_for_dock, DOCK_SNAP_THRESHOLD,
     };
     use tauri::{PhysicalPosition, PhysicalRect, PhysicalSize};
 
@@ -662,10 +647,10 @@ mod tests {
             (800, -100, "top"),
             (800, 795, "bottom"),
             (800, 852, "bottom"),
-            (64, 300, "left"),
-            (65, 300, "free"),
+            (16, 300, "left"),
+            (17, 300, "free"),
             (800, 350, "free"),
-            (40, 20, "top"),
+            (12, 8, "top"),
             (-20, -45, "top"),
             (1660, -35, "right"),
             (1660, 795, "bottom"),
@@ -673,10 +658,55 @@ mod tests {
             (1620, 0, "right"),
         ] {
             assert_eq!(
-                detect_dock_from_rect(PhysicalPosition::new(x, y), size, &area, 64),
+                detect_dock_from_rect(
+                    PhysicalPosition::new(x, y),
+                    size,
+                    &area,
+                    DOCK_SNAP_THRESHOLD.round() as i32,
+                ),
                 expected,
                 "at ({x}, {y})"
             );
+        }
+    }
+
+    #[test]
+    fn magnetic_detection_requires_wall_contact_at_each_monitor_scale() {
+        let area = PhysicalRect {
+            position: PhysicalPosition::new(0, 0),
+            size: PhysicalSize::new(1920, 1032),
+        };
+        let size = PhysicalSize::new(300, 280);
+        for scale_factor in [1.0, 1.5, 2.0] {
+            for (distance, snaps) in [
+                (12, true),
+                (16, true),
+                (17, false),
+                (25, false),
+                (35, false),
+                (70, false),
+                (80, false),
+                (-20, true),
+            ] {
+                let gap = (f64::from(distance) * scale_factor).round() as i32;
+                for (x, y, edge) in [
+                    (gap, 300, "left"),
+                    (1620 - gap, 300, "right"),
+                    (800, gap, "top"),
+                    (800, 752 - gap, "bottom"),
+                ] {
+                    assert_eq!(
+                        detect_dock_from_rect(
+                            PhysicalPosition::new(x, y),
+                            size,
+                            &area,
+                            (DOCK_SNAP_THRESHOLD * scale_factor).round() as i32,
+                        ),
+                        if snaps { edge } else { "free" },
+                        "{distance}px from {edge} at scale {scale_factor}"
+                    );
+                }
+            }
         }
     }
 

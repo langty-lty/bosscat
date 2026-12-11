@@ -32,12 +32,12 @@ const recognized = mergeKnownAgents({}, [{ key: "dsh", name: "DSH" }, { key: "wo
 function panel(overrides: Partial<Parameters<typeof SettingsPanel>[0]> = {}, tab = "cast") {
   const props = {
     language: "en" as const, scale: 1, dock: "right" as const, onDock: vi.fn(), character: "whale" as const, skin: "tuxedo" as const,
-    knownAgents: recognized, onlineAgentKeys: ["dsh"], sound: false, pinned: true, windowBusy: false, reel: false, liveError: "",
+    knownAgents: recognized, onlineAgentKeys: ["dsh"], sound: false, pinned: true, windowBusy: false, liveError: "",
     cats: [createCat("first", "t3"), createCat("second", "codex")], activeId: "second", onSelect: vi.fn(),
     banterEnabled: true, followKeyboard: true, autostart: false, ghostMode: false,
     onBanter: vi.fn(), onFollowKeyboard: vi.fn(), onAutostart: vi.fn(), onGhostMode: vi.fn(),
     onScale: vi.fn(), onScaleDragStart: vi.fn(), onScaleDragEnd: vi.fn(), onCharacter: vi.fn(), onSkin: vi.fn(),
-    onKnownAgents: vi.fn(), onToggleHidden: vi.fn(), onSound: vi.fn(), onPin: vi.fn(), onLanguage: vi.fn(), onReset: vi.fn(), onReel: vi.fn(), onClose: vi.fn(), onNotify: vi.fn(),
+    onKnownAgents: vi.fn(), onToggleHidden: vi.fn(), onSound: vi.fn(), onPin: vi.fn(), onLanguage: vi.fn(), onReset: vi.fn(), onClose: vi.fn(), onNotify: vi.fn(),
     ...overrides,
   };
   const render = () => { hooks.index = 0; return SettingsPanel(props); };
@@ -153,11 +153,11 @@ describe("compact settings pages", () => {
     const { props, tree } = panel({ cats: [createCat("only", "dsh")], activeId: "only" });
     byLabel(tree, "Hide Dsh").props.onClick(); expect(props.onToggleHidden).toHaveBeenCalledExactlyOnceWith("dsh");
   });
-  it.each([true, false])("does not offer quick hide for a demo or idle desk (demo=%s)", (reel) => {
-    const { tree } = panel({ reel, cats: [createCat(reel ? "demo" : "bosscat-idle", "dsh")], activeId: reel ? "demo" : "bosscat-idle" });
+  it("does not offer quick hide for an idle desk", () => {
+    const { tree } = panel({ cats: [createCat("bosscat-idle", "dsh")], activeId: "bosscat-idle" });
     expect(byClass(tree, "target-switcher")).toBeUndefined();
   });
-  it.each(["en", "zh-CN"] as const)("renders all preferences, wires their toggles, and keeps Hooks/preview collapsed in %s", (language) => {
+  it.each(["en", "zh-CN"] as const)("renders all preferences and only keeps the collapsed Hooks section in %s", (language) => {
     const { props, tree } = panel({ language }, "prefs");
     const buttons = byClass(tree, "preference-buttons").props.children;
     expect(buttons).toHaveLength(8);
@@ -166,7 +166,10 @@ describe("compact settings pages", () => {
     expect(buttons.slice(0, 6).map((button: any) => button.props["aria-checked"])).toEqual([false, true, true, true, false, false]);
     expect(buttons.slice(0, 6).every((button: any) => button.props.role === "switch" && button.props.title.length > 0)).toBe(true);
     const details = nodes(tree).filter((node) => node.type === "details");
-    expect(details).toHaveLength(2); expect(details.every((node) => !node.props.open)).toBe(true);
-    byClass(tree, "preview-button").props.onClick(); expect(props.onReel).toHaveBeenCalledOnce();
+    expect(details).toHaveLength(1);
+    expect(details[0].props.className).toBe("connect-panel");
+    expect(details[0].props.open).toBeUndefined();
+    expect(details[0].props.children[0].props.children).toBe(language === "zh-CN" ? "连接更多 AI (Hooks)" : "Connect more AIs (Hooks)");
+    expect(byClass(tree, "preview-button")).toBeUndefined();
   });
 });

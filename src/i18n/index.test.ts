@@ -41,7 +41,6 @@ describe("app language", () => {
       expect(Object.keys(text.characterHints)).toEqual(CHARACTER_IDS);
       expect(Object.keys(text.characterGroups)).toEqual(["mascots", "girls"]);
       for (const id of CHARACTER_IDS) expect(Object.keys(text.palettes[id])).toEqual(SKIN_IDS);
-      expect(text.cues).toHaveLength(8);
     }
     expect(translations["zh-CN"].waiting).toBe("老板，等你拍板！");
     expect(translations.en.waiting).toBe("Needs your approval!");

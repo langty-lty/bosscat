@@ -106,8 +106,6 @@ select { display: block; width: 100%; margin-top: 5px; padding: 6px; color: #dce
 .preference-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .preference-buttons button { display: flex; align-items: center; justify-content: space-between; min-width: 0; gap: 5px; padding: 6px 8px; font-size: 11px; }
 .preference-buttons button[aria-checked="true"] span { color: #85f1ca; }
-.advanced-settings { padding-top: 13px; }
-.preview-button { width: 100%; margin-top: 12px; color: #ffd780; font-size: 11px; }
 .connect-panel { margin-top: 12px; font-size: 11px; }
 .connect-panel p { color: #91a2bf; line-height: 1.5; margin: 8px 0; }
 .connect-panel code { display: block; margin-top: 9px; color: #a9ecff; overflow-wrap: anywhere; }

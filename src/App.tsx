@@ -9,7 +9,6 @@ import { clampIntensity } from "./types/agent";
 import { CatStage } from "./components/CatStage";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { BossReportModal } from "./components/BossReportModal";
-import { getReelFrame, REEL_DURATION, type DemoCat } from "./demo/scenarios";
 import type { AgentSession, CatSkinId, CharacterId, DockMode, DetectedAgent } from "./types/agent";
 import { useLiveSessions } from "./hooks/useLiveSessions";
 import { useInteractiveRegions } from "./hooks/useInteractiveRegions";
@@ -68,9 +67,7 @@ export default function App() {
     }).catch(() => { /* Live discovery still works if installed-tool discovery is unavailable. */ });
     return () => { disposed = true; };
   }, []);
-  const [reel, setReel] = useState(false);
-  const [demoCats, setDemoCats] = useState<DemoCat[]>([]);
-  const cats = reel && demoCats.length ? demoCats : liveCats(live.sessions, live.info?.port, language, character, knownAgents).map((cat) => {
+  const cats = liveCats(live.sessions, live.info?.port, language, character, knownAgents).map((cat) => {
     const key = getAgentKey(cat.session);
     const savedSkin = Object.hasOwn(knownAgents, key) ? knownAgents[key].skin : undefined;
     return { ...cat, skin: savedSkin ?? skin };
@@ -92,7 +89,7 @@ export default function App() {
   const notify = useCallback((message: string) => setToast(message), []);
   const active = cats.find((cat) => cat.session.id === activeId) || cats[0];
   // Follow keys changes only the canvas input; live sessions and reports stay authoritative.
-  const visualCats = !reel && followKeyboard && lastUserTyping && Date.now() - lastUserTyping.at < 1400
+  const visualCats = followKeyboard && lastUserTyping && Date.now() - lastUserTyping.at < 1400
     ? cats.map((cat) => cat.session.state === "idle" ? { ...cat, session: { ...cat.session, state: "coding" as const, intensity: lastUserTyping.intensity } } : cat)
     : cats;
   const banterKey = JSON.stringify(cats.map(({ session, character }) => [session.id, session.state, character]));
@@ -225,7 +222,6 @@ export default function App() {
     for (const [event, action] of [
       ["open-settings", () => { setReportOpen(false); setSettingsOpen(true); }],
       ["open-boss-report", () => { setSettingsOpen(false); setReportOpen(true); }],
-      ["preview-reel", () => { setSettingsOpen(false); setReportOpen(false); setReel((current) => !current); }],
       ["tauri://move", refreshMonitor],
       ["tauri://scale-change", refreshMonitor],
     ] as const) {
@@ -292,23 +288,8 @@ export default function App() {
     return () => observer.disconnect();
   }, [dock, renderedScale, scaleDragging, wheelScaling, cats.length, settingsOpen, reportOpen, notify, t]);
 
-  useEffect(() => {
-    if (!reel) return;
-    const started = performance.now();
-    let lastCue = -1;
-    const tick = () => {
-      const elapsed = performance.now() - started;
-      if (elapsed >= REEL_DURATION) { setReel(false); return; }
-      const frame = getReelFrame(elapsed, language);
-      if (frame.cue.at !== lastCue) { setDemoCats(frame.cats); lastCue = frame.cue.at; }
-    };
-    tick();
-    const timer = window.setInterval(tick, 50);
-    return () => window.clearInterval(timer);
-  }, [reel, language]);
-
   function updateSkin(skin: CatSkinId) {
-    if (!reel && active.session.id !== "bosscat-idle") {
+    if (active.session.id !== "bosscat-idle") {
       setKnownAgents((current) => {
         const next = mergeKnownAgents(current, [sessionAgent(active.session)]);
         next[getAgentKey(active.session)].skin = skin;
@@ -321,7 +302,7 @@ export default function App() {
     if (!Object.hasOwn(knownAgents, key)) return;
     const hidden = !isAgentHidden(knownAgents, key);
     setKnownAgents((current) => setAgentHidden(current, key, hidden));
-    if (!reel && hidden && getAgentKey(active.session) === key) {
+    if (hidden && getAgentKey(active.session) === key) {
       setActiveId(cats.find((cat) => getAgentKey(cat.session) !== key)?.session.id ?? "bosscat-idle");
     }
     notify((hidden ? t.agentHidden : t.agentRestored).replace("{name}", knownAgents[key].name));
@@ -329,7 +310,7 @@ export default function App() {
 
   function updateCharacter(character: CharacterId) {
     setCharacter(character);
-    if (!reel && active.session.id !== "bosscat-idle") {
+    if (active.session.id !== "bosscat-idle") {
       setKnownAgents((current) => {
         const next = mergeKnownAgents(current, [sessionAgent(active.session)]);
         next[getAgentKey(active.session)].character = character;
@@ -347,7 +328,7 @@ export default function App() {
   }
 
   async function focusSession(session: AgentSession) {
-    if (reel || session.id === "bosscat-idle") return;
+    if (session.id === "bosscat-idle") return;
     if (!isTauri()) { notify(t.focusDesktop); return; }
     try { await invoke<string>("focus_session_window", { sessionId: session.id }); }
     catch (error) { notify(`${t.focusFailed}: ${String(error)}`); }
@@ -399,14 +380,14 @@ export default function App() {
         <button aria-label={t.settings} aria-pressed={settingsOpen} onClick={() => { setReportOpen(false); setSettingsOpen(!settingsOpen); }} title={t.settings}>⚙</button>
         <button aria-label={t.report} aria-pressed={reportOpen} onClick={() => { setSettingsOpen(false); setReportOpen(!reportOpen); }} title={t.reportTitle}>📊</button>
       </nav>
-      <CatStage language={language} live={!reel} scale={renderedScale} dock={dock} cats={visualCats} reactions={reactions} onPet={petSession} idleDetail={!reel && live.sessions.length > 0 ? cats[0].session.detail : undefined} activeId={active.session.id} settingsOpen={settingsOpen} onDragEnd={settleDockAfterDrag} onSelect={setActiveId} onOpenSettings={(id) => { setActiveId(id); setReportOpen(false); setSettingsOpen(true); }} onFocusSession={(session) => void focusSession(session)} />
+      <CatStage language={language} live scale={renderedScale} dock={dock} cats={visualCats} reactions={reactions} onPet={petSession} idleDetail={live.sessions.length > 0 ? cats[0].session.detail : undefined} activeId={active.session.id} settingsOpen={settingsOpen} onDragEnd={settleDockAfterDrag} onSelect={setActiveId} onOpenSettings={(id) => { setActiveId(id); setReportOpen(false); setSettingsOpen(true); }} onFocusSession={(session) => void focusSession(session)} />
     </div>
-    {settingsOpen && <SettingsPanel language={language} scale={scale} dock={dock} onDock={updateDock} character={active.character} skin={active.skin} knownAgents={knownAgents} cats={cats} activeId={active.session.id} onSelect={setActiveId} sound={sound} pinned={alwaysOnTop} windowBusy={windowBusy} reel={reel} hookInfo={live.info} liveError={live.error}
+    {settingsOpen && <SettingsPanel language={language} scale={scale} dock={dock} onDock={updateDock} character={active.character} skin={active.skin} knownAgents={knownAgents} cats={cats} activeId={active.session.id} onSelect={setActiveId} sound={sound} pinned={alwaysOnTop} windowBusy={windowBusy} hookInfo={live.info} liveError={live.error}
       onScale={(value) => { setWheelScaling(false); if (scaleDragging) startScaleDrag(); setScale(clampScale(value)); }} onScaleDragStart={startScaleDrag} onScaleDragEnd={endScaleDrag} onCharacter={updateCharacter} onSkin={updateSkin} onKnownAgents={setKnownAgents} onToggleHidden={toggleHidden} onlineAgentKeys={live.sessions.map(getAgentKey)}
       onSound={() => void toggleSound()} onPin={() => void windowAction("set_always_on_top")} onLanguage={() => setLanguage(language === "zh-CN" ? "en" : "zh-CN")} onReset={() => void windowAction("reset_window_position")}
       banterEnabled={banterEnabled} followKeyboard={followKeyboard} autostart={autostart} ghostMode={ghostMode} onBanter={() => setBanterEnabled(!banterEnabled)} onFollowKeyboard={() => setFollowKeyboard(!followKeyboard)} onAutostart={() => void toggleDesktopPreference("set_autostart", !autostart)} onGhostMode={() => void toggleDesktopPreference("set_ghost_mode", !ghostMode)}
-      onReel={() => setReel(!reel)} onClose={() => setSettingsOpen(false)} onNotify={notify} />}
-    {reportOpen && <BossReportModal language={language} skin={active.skin} character={active.character} demo={reel} onSkin={updateSkin} onClose={() => setReportOpen(false)} onNotify={notify} />}
+      onClose={() => setSettingsOpen(false)} onNotify={notify} />}
+    {reportOpen && <BossReportModal language={language} skin={active.skin} character={active.character} demo={false} onSkin={updateSkin} onClose={() => setReportOpen(false)} onNotify={notify} />}
     {toast && <div className="toast" role="status">{toast}</div>}
   </main>;
 }
