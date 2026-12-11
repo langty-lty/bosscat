@@ -1,0 +1,67 @@
+import { describe, expect, it } from "vitest";
+import { createCat, getPreset, getReelFrame, presets, REEL_DURATION, reelCues } from "./scenarios";
+import { AGENT_STATES, clampIntensity, PROVIDERS } from "../types/agent";
+import { getSkin, providerThemes, SKIN_IDS, skins } from "../cat/skins";
+import { updateParticles, type CatAnimation } from "../cat/drawCat";
+
+describe("scenario contract", () => {
+  it.each([[-2, 0], [0, 0], [0.52, 0.52], [1, 1], [10, 1], [NaN, 0], [Infinity, 0], [-Infinity, 0]])("clamps intensity %s to %s", (input, output) => {
+    expect(clampIntensity(input)).toBe(output);
+    expect(createCat("test", "codex", "coding", input).session.intensity).toBe(output);
+  });
+
+  it("provides isolated, valid presets with unique crew identities", () => {
+    for (const preset of presets) {
+      const cats = getPreset(preset.id);
+      expect(cats.length).toBeGreaterThanOrEqual(1);
+      expect(cats.length).toBeLessThanOrEqual(4);
+      expect(new Set(cats.map((cat) => cat.session.id)).size).toBe(cats.length);
+      for (const { session } of cats) expect(AGENT_STATES).toContain(session.state);
+    }
+    expect(getPreset("crew").map((cat) => [cat.session.provider, cat.session.state])).toEqual([["codex", "coding"], ["claude", "tool"], ["gemini", "thinking"]]);
+    const first = getPreset("frenzy"); first[0].session.state = "error";
+    expect(getPreset("frenzy")[0].session.state).toBe("coding");
+  });
+
+  it("changes cues at exact boundaries and loops at 18 seconds", () => {
+    for (let index = 0; index < reelCues.length; index++) {
+      const cue = reelCues[index];
+      expect(getReelFrame(cue.at).cue).toEqual(cue);
+      if (index) expect(getReelFrame(cue.at - 1).cue).toEqual(reelCues[index - 1]);
+      expect(getReelFrame(cue.at + REEL_DURATION * 3).cue).toEqual(cue);
+    }
+    expect(getReelFrame(REEL_DURATION).position).toBe(0);
+    expect(getReelFrame(-1).cue.state).toBe("done");
+    expect(getReelFrame(NaN).cue.state).toBe("idle");
+    expect(getReelFrame(6500).cats).toHaveLength(3);
+    expect(getReelFrame(9500).cats).toHaveLength(1);
+    expect(new Set(reelCues.flatMap((cue) => getReelFrame(cue.at).cats.map((cat) => cat.session.state)))).toEqual(new Set(AGENT_STATES));
+  });
+});
+
+describe("skins and costumes", () => {
+  it("resolves all four skins and safely falls back for unknown keys", () => {
+    expect(SKIN_IDS).toHaveLength(4);
+    for (const id of SKIN_IDS) expect(getSkin(id)).toBe(skins[id]);
+    for (const id of ["unknown", "__proto__", "toString"]) expect(getSkin(id)).toBe(skins.tuxedo);
+    for (const provider of PROVIDERS) expect(providerThemes[provider].color).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(new Set(Object.values(providerThemes).map((theme) => theme.accessory)).size).toBe(6);
+  });
+});
+
+describe("particle lifecycle", () => {
+  it("caps particles, clears old state effects, bursts once on done, and expires them", () => {
+    const animation: CatAnimation = { state: "idle", enteredAt: 0, lastSpawn: 0, particles: [] };
+    const session = createCat("test", "codex", "coding", 1).session;
+    for (let frame = 0; frame < 3600; frame++) updateParticles(animation, session, frame / 60, 1 / 60);
+    expect(animation.particles.length).toBeLessThanOrEqual(65);
+    session.state = "done"; updateParticles(animation, session, 60, 0);
+    expect(animation.particles).toHaveLength(42);
+    updateParticles(animation, session, 60.01, 0);
+    expect(animation.particles).toHaveLength(42);
+    updateParticles(animation, session, 63, 3);
+    expect(animation.particles).toHaveLength(0);
+    session.state = "error"; updateParticles(animation, session, 64, 0);
+    expect(animation.particles.some((particle) => particle.kind === "smoke")).toBe(true);
+  });
+});

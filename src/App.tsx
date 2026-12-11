@@ -1,49 +1,134 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { soundEngine } from "./audio/soundEngine";
+import { SKIN_IDS } from "./cat/skins";
+import { CatStage } from "./components/CatStage";
+import { DemoConsole } from "./components/DemoConsole";
+import { createCat, getPreset, getReelFrame, type DemoCat, type PresetId } from "./demo/scenarios";
+import { clampIntensity, PROVIDERS, type AgentSession, type CatSkinId } from "./types/agent";
+
+const isTauri = () => "__TAURI_INTERNALS__" in window;
 
 export default function App() {
+  const [cats, setCats] = useState<DemoCat[]>(() => [createCat("cat-1")]);
+  const [activeId, setActiveId] = useState("cat-1");
+  const [consoleOpen, setConsoleOpen] = useState(false);
   const [alwaysOnTop, setAlwaysOnTop] = useState(true);
-  const [status, setStatus] = useState("Drag the handle to move your cat.");
-  const [busy, setBusy] = useState(false);
+  const [windowBusy, setWindowBusy] = useState(false);
+  const [sound, setSound] = useState(false);
+  const [reel, setReel] = useState(false);
+  const [reelInfo, setReelInfo] = useState({ progress: 0, cue: "" });
+  const [toast, setToast] = useState("");
+  const nextId = useRef(2);
+  const app = useRef<HTMLElement>(null);
+  const previousStates = useRef(new Map<string, AgentSession["state"]>());
+  const notify = useCallback((message: string) => setToast(message), []);
 
   useEffect(() => {
-    const listener = listen("open-demo-console", () => {
-      setStatus("Demo Console received. Ready for Phase 1.");
-    });
-    return () => { void listener.then((unlisten) => unlisten()); };
-  }, []);
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(""), 3800);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
 
-  async function run(command: string, args?: Record<string, unknown>) {
-    setBusy(true);
-    try {
-      await invoke(command, args);
-      if (command === "set_always_on_top") setAlwaysOnTop(!alwaysOnTop);
-      setStatus(command === "reset_window_position" ? "Position reset." : "Window preference updated.");
-    } catch (error) {
-      setStatus(String(error));
-    } finally {
-      setBusy(false);
+  useEffect(() => {
+    const next = new Map<string, AgentSession["state"]>();
+    for (const { session } of cats) {
+      if (previousStates.current.get(session.id) !== session.state) soundEngine.enter(session.state);
+      next.set(session.id, session.state);
     }
+    previousStates.current = next;
+  }, [cats]);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    void listen("open-demo-console", () => setConsoleOpen(true))
+      .then((cleanup) => { if (disposed) cleanup(); else unlisten = cleanup; })
+      .catch((error: unknown) => notify(`Tray listener failed: ${String(error)}`));
+    return () => { disposed = true; unlisten?.(); };
+  }, [notify]);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    let timer = 0;
+    const resize = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        const stage = app.current?.querySelector<HTMLElement>(".desk-shell");
+        const drawer = app.current?.querySelector<HTMLElement>(".demo-console");
+        const contentHeight = Math.ceil((stage?.offsetHeight ?? 341) + (drawer ? drawer.offsetHeight + 12 : 0) + 32);
+        const width = Math.min(Math.max(consoleOpen ? 690 : 440, cats.length * 300 + 40), Math.max(320, window.screen.availWidth - 32));
+        const height = Math.min(contentHeight, Math.max(360, window.screen.availHeight - 32));
+        void invoke("set_window_size", { width, height })
+          .catch((error: unknown) => notify(`Could not resize the window: ${String(error)}`));
+      }, 80);
+    };
+    const observer = new ResizeObserver(resize);
+    app.current?.querySelectorAll(".desk-shell, .demo-console").forEach((element) => observer.observe(element));
+    resize();
+    return () => { observer.disconnect(); window.clearTimeout(timer); };
+  }, [cats.length, consoleOpen, notify]);
+
+  useEffect(() => {
+    if (!reel) return;
+    const started = performance.now();
+    let lastCue = -1;
+    const tick = () => {
+      const frame = getReelFrame(performance.now() - started);
+      if (frame.cue.at !== lastCue) { setCats(frame.cats); setActiveId("cat-1"); lastCue = frame.cue.at; }
+      setReelInfo({ progress: frame.position, cue: frame.cue.label });
+    };
+    tick();
+    const timer = window.setInterval(tick, 50);
+    return () => window.clearInterval(timer);
+  }, [reel]);
+
+  function updateActive(patch: Partial<AgentSession>) {
+    setReel(false);
+    setCats((current) => current.map((cat) => cat.session.id === activeId ? { ...cat, session: { ...cat.session, ...patch, intensity: clampIntensity(patch.intensity ?? cat.session.intensity), updatedAt: Date.now() } } : cat));
   }
 
-  return (
-    <main className="grid h-dvh place-items-center p-5">
-      <section className="ready-card" aria-label="BossCat window controls">
-        <div className="drag-handle" data-tauri-drag-region title="Drag to move">
-          <span aria-hidden="true" data-tauri-drag-region>⠿</span> Drag BossCat
-        </div>
-        <h1>BossCat <span>v0.1 Ready</span></h1>
-        <p role="status">{status}</p>
-        <div className="flex flex-wrap justify-center gap-2">
-          <button disabled={busy} aria-pressed={alwaysOnTop} onClick={() => void run("set_always_on_top", { enabled: !alwaysOnTop })}>
-            Always On Top: {alwaysOnTop ? "On" : "Off"}
-          </button>
-          <button disabled={busy} onClick={() => void run("reset_window_position")}>
-            Reset Position
-          </button>
-        </div>
-      </section>
-    </main>
-  );
+  function updateSkin(skin: CatSkinId) {
+    setReel(false);
+    setCats((current) => current.map((cat) => cat.session.id === activeId ? { ...cat, skin } : cat));
+  }
+
+  function preset(id: PresetId) { setReel(false); setCats(getPreset(id)); setActiveId("cat-1"); }
+
+  async function toggleSound() {
+    try { await soundEngine.setEnabled(!sound); setSound(!sound); }
+    catch (error) { notify(`Sound is unavailable: ${String(error)}`); }
+  }
+
+  async function windowAction(command: "set_always_on_top" | "reset_window_position") {
+    if (!isTauri()) { notify("Window controls are available in the desktop app."); return; }
+    setWindowBusy(true);
+    try {
+      await invoke(command, command === "set_always_on_top" ? { enabled: !alwaysOnTop } : undefined);
+      if (command === "set_always_on_top") setAlwaysOnTop(!alwaysOnTop);
+      else notify("Back at your desk.");
+    } catch (error) { notify(String(error)); }
+    finally { setWindowBusy(false); }
+  }
+
+  const active = cats.find((cat) => cat.session.id === activeId) || cats[0];
+  return <main ref={app} className={`boss-app${consoleOpen ? " console-open" : ""}`}>
+    <div className="desk-shell">
+      <nav className="mini-toolbar" aria-label="BossCat controls">
+        <span className="drag-grip" data-tauri-drag-region title="Drag BossCat"><span data-tauri-drag-region>⠿</span> BossCat</span>
+        <button aria-pressed={consoleOpen} onClick={() => setConsoleOpen(!consoleOpen)} title="Director / Demo Sandbox">Director</button>
+        <button onClick={() => updateSkin(SKIN_IDS[(SKIN_IDS.indexOf(active.skin) + 1) % SKIN_IDS.length])} title="Cycle selected cat fur">Fur</button>
+        <button aria-label={sound ? "Mute sound" : "Enable sound"} aria-pressed={sound} onClick={() => void toggleSound()}>{sound ? "♫" : "♪"}</button>
+        <button disabled={windowBusy} aria-pressed={alwaysOnTop} onClick={() => void windowAction("set_always_on_top")} title="Always on top">Pin</button>
+        <button disabled={windowBusy} onClick={() => void windowAction("reset_window_position")} title="Reset window position">↺</button>
+      </nav>
+      <CatStage cats={cats} activeId={activeId} onSelect={setActiveId} onFocusSession={(session) => notify(`Focus target: ${session.name} (Phase 2 OS window jump)`)} />
+    </div>
+    {consoleOpen && <DemoConsole cats={cats} activeId={activeId} reel={reel} progress={reelInfo.progress} cue={reelInfo.cue} sound={sound} onSelect={setActiveId} onPreset={preset} onReel={() => setReel(!reel)} onUpdate={updateActive} onSkin={updateSkin} onSound={() => void toggleSound()} onClose={() => setConsoleOpen(false)}
+      onAdd={() => { setReel(false); if (cats.length >= 4) return; const cat = createCat(`added-${nextId.current++}`, PROVIDERS[cats.length]); setCats([...cats, cat]); setActiveId(cat.session.id); }}
+      onRemove={() => { setReel(false); if (cats.length <= 1) return; const remaining = cats.filter((cat) => cat.session.id !== activeId); setCats(remaining); setActiveId(remaining[0].session.id); }} />}
+    {toast && <div className="toast" role="status">{toast}</div>}
+  </main>;
 }

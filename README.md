@@ -1,6 +1,6 @@
 # BossCat
 
-Phase 0 foundation: Tauri v2, React 19, TypeScript, Vite 7, and Tailwind CSS 4.
+An animated AI desk crew built with Tauri v2, React 19, TypeScript, Vite 7, and Tailwind CSS 4.
 
 ## Development
 
@@ -11,17 +11,30 @@ npm install
 npm run tauri dev
 ```
 
-The transparent `pet` window has a drag handle, an always-on-top toggle, and a reset-position button. Right-click the tray icon for show/hide, the demo event, reset position, or quit. The Demo Console item currently displays a readiness message; a full console belongs to the next phase.
+Hover over the transparent `pet` window to reveal its drag handle, Director console, fur cycler, sound, always-on-top, and reset-position controls. Right-click the tray icon for show/hide, Director, reset position, or quit. `npm run dev` also runs the sandbox in a regular browser; desktop-only controls display a friendly notice.
+
+## Phase 1: the desk crew
+
+- High-DPI Canvas 2D cats in seven states: idle, thinking, coding, tool, waiting, error, and done. Each desk has articulated paws, RGB keys, laptop light, coffee steam, and bounded particles. Animation uses `requestAnimationFrame`, pauses rendering in hidden documents, and reduces motion when requested by the OS.
+- One to four cats, four fur palettes, and six provider costumes. Click a name pill to select the cat for manual controls and the toolbar fur cycler.
+- Director offers five showcase presets, manual state/provider/fur/intensity controls, and an 18-second looping reel. Manual edits stop choreography; closing Director keeps the reel running for recording.
+- Procedural Web Audio starts muted. Click the sound control to enable soft typing, approval chimes, error thuds, and completion notes.
+- The window measures its content when the crew or console changes, limits its size to the available screen, and allows scrolling on smaller screens.
+
+The shared Phase 2/3 contract is `src/types/agent.ts`. `src/demo/scenarios.ts` currently supplies synthetic sessions; replace that source with the local watcher in Phase 2. `CatStage`/`CatDeskCanvas` accept `onFocusSession(session)`; the application currently shows a toast, ready to connect to OS window focus via `windowHint`. No real AI providers, credentials, or network calls are involved in the demo.
 
 ## Verification
 
 ```powershell
+npm test
 npm run build
 cd src-tauri
 cargo check --locked
 cargo test --locked --lib
 cargo build --locked
 ```
+
+Phase 1 checks cover intensity bounds, preset isolation and identities, every reel boundary and wraparound, all skins/costumes, and particle lifetime/budget. Browser automation additionally exercises controls, a complete reel loop, DPR 2 canvases, and the Tauri bridge with a mock; native window interaction and sound quality still need desktop acceptance.
 
 ## Windows environment prepared for Phase 0
 
