@@ -61,6 +61,17 @@ input[type="range"] { accent-color: #8bdfff; cursor: pointer; }
 .palette-dot[aria-pressed="true"] { outline: 2px solid #a9ecff; outline-offset: 3px; border-color: #ffffff80; }
 summary { cursor: pointer; font-size: 11px; color: #aebbd2; }
 .provider-cast { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; padding-top: 12px; }
+.recognized-agent { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.recognized-controls { flex: 1; min-width: 0; }
+.recognized-name { display: flex; align-items: center; gap: 5px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.online-dot { width: 5px; height: 5px; flex-shrink: 0; border-radius: 50%; background: #85f1ca; }
+.forget-agent { border: 0; padding: 3px; color: #91a2bf; background: transparent; }
+.agent-palettes { display: flex; gap: 7px; padding: 8px 2px 2px; }
+.agent-palettes button { width: 11px; height: 11px; padding: 0; border-radius: 50%; border: 1px solid #ffffff40; }
+.agent-palettes button[aria-pressed="true"] { outline: 1px solid #a9ecff; outline-offset: 2px; }
+.add-agent { display: flex; gap: 6px; margin-top: 10px; }
+.add-agent input { min-width: 0; flex: 1; padding: 6px 8px; border: 1px solid #ffffff16; border-radius: 8px; background: #222b42; color: #dce5f6; font-size: 11px; }
+.add-agent button { padding: 3px 9px; }
 label { display: block; color: #a8b6ce; font-size: 11px; }
 select { display: block; width: 100%; margin-top: 5px; padding: 6px; color: #dce5f6; border: 1px solid #ffffff16; border-radius: 8px; background: #222b42; font-size: 11px; }
 .preference-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }

@@ -64,7 +64,7 @@ describe("skins and costumes", () => {
     for (const id of SKIN_IDS) expect(getSkin(id)).toBe(skins[id]);
     for (const id of ["unknown", "__proto__", "toString"]) expect(getSkin(id)).toBe(skins.tuxedo);
     for (const provider of PROVIDERS) expect(providerThemes[provider].color).toMatch(/^#[0-9a-f]{6}$/i);
-    expect(new Set(Object.values(providerThemes).map((theme) => theme.accessory)).size).toBe(6);
+    expect(new Set(Object.values(providerThemes).map((theme) => theme.accessory)).size).toBe(Object.keys(providerThemes).length);
   });
 });
 

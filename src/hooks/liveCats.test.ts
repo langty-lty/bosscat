@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { createCat } from "../demo/scenarios";
 import { liveCats } from "./liveCats";
-import { DEFAULT_PROVIDER_CHARACTERS } from "../preferences";
+import { defaultCharacterForProvider, mergeKnownAgents } from "../preferences";
 import { PROVIDERS } from "../types/agent";
+
+const registry = mergeKnownAgents({}, PROVIDERS.map((key) => ({ key, name: key })));
 
 describe("live crew", () => {
   it("shows a calm local listener with no sessions", () => {
@@ -33,18 +35,30 @@ describe("live crew", () => {
     expect(liveCats([...sessions].reverse(), undefined, "en", "overtime-cat").reverse()).toEqual(cats);
     const overrides = Object.fromEntries(cats.map((cat) => [cat.session.id, cat.character]));
     overrides.a = "whale";
-    const changed = liveCats(sessions, undefined, "en", "milk-dragon", DEFAULT_PROVIDER_CHARACTERS, overrides);
+    const changed = liveCats(sessions, undefined, "en", "milk-dragon", registry, overrides);
     expect(changed.find((cat) => cat.session.id === "a")?.character).toBe("whale");
     expect(changed.filter((cat) => cat.session.id !== "a")).toEqual(cats.filter((cat) => cat.session.id !== "a"));
     expect(liveCats([], undefined, "en", "whale")[0].character).toBe("whale");
-    expect(liveCats([], undefined, "en", "whale", DEFAULT_PROVIDER_CHARACTERS, { "bosscat-idle": "milk-dragon" })[0].character).toBe("milk-dragon");
+    expect(liveCats([], undefined, "en", "whale", registry, { "bosscat-idle": "milk-dragon" })[0].character).toBe("milk-dragon");
   });
   it.each(PROVIDERS)("automatically casts %s and respects provider preferences", (provider) => {
     const session = createCat("real", provider, "coding").session;
-    expect(liveCats([session])[0].character).toBe(DEFAULT_PROVIDER_CHARACTERS[provider]);
-    expect(liveCats([session], undefined, "en", "overtime-cat", { ...DEFAULT_PROVIDER_CHARACTERS, [provider]: "whale" })[0].character).toBe("whale");
+    expect(liveCats([session])[0].character).toBe(defaultCharacterForProvider(provider));
+    expect(liveCats([session], undefined, "en", "overtime-cat", { ...registry, [provider]: { ...registry[provider], character: "whale" } })[0].character).toBe("whale");
   });
   it("never displays more than four real sessions", () => {
     expect(liveCats(Array.from({ length: 7 }, (_, i) => createCat(String(i)).session))).toHaveLength(4);
+  });
+  it("restores characters and palettes for any provider and separate custom tools", () => {
+    const known = mergeKnownAgents({}, [{ key: "dsh", name: "DSH" }, { key: "workbuddy", name: "WorkBuddy" }, { key: "myci", name: "MyCI" }]);
+    known.dsh = { ...known.dsh, character: "lobster", skin: "sakura" };
+    known.myci = { ...known.myci, character: "whale", skin: "calico" };
+    const dsh = createCat("next-day-session", "dsh").session;
+    const workbuddy = { ...createCat("hook", "custom").session, name: "WorkBuddy" };
+    const myci = { ...workbuddy, id: "myci-hook", name: "MyCI" };
+    const cats = liveCats([dsh, workbuddy, myci], undefined, "en", "cyber-cat", known);
+    expect(cats.map(({ character }) => character)).toEqual(["lobster", "overtime-cat", "whale"]);
+    expect(cats.map(({ skin }) => skin)).toEqual(["sakura", "tuxedo", "calico"]);
+    expect(liveCats([createCat("unknown", "custom-bot").session])[0].character).toBe(defaultCharacterForProvider("custom-bot"));
   });
 });

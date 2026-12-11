@@ -1,10 +1,25 @@
-export type AgentProvider = "codex" | "claude" | "gemini" | "cursor" | "t3" | "custom";
+export type AgentProvider = string;
 export type AgentState = "idle" | "thinking" | "coding" | "tool" | "waiting" | "error" | "done";
 export type CatSkinId = "tuxedo" | "calico" | "cyber-void" | "sakura";
 export const MASCOT_CHARACTER_IDS = ["overtime-cat", "lobster", "milk-dragon", "doubao", "cyber-cat"] as const;
 export const AI_GIRL_CHARACTER_IDS = ["whale", "gpt-girl", "claude-girl", "gemini-girl", "grok-girl", "glm-girl", "qwen-girl", "kimi-girl", "ernie-girl"] as const;
 export type CharacterId = typeof MASCOT_CHARACTER_IDS[number] | typeof AI_GIRL_CHARACTER_IDS[number];
 export const CHARACTER_IDS: CharacterId[] = [...MASCOT_CHARACTER_IDS, ...AI_GIRL_CHARACTER_IDS];
+
+export interface KnownAgent { key: string; name: string; character: CharacterId; skin?: CatSkinId; lastSeen: number }
+export interface DetectedAgent { key: string; name: string }
+
+export const KNOWN_PROVIDERS: Record<string, string> = {
+  codex: "Codex", claude: "Claude Code", gemini: "Gemini", cursor: "Cursor", t3: "T3 Code",
+  dsh: "DSH", deepseek: "DeepSeek", workbuddy: "WorkBuddy", opencode: "OpenCode", windsurf: "Windsurf",
+  trae: "Trae", kiro: "Kiro", kimi: "Kimi", qwen: "Qwen", glm: "GLM", grok: "Grok", ernie: "ERNIE", doubao: "Doubao", custom: "Custom",
+};
+export function normalizeProvider(provider: string) {
+  return provider.toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 32) || "custom";
+}
+export function getProviderName(provider: string) {
+  return Object.hasOwn(KNOWN_PROVIDERS, provider) ? KNOWN_PROVIDERS[provider] : provider.charAt(0).toUpperCase() + provider.slice(1);
+}
 
 export interface AgentSession {
   id: string;

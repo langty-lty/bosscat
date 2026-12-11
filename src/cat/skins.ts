@@ -1,4 +1,4 @@
-import type { AgentProvider, CatSkinId } from "../types/agent";
+import { normalizeProvider, type AgentProvider, type CatSkinId } from "../types/agent";
 
 export interface CatSkin {
   name: string;
@@ -37,8 +37,27 @@ export const providerThemes: Record<AgentProvider, { color: string; accessory: s
   gemini: { color: "#bd9aff", accessory: "Prism visor" },
   cursor: { color: "#85f1ca", accessory: "Developer badge" },
   t3: { color: "#ffd780", accessory: "Boss crown" },
+  dsh: { color: "#63a4ff", accessory: "Whale pin" },
+  workbuddy: { color: "#ffb763", accessory: "Buddy badge" },
+  opencode: { color: "#70e4ed", accessory: "Open visor" },
+  windsurf: { color: "#60eab5", accessory: "Wave scarf" },
+  kimi: { color: "#a7afff", accessory: "Moon pin" },
+  qwen: { color: "#ca8bff", accessory: "Cloud badge" },
+  trae: { color: "#8effa8", accessory: "Leaf pin" },
+  kiro: { color: "#e1a0ff", accessory: "Ghost badge" },
   custom: { color: "#fb8fcf", accessory: "Studio headphones" },
 };
+
+export function providerHash(provider: string) {
+  return Array.from(normalizeProvider(provider)).reduce((hash, char) => (Math.imul(hash, 31) + char.charCodeAt(0)) >>> 0, 0);
+}
+
+export function getProviderTheme(provider: string): { color: string; accessory: string } {
+  const key = normalizeProvider(provider);
+  if (Object.hasOwn(providerThemes, key)) return providerThemes[key];
+  const colors = ["#63c9ff", "#fb8fcf", "#85f1ca", "#ffd780", "#bd9aff", "#ff947e"];
+  return { color: colors[providerHash(key) % colors.length], accessory: "Neon badge" };
+}
 
 export function getSkin(id: string): CatSkin {
   return Object.hasOwn(skins, id) ? skins[id as CatSkinId] : skins.tuxedo;

@@ -1,3 +1,39 @@
+fn focus_keywords(hint: Option<&str>, provider: &str, project: Option<&str>) -> Vec<String> {
+    let defaults: &[&str] = match provider {
+        "codex" => &[
+            "Codex",
+            "T3 Code",
+            "Windows Terminal",
+            "PowerShell",
+            "Visual Studio Code",
+        ],
+        "claude" => &[
+            "Claude",
+            "Windows Terminal",
+            "PowerShell",
+            "Visual Studio Code",
+        ],
+        "t3" | "gemini" => &["T3 Code", "Antigravity", "Visual Studio Code"],
+        "cursor" => &["Cursor"],
+        "dsh" => &["DSH", "DeepSeek", "Windows Terminal"],
+        "workbuddy" => &["WorkBuddy"],
+        _ => &[],
+    };
+    let mut queries = Vec::new();
+    for query in project
+        .into_iter()
+        .chain(hint)
+        .chain(Some(provider))
+        .chain(defaults.iter().copied())
+    {
+        let query = query.trim().to_lowercase();
+        if !query.is_empty() && !queries.contains(&query) {
+            queries.push(query);
+        }
+    }
+    queries
+}
+
 pub fn focus_window(
     window_hint: Option<&str>,
     provider: &str,
@@ -11,6 +47,25 @@ pub fn focus_window(
     {
         let _ = (window_hint, provider, project);
         Err("Window focusing is currently supported on Windows only.".into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn arbitrary_providers_use_project_hint_and_provider_keywords() {
+        assert_eq!(
+            focus_keywords(Some("MyCI Window"), "myci", Some("project")),
+            ["project", "myci window", "myci"]
+        );
+        assert_eq!(focus_keywords(None, "custom-bot", None), ["custom-bot"]);
+        assert_eq!(
+            focus_keywords(Some("DSH"), "dsh", None),
+            ["dsh", "deepseek", "windows terminal"]
+        );
+        assert_eq!(focus_keywords(None, "workbuddy", None), ["workbuddy"]);
     }
 }
 
@@ -81,35 +136,7 @@ mod windows {
         provider: &str,
         project: Option<&str>,
     ) -> Result<String, String> {
-        let defaults: &[&str] = match provider {
-            "codex" => &[
-                "Codex",
-                "T3 Code",
-                "Windows Terminal",
-                "PowerShell",
-                "Visual Studio Code",
-            ],
-            "claude" => &[
-                "Claude",
-                "Windows Terminal",
-                "PowerShell",
-                "Visual Studio Code",
-            ],
-            "t3" | "gemini" => &["T3 Code", "Antigravity", "Visual Studio Code"],
-            "cursor" => &["Cursor"],
-            _ => &["Windows Terminal", "PowerShell", "Visual Studio Code"],
-        };
-        let mut queries = Vec::new();
-        for query in project
-            .into_iter()
-            .chain(hint)
-            .chain(defaults.iter().copied())
-        {
-            let query = query.trim().to_lowercase();
-            if !query.is_empty() && !queries.contains(&query) {
-                queries.push(query);
-            }
-        }
+        let queries = super::focus_keywords(hint, provider, project);
         let mut search = Search {
             queries,
             best: None,

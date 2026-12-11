@@ -22,6 +22,6 @@ Fur and provider costumes are independent: a Sakura cat can wear a Codex cap. Al
 
 For an existing provider, edit its `providerThemes` color/accessory label in `skins.ts`, then its branch in [`src/cat/drawCat.ts`](../src/cat/drawCat.ts). Reuse the local shape/ellipse/line helpers. Keep ears, eyes, and waiting bubbles readable. The report reuses `drawCat` with the T3 boss crown.
 
-A brand-new provider also needs `AgentProvider`, `PROVIDERS`, Rust's provider list in `src-tauri/src/state.rs`, and relevant adapters. Include a hook test and update the report crew layout if exceeding six providers.
+A brand-new provider can send its own key through `/event`; no enum or allowlist changes are needed. `getProviderTheme` supplies a deterministic fallback color, the report includes dynamic provider keys, and **Recognized AIs** remembers its character/palette. Add optional display metadata in `KNOWN_PROVIDERS` and a theme in `providerThemes` for a curated appearance. Add a watcher root only when the tool has a known local session/log format, with metadata-only scanning and sensitive-path exclusions. Include a hook or watcher test.
 
 Include a normal-size cat screenshot and EN/ZH report previews in your pull request. Check reduced motion. Use original art; don't import another app's mascot/trademarks. No remote fonts, textures, or new dependencies are needed.

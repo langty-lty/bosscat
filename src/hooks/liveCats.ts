@@ -1,10 +1,10 @@
 import { SKIN_IDS } from "../cat/skins";
 import { createCat, type DemoCat } from "../demo/scenarios";
 import { type AgentSession, type CharacterId } from "../types/agent";
-import { DEFAULT_PROVIDER_CHARACTERS, type ProviderCharacters } from "../preferences";
+import { defaultCharacterForProvider, getAgentKey, type KnownAgentRegistry } from "../preferences";
 import { translations, type Language } from "../i18n";
 
-export function liveCats(sessions: AgentSession[], port?: number, language: Language = "en", character: CharacterId = "overtime-cat", providerCharacters: ProviderCharacters = DEFAULT_PROVIDER_CHARACTERS, overrides: Record<string, CharacterId> = {}): DemoCat[] {
+export function liveCats(sessions: AgentSession[], port?: number, language: Language = "en", character: CharacterId = "overtime-cat", knownAgents: KnownAgentRegistry = {}, overrides: Record<string, CharacterId> = {}): DemoCat[] {
   const t = translations[language];
   if (!sessions.length) {
     const cat = createCat("bosscat-idle", "custom");
@@ -18,6 +18,8 @@ export function liveCats(sessions: AgentSession[], port?: number, language: Lang
   const identities = visible.map((session) => session.id).sort();
   return visible.map((session) => {
     const index = identities.indexOf(session.id);
-    return { session, skin: SKIN_IDS[index % SKIN_IDS.length], character: overrides[session.id] ?? providerCharacters[session.provider] };
+    const key = getAgentKey(session);
+    const agent = Object.hasOwn(knownAgents, key) ? knownAgents[key] : undefined;
+    return { session, skin: agent?.skin ?? SKIN_IDS[index % SKIN_IDS.length], character: overrides[session.id] ?? agent?.character ?? defaultCharacterForProvider(key) };
   });
 }

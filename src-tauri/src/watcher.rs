@@ -218,6 +218,105 @@ fn tail_events(
     Ok(events)
 }
 
+#[derive(Clone, serde::Serialize, Debug, PartialEq)]
+pub struct DetectedAgent {
+    pub key: String,
+    pub name: String,
+}
+
+struct WatchSource {
+    provider: &'static str,
+    name: &'static str,
+    hint: &'static str,
+    roots: Vec<PathBuf>,
+    activity: bool,
+}
+
+fn sources(home: &Path, appdata: Option<&Path>, local: Option<&Path>) -> Vec<WatchSource> {
+    let mut sources: Vec<_> = [
+        ("codex", "Codex", "Codex", ".codex/sessions", false),
+        ("claude", "Claude Code", "Claude", ".claude/projects", false),
+        ("t3", "T3 Code", "T3 Code", ".t3", true),
+        (
+            "gemini",
+            "Gemini",
+            "Antigravity",
+            ".gemini/antigravity",
+            true,
+        ),
+        ("dsh", "DSH", "DSH", ".dsh/sessions", true),
+        ("workbuddy", "WorkBuddy", "WorkBuddy", ".workbuddy", true),
+        ("cursor", "Cursor", "Cursor", ".cursor", true),
+        ("opencode", "OpenCode", "OpenCode", ".opencode", true),
+        (
+            "windsurf",
+            "Windsurf",
+            "Windsurf",
+            ".codeium/windsurf",
+            true,
+        ),
+        ("trae", "Trae", "Trae", ".trae", true),
+        ("kiro", "Kiro", "Kiro", ".kiro", true),
+        ("kimi", "Kimi", "Kimi", ".kimi", true),
+        ("qwen", "Qwen", "Qwen", ".qwen", true),
+    ]
+    .into_iter()
+    .map(|(provider, name, hint, root, activity)| WatchSource {
+        provider,
+        name,
+        hint,
+        roots: vec![home.join(root)],
+        activity,
+    })
+    .collect();
+    for source in &mut sources {
+        match source.provider {
+            "workbuddy" => {
+                for base in [appdata, local].into_iter().flatten() {
+                    source.roots.push(base.join("WorkBuddy"));
+                }
+            }
+            "cursor" => {
+                if let Some(base) = appdata {
+                    source.roots.push(base.join("Cursor/User/workspaceStorage"));
+                }
+            }
+            "opencode" => source.roots.push(home.join(".local/share/opencode")),
+            _ => (),
+        }
+    }
+    sources
+}
+
+fn detected_agents(sources: &[WatchSource]) -> Vec<DetectedAgent> {
+    sources
+        .iter()
+        .filter(|source| source.roots.iter().any(|root| root.is_dir()))
+        .map(|source| DetectedAgent {
+            key: source.provider.into(),
+            name: source.name.into(),
+        })
+        .collect()
+}
+
+pub fn get_detected_agents(home: &Path) -> Vec<DetectedAgent> {
+    let appdata = std::env::var_os("APPDATA").map(PathBuf::from);
+    let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
+    detected_agents(&sources(home, appdata.as_deref(), local.as_deref()))
+}
+
+fn safe_activity_name(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    !["cred", "auth", "secret", "token"]
+        .iter()
+        .any(|part| name.contains(part))
+        && ![".env", ".pem", ".key"]
+            .iter()
+            .any(|extension| name.ends_with(extension))
+        && name != ".env"
+        && !name.starts_with(".env.")
+}
+
 fn recent_files(
     root: &Path,
     depth: usize,
@@ -239,6 +338,9 @@ fn recent_files(
             break;
         }
         *budget -= 1;
+        if !safe_activity_name(&entry.file_name().to_string_lossy()) {
+            continue;
+        }
         let Ok(kind) = entry.file_type() else {
             continue;
         };
@@ -256,7 +358,10 @@ fn recent_files(
             let extension = path.extension().unwrap_or_default().to_string_lossy();
             if extension != "jsonl"
                 && !(activity
-                    && (extension == "log"
+                    && (extension == "zstd"
+                        || extension == "db-wal"
+                        || extension == "sqlite-wal"
+                        || extension == "log"
                         || (extension == "md"
                             && path.components().any(|c| c.as_os_str() == "brain"))))
             {
@@ -278,6 +383,101 @@ fn recent_files(
     }
 }
 
+fn scan_source(
+    source: &WatchSource,
+    now: u64,
+    cursors: &mut HashMap<PathBuf, Cursor>,
+) -> Vec<(IncomingEvent, u64)> {
+    let mut files = Vec::new();
+    let mut budget = 8192;
+    for root in &source.roots {
+        if root.is_dir() {
+            recent_files(root, 10, now, source.activity, &mut files, &mut budget);
+        }
+    }
+    if matches!(source.provider, "workbuddy" | "cursor") {
+        files.retain(|(path, _, _)| {
+            source.roots.iter().any(|root| {
+                let Ok(relative) = path.strip_prefix(root) else {
+                    return false;
+                };
+                root.file_name()
+                    .is_some_and(|name| name.eq_ignore_ascii_case("workspaceStorage"))
+                    || relative.parent().is_some_and(|parent| {
+                        parent.components().any(|component| {
+                            let name = component.as_os_str().to_string_lossy().to_ascii_lowercase();
+                            name.contains("session") || name.contains("log")
+                        })
+                    })
+            })
+        });
+    }
+    if source.activity {
+        files.sort_by_key(|(_, _, modified)| std::cmp::Reverse(*modified));
+        files.truncate(1);
+    }
+    let mut output = Vec::new();
+    for (path, size, modified) in files {
+        let cursor_key = if source.activity {
+            PathBuf::from(format!("{}-activity", source.provider))
+        } else {
+            path.clone()
+        };
+        let cursor = cursors.entry(cursor_key).or_default();
+        let same_file = cursor.path.as_ref() == Some(&path);
+        if !source.activity
+            && (!recent_log(modified, now)
+                || (same_file && cursor.size == size && cursor.modified == modified))
+        {
+            continue;
+        }
+        let events = if source.activity {
+            let age = now.saturating_sub(modified);
+            if cursor.path.is_none() && age >= 35_000 {
+                continue;
+            }
+            let state = activity_state(age);
+            if same_file
+                && cursor.size == size
+                && cursor.modified == modified
+                && cursor.activity_state == state
+            {
+                continue;
+            }
+            cursor.activity_state = state.into();
+            vec![IncomingEvent {
+                id: format!("{}-activity", source.provider),
+                provider: source.provider.into(),
+                name: Some(source.name.into()),
+                state: state.into(),
+                intensity: Some(if state == "coding" { 0.82 } else { 0.0 }),
+                window_hint: Some(source.hint.into()),
+                detail: Some("Recent local log activity (estimated)".into()),
+                ..Default::default()
+            }]
+        } else {
+            match tail_events(&path, source.provider, cursor, size) {
+                Ok(events) => events,
+                Err(_) => continue,
+            }
+        };
+        cursor.size = size;
+        cursor.modified = modified;
+        cursor.path = Some(path);
+        output.extend(events.into_iter().map(|event| {
+            (
+                event,
+                if source.activity {
+                    now
+                } else {
+                    modified.min(now)
+                },
+            )
+        }));
+    }
+    output
+}
+
 pub fn watch(
     home: PathBuf,
     hub: SharedHub,
@@ -285,99 +485,18 @@ pub fn watch(
     notify: Notify,
 ) -> thread::JoinHandle<()> {
     thread::spawn(move || {
+        let appdata = std::env::var_os("APPDATA").map(PathBuf::from);
+        let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
+        let sources = sources(&home, appdata.as_deref(), local.as_deref());
         let mut cursors: HashMap<PathBuf, Cursor> = HashMap::new();
         while !stop.load(Ordering::Relaxed) {
             let now = now_ms();
             let before = hub.lock().map(|h| h.list()).unwrap_or_default();
-            for (provider, relative, activity) in [
-                ("codex", ".codex/sessions", false),
-                ("claude", ".claude/projects", false),
-                ("t3", ".t3", true),
-                ("gemini", ".gemini/antigravity", true),
-            ] {
-                let mut files = Vec::new();
-                let mut budget = 8192;
-                recent_files(
-                    &home.join(relative),
-                    10,
-                    now,
-                    activity,
-                    &mut files,
-                    &mut budget,
-                );
-                if activity {
-                    files.sort_by_key(|(_, _, modified)| std::cmp::Reverse(*modified));
-                    files.truncate(1);
-                }
-                for (path, size, modified) in files {
-                    let cursor_key = if activity {
-                        PathBuf::from(format!("{provider}-activity"))
-                    } else {
-                        path.clone()
-                    };
-                    let cursor = cursors.entry(cursor_key).or_default();
-                    let same_file = cursor.path.as_ref() == Some(&path);
-                    if !activity
-                        && (!recent_log(modified, now)
-                            || (same_file && cursor.size == size && cursor.modified == modified))
-                    {
-                        continue;
-                    }
-                    let events = if activity {
-                        let age = now.saturating_sub(modified);
-                        if cursor.path.is_none() && age >= 35_000 {
-                            continue;
-                        }
-                        let state = activity_state(age);
-                        if same_file
-                            && cursor.size == size
-                            && cursor.modified == modified
-                            && cursor.activity_state == state
-                        {
-                            continue;
-                        }
-                        cursor.activity_state = state.into();
-                        vec![IncomingEvent {
-                            id: format!("{provider}-activity"),
-                            provider: provider.into(),
-                            name: Some(
-                                if provider == "t3" {
-                                    "T3 Code"
-                                } else {
-                                    "Gemini"
-                                }
-                                .into(),
-                            ),
-                            state: state.into(),
-                            intensity: Some(if state == "coding" { 0.82 } else { 0.0 }),
-                            window_hint: Some(
-                                if provider == "t3" {
-                                    "T3 Code"
-                                } else {
-                                    "Antigravity"
-                                }
-                                .into(),
-                            ),
-                            detail: Some("Recent local log activity (estimated)".into()),
-                            ..Default::default()
-                        }]
-                    } else {
-                        match tail_events(&path, provider, cursor, size) {
-                            Ok(events) => events,
-                            Err(_) => continue,
-                        }
-                    };
-                    cursor.size = size;
-                    cursor.modified = modified;
-                    cursor.path = Some(path);
-                    if let Ok(mut h) = hub.lock() {
-                        for event in events {
-                            let _ = h.update(
-                                event,
-                                Source::Watcher,
-                                if activity { now } else { modified.min(now) },
-                            );
-                        }
+            for source in &sources {
+                let events = scan_source(source, now, &mut cursors);
+                if let Ok(mut h) = hub.lock() {
+                    for (event, timestamp) in events {
+                        let _ = h.update(event, Source::Watcher, timestamp);
                     }
                 }
             }
@@ -404,6 +523,140 @@ pub fn watch(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn discovers_only_existing_roots_once_per_provider() {
+        let home = std::env::temp_dir().join(format!("bosscat-discovery-{}", now_ms()));
+        let appdata = home.join("roaming");
+        let local = home.join("local");
+        for root in [
+            ".dsh/sessions",
+            ".codex/sessions",
+            ".workbuddy",
+            "roaming/WorkBuddy",
+            "local/WorkBuddy",
+            "roaming/Cursor/User/workspaceStorage",
+            ".local/share/opencode",
+        ] {
+            fs::create_dir_all(home.join(root)).unwrap();
+        }
+        let detected = detected_agents(&sources(&home, Some(&appdata), Some(&local)));
+        assert_eq!(
+            detected
+                .iter()
+                .map(|agent| agent.key.as_str())
+                .collect::<Vec<_>>(),
+            ["codex", "dsh", "workbuddy", "cursor", "opencode"]
+        );
+        assert_eq!(detected[1].name, "DSH");
+        assert!(get_detected_agents(&home)
+            .iter()
+            .any(|agent| agent.key == "dsh"));
+        assert!(detected_agents(&sources(&home.join("missing"), None, None)).is_empty());
+        fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn compressed_dsh_sessions_are_metadata_only_and_never_clone() {
+        let home = std::env::temp_dir().join(format!("bosscat-dsh-{}", now_ms()));
+        let root = home.join(".dsh/sessions/2026/12/thread");
+        fs::create_dir_all(&root).unwrap();
+        let path = root.join("session.v4.jsonl.zstd");
+        fs::write(&path, b"\xff\x00PRIVATE_COMPRESSED_CONTENT").unwrap();
+        #[cfg(windows)]
+        let locked = {
+            use std::os::windows::fs::OpenOptionsExt;
+            fs::OpenOptions::new()
+                .write(true)
+                .share_mode(0)
+                .open(&path)
+                .unwrap()
+        };
+        let source = sources(&home, None, None)
+            .into_iter()
+            .find(|source| source.provider == "dsh")
+            .unwrap();
+        let mut cursors = HashMap::new();
+        let now = now_ms();
+        let events = scan_source(&source, now, &mut cursors);
+        assert_eq!(
+            events.len(),
+            1,
+            "a session locked against content reads still works"
+        );
+        assert_eq!(events[0].0.id, "dsh-activity");
+        assert_eq!(events[0].0.provider, "dsh");
+        assert_eq!(events[0].0.name.as_deref(), Some("DSH"));
+        assert_eq!(events[0].0.window_hint.as_deref(), Some("DSH"));
+        assert_eq!(events[0].0.state, "coding");
+        assert!(!format!("{events:?}").contains("PRIVATE"));
+        assert!(scan_source(&source, now + 1, &mut cursors).is_empty());
+        assert_eq!(
+            scan_source(&source, now + 16_000, &mut cursors)[0].0.state,
+            "done"
+        );
+        assert_eq!(
+            scan_source(&source, now + 29_000, &mut cursors)[0].0.state,
+            "idle"
+        );
+        #[cfg(windows)]
+        drop(locked);
+        fs::write(&path, b"CHANGED_SIZE_ONLY").unwrap();
+        fs::write(root.join("other.jsonl"), b"NOT_JSON").unwrap();
+        assert_eq!(scan_source(&source, now_ms(), &mut cursors).len(), 1);
+        assert_eq!(cursors.len(), 1);
+        fs::remove_file(&path).unwrap();
+        fs::remove_file(root.join("other.jsonl")).unwrap();
+        for name in [
+            ".credentials.yaml",
+            "credentials.log",
+            "AUTH.jsonl",
+            "secrets.zstd",
+            "tokens.log",
+            "config.env",
+            "cert.pem",
+            "private.key",
+            ".env.local",
+        ] {
+            fs::write(root.join(name), b"PRIVATE").unwrap();
+            assert!(!safe_activity_name(name));
+        }
+        fs::create_dir(root.join("auth-sessions")).unwrap();
+        fs::write(root.join("auth-sessions/activity.log"), b"PRIVATE").unwrap();
+        assert!(scan_source(&source, now_ms(), &mut cursors).is_empty());
+        fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn workbuddy_combines_roots_and_wal_activity_but_ignores_unrelated_files() {
+        let home = std::env::temp_dir().join(format!("bosscat-workbuddy-{}", now_ms()));
+        let appdata = home.join("roaming");
+        let local = home.join("local");
+        for root in [
+            home.join(".workbuddy"),
+            appdata.join("WorkBuddy"),
+            local.join("WorkBuddy"),
+        ] {
+            fs::create_dir_all(root.join("sessions")).unwrap();
+            fs::write(root.join("sessions/activity.db-wal"), b"PRIVATE").unwrap();
+            fs::write(root.join("unrelated.log"), b"PRIVATE").unwrap();
+        }
+        let source = sources(&home, Some(&appdata), Some(&local))
+            .into_iter()
+            .find(|source| source.provider == "workbuddy")
+            .unwrap();
+        let mut cursors = HashMap::new();
+        let events = scan_source(&source, now_ms(), &mut cursors);
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].0.id, "workbuddy-activity");
+        assert_eq!(events[0].0.name.as_deref(), Some("WorkBuddy"));
+        assert_eq!(cursors.len(), 1);
+        for root in &source.roots {
+            fs::remove_file(root.join("sessions/activity.db-wal")).unwrap();
+        }
+        assert!(scan_source(&source, now_ms(), &mut cursors).is_empty());
+        fs::remove_dir_all(home).unwrap();
+    }
     #[test]
     fn codex_detects_approval_and_input_requests_without_copying_content() {
         for kind in [

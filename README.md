@@ -20,7 +20,7 @@ BossCat is a transparent, always-on-top desktop companion for Codex, Claude Code
 
 ![All 14 animated BossCat characters at their desks](docs/assets/characters-showcase.png)
 
-Open **Settings → Cast & palette** for two compact categories: **Mascots & memes (5)** — Overtime Cat, Claude Lobster, Milk Dragon, Doubao and Cyber Cat; **AI girl collection (9)** — Whale Maid (DeepSeek), GPT Girl, Claude Girl, Gemini Girl, Grok Girl, GLM Girl, Qwen Girl, Kimi Girl and ERNIE Girl. All 14 support seven animated states, four palettes, crisp scaling and the Boss Report Card. Codex defaults to Milk Dragon, Claude to Lobster, T3 to Whale Maid, Gemini to Gemini Girl, Cursor to Overtime Cat and custom tools to Doubao. Customize the grouped **Per-AI cast** menu; saved choices stay on this computer.
+Open **Settings → Cast & palette** for two compact categories: **Mascots & memes (5)** — Overtime Cat, Claude Lobster, Milk Dragon, Doubao and Cyber Cat; **AI girl collection (9)** — Whale Maid (DeepSeek), GPT Girl, Claude Girl, Gemini Girl, Grok Girl, GLM Girl, Qwen Girl, Kimi Girl and ERNIE Girl. All 14 support seven animated states, four palettes, crisp scaling and the Boss Report Card. Codex defaults to Milk Dragon, Claude to Lobster, DSH/T3 to Whale Maid, Gemini to Gemini Girl, and Cursor/WorkBuddy to Overtime Cat. **Recognized AIs** lists locally discovered and previously seen tools, with online indicators, grouped character choices, palettes, offline forgetting, and an **Add AI** field. Each AI remembers its character and palette across sessions on this computer; unknown tools receive stable defaults.
 
 | Cat state | What's happening on the desk |
 | --- | --- |
@@ -33,7 +33,7 @@ Open **Settings → Cast & palette** for two compact categories: **Mascots & mem
 | `done` | Paws up. Coffee raised. Turn complete. |
 
 - **Multi-character crew.** Up to four visible sessions, prioritized by urgency. Mix any of 14 characters side by side, with four independently selectable palettes each. The classic Cyber Cat also keeps six provider costumes. [Add your own skin in five minutes.](docs/SKINS.md)
-- **Zero-config local watchers.** Codex/Claude Code logs provide metadata-based state and counters. T3 and Gemini/Antigravity use recent file writes as **estimated activity**. Cursor/custom tools connect through hooks.
+- **Zero-config local watchers.** Codex/Claude Code logs provide metadata-based state and counters. T3, Gemini/Antigravity, DSH, WorkBuddy, Cursor, OpenCode, Windsurf, Trae, Kiro, Kimi and Qwen use recent session/log writes as **estimated activity**, one pet per tool. Any tool can also send precise events through hooks.
 - **One-click window focus.** Click a live cat's name or waiting bubble to restore its matching **Windows** window. Identical terminal titles/tabs can be ambiguous. macOS/Linux native focus is not implemented yet.
 - **Daily Boss Report Card.** A 1200 × 630 PNG in English or Chinese, with your character and palette, boss rank, activity, tools, tokens, alerts, and provider shares. Choose live data or a clearly labeled sample.
 - **Automatic companion.** One working AI means one pet, up to four. No sessions means one calm pet waiting for work. Typing, approval flags, errors, and confetti follow AI activity automatically. An optional 18-second recording preview lives under **Settings → Advanced** and in the tray; stopping it immediately returns to automatic mode.
@@ -111,7 +111,7 @@ curl -X POST http://127.0.0.1:19283/event \
   -d '{"id":"my-build","provider":"custom","state":"coding","toolName":"Build","toolCallDelta":1}'
 ```
 
-Required: `id`, `provider`, `state`. Providers: `codex`, `claude`, `gemini`, `cursor`, `t3`, `custom`; states match the table. Optional: `name`, `project`, `detail`, `toolName`, `waitingMessage`, `windowHint`, `intensity` (0–1), and nonnegative `tokensDelta`, `linesDelta`, `toolCallDelta`. Send short labels, never secrets or code.
+Required: `id`, `provider`, `state`. Any provider name is accepted and normalized to lowercase `[a-z0-9_-]`, at most 32 characters (empty slugs become `custom`); states match the table. Use distinct provider keys such as `dsh`, `workbuddy` or `my-agent`. A specific `name` also separates tools using `provider: "custom"` in the saved character registry. Optional: `name`, `project`, `detail`, `toolName`, `waitingMessage`, `windowHint`, `intensity` (0–1), and nonnegative `tokensDelta`, `linesDelta`, `toolCallDelta`. Send short labels, never secrets or code.
 
 | Loopback route | Purpose |
 | --- | --- |
@@ -136,7 +136,7 @@ Only today's aggregate snapshot persists in app-local `daily-stats.json`. Startu
 
 ## What stays on your machine
 
-Watchers scan `~/.codex/sessions`, `~/.claude/projects`, `~/.t3`, and `~/.gemini/antigravity`. Codex/Claude inspect bounded metadata heads/changed tails (4 KB / 16 KB), discard prompts/code/assistant text/tool arguments, and retain identity, state, tool name, project basename, and counters. T3/Gemini inspect file metadata only. Scans skip symlinks/cache/build folders, bounded to ten levels and 8,192 entries per provider. Long/truncated records can be missed; use hooks for precise transitions.
+Watchers scan existing local directories only: `~/.codex/sessions`, `~/.claude/projects`, `~/.t3`, `~/.gemini/antigravity`, `~/.dsh/sessions`, `~/.workbuddy`, `~/.cursor`, `~/.opencode`, `~/.local/share/opencode`, `~/.codeium/windsurf`, `~/.trae`, `~/.kiro`, `~/.kimi`, and `~/.qwen`. Windows also checks `%APPDATA%/WorkBuddy`, `%LOCALAPPDATA%/WorkBuddy`, and `%APPDATA%/Cursor/User/workspaceStorage`. Codex/Claude inspect bounded metadata heads/changed tails (4 KB / 16 KB), discard prompts/code/assistant text/tool arguments, and retain identity, state, tool name, project basename, and counters. All other watchers use file metadata only, including compressed DSH `.zstd` sessions. WorkBuddy/Cursor activity is limited to session/log folders or workspace storage. Scans skip names containing `cred`, `auth`, `secret`, or `token`, environment/key/certificate files, symlinks, and cache/build folders, bounded to ten levels and 8,192 entries per provider. Long/truncated records can be missed; use hooks for precise transitions. The local `bosscat.knownAgents` registry preserves character/palette choices and migrates older provider assignments.
 
 The listener binds **only to loopback**, rejects browser-origin/cross-host requests, limits bodies to 64 KB, and uses two-second socket timeouts. Other local processes can query metadata or submit events: it does not authenticate local clients. No request-body logging. PNGs contain aggregate stats, date, skin, and rank, without project names/session content. README badge images are separate from the offline app.
 

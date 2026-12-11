@@ -24,12 +24,12 @@ describe("daily boss ranks", () => {
     expect(estimatePerks(SAMPLE_BOSS_STATS)).toEqual({ coffeeCups: 19, timeSavedSeconds: 23040 });
   });
 
-  it("rounds provider shares to 100 and folds unknown providers into Custom", () => {
+  it("rounds provider shares to 100 and preserves dynamic providers", () => {
     expect(getProviderShares(SAMPLE_BOSS_STATS).map((share) => share.percent)).toEqual([42, 30, 12, 8, 6, 2]);
     const thirds = getProviderShares({ ...empty, providerSeconds: { codex: 1, claude: 1, future: 1, cursor: -4, t3: NaN } });
     expect(thirds.reduce((sum, share) => sum + share.percent, 0)).toBe(100);
-    expect(thirds.find((share) => share.provider === "custom")?.seconds).toBe(1);
-    expect(thirds.map((share) => share.percent)).toEqual([34, 33, 0, 0, 0, 33]);
+    expect(thirds.find((share) => share.provider === "future")?.seconds).toBe(1);
+    expect(thirds.map((share) => share.percent)).toEqual([34, 33, 33]);
   });
 
   it("handles zero and malformed numeric stats without inventing activity", () => {
@@ -42,5 +42,10 @@ describe("daily boss ranks", () => {
       expect(formatCount(value)).toBe("0");
       expect(estimatePerks({ ...empty, totalActiveSeconds: value }).coffeeCups).toBe(0);
     }
+  });
+  it("keeps DSH and WorkBuddy separate and includes every dynamic key", () => {
+    expect(getProviderShares({ ...empty, providerSeconds: { dsh: 10, workbuddy: 20, "custom-bot": 10 } })).toEqual([
+      { provider: "dsh", seconds: 10, percent: 25 }, { provider: "workbuddy", seconds: 20, percent: 50 }, { provider: "custom-bot", seconds: 10, percent: 25 },
+    ]);
   });
 });

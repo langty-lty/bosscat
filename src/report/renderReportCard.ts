@@ -1,7 +1,7 @@
 import { drawCat } from "../cat/drawCat";
-import { providerThemes } from "../cat/skins";
+import { getProviderTheme } from "../cat/skins";
 import { getCharacterSkin } from "../cat/characters";
-import type { AgentSession, CatSkinId, CharacterId, DailyBossStats } from "../types/agent";
+import { getProviderName, type AgentSession, type CatSkinId, type CharacterId, type DailyBossStats } from "../types/agent";
 import { estimatePerks, formatCount, formatDuration, getBossRank, getProviderShares, positive, type ReportLanguage } from "./bossRank";
 
 export const REPORT_WIDTH = 1200;
@@ -82,14 +82,17 @@ export function renderReportCard(ctx: CanvasRenderingContext2D, { stats, languag
   let left = 52;
   crew.forEach((share) => {
     const width = totalSeconds ? share.seconds / totalSeconds * 1096 : 0;
-    ctx.fillStyle = providerThemes[share.provider].color; ctx.fillRect(left, 507, width, 10); left += width;
+    ctx.fillStyle = getProviderTheme(share.provider).color; ctx.fillRect(left, 507, width, 10); left += width;
   });
   ctx.restore();
   crew.forEach((share, i) => {
-    const x = 52 + i * 184;
-    ctx.beginPath(); ctx.arc(x + 4, 539, 4, 0, Math.PI * 2); ctx.fillStyle = providerThemes[share.provider].color; ctx.fill();
-    const label = share.provider === "t3" ? "T3" : share.provider[0].toUpperCase() + share.provider.slice(1);
-    text(`${label} ${share.percent}%`, x + 15, 544, 13, muted);
+    const columns = Math.max(1, Math.ceil(crew.length / 2));
+    const width = 1096 / columns;
+    const x = 52 + (i % columns) * width;
+    const y = 539 + Math.floor(i / columns) * 20;
+    ctx.beginPath(); ctx.arc(x + 4, y, 4, 0, Math.PI * 2); ctx.fillStyle = getProviderTheme(share.provider).color; ctx.fill();
+    const label = getProviderName(share.provider);
+    text(`${label} ${share.percent}%`, x + 15, y + 5, 13, muted, 500, width - 20);
   });
   text(zh ? "BossCat · 本地优先的 AI 工位搭子 · 开源" : "BossCat · Local-First AI Desk Companion · Open Source", 52, 585, 13, muted);
   text(zh ? "趣味估算，非人工省时测量" : "Playful estimates, not measured human savings", 823, 585, 11, "#8f8274", 500, 325);

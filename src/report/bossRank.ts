@@ -1,4 +1,4 @@
-import { PROVIDERS, type AgentProvider, type DailyBossStats } from "../types/agent";
+import { type DailyBossStats } from "../types/agent";
 
 export type ReportLanguage = "en" | "zh-CN";
 export const positive = (value: number) => Number.isFinite(value) ? Math.max(0, value) : 0;
@@ -41,12 +41,9 @@ export function hasActivity(stats: DailyBossStats) {
 }
 
 export function getProviderShares(stats: DailyBossStats) {
-  const seconds = Object.fromEntries(PROVIDERS.map((provider) => [provider, 0])) as Record<AgentProvider, number>;
-  for (const [provider, value] of Object.entries(stats.providerSeconds)) {
-    seconds[PROVIDERS.includes(provider as AgentProvider) ? provider as AgentProvider : "custom"] += positive(value);
-  }
-  const total = Object.values(seconds).reduce((sum, value) => sum + value, 0);
-  const shares = PROVIDERS.map((provider) => ({ provider, seconds: seconds[provider], percent: total ? Math.floor(seconds[provider] / total * 100) : 0 }));
+  const entries = Object.entries(stats.providerSeconds).map(([provider, value]) => [provider, positive(value)] as const).filter(([, value]) => value > 0);
+  const total = entries.reduce((sum, [, value]) => sum + value, 0);
+  const shares = entries.map(([provider, seconds]) => ({ provider, seconds, percent: total ? Math.floor(seconds / total * 100) : 0 }));
   // Largest remainders keep rounded percentages at exactly 100, including small crews.
   if (total) {
     const order = [...shares].sort((a, b) => (b.seconds / total * 100 - b.percent) - (a.seconds / total * 100 - a.percent));

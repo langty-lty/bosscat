@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DEFAULT_PROVIDER_CHARACTERS, clampScale, compactWindowSize, getInitialPalette, getInitialProviderCharacters, getInitialScale, persistPalette, persistProviderCharacters, persistScale, screenFitScale } from "./preferences";
-import { CHARACTER_IDS } from "./types/agent";
+import { clampScale, compactWindowSize, getInitialPalette, getInitialKnownAgents, getInitialScale, persistPalette, persistKnownAgents, persistScale, screenFitScale, defaultCharacterForProvider, getAgentKey, mergeKnownAgents, sessionAgent } from "./preferences";
+import { CHARACTER_IDS, normalizeProvider } from "./types/agent";
 
 afterEach(() => vi.unstubAllGlobals());
 
 function storage() {
   const values = new Map<string, string>();
-  vi.stubGlobal("localStorage", { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => values.set(key, value) });
+  vi.stubGlobal("localStorage", { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => values.set(key, value), removeItem: (key: string) => values.delete(key) });
   return values;
 }
 
@@ -24,28 +24,57 @@ describe("automatic companion preferences", () => {
     values.set("bosscat.scale", "9"); expect(getInitialScale()).toBe(1.6);
     values.set("bosscat.scale", "-2"); expect(getInitialScale()).toBe(0.5);
   });
-  it("persists provider assignments and validates every stored character", () => {
+  it("starts empty, discovers any AI and persists its character and palette", () => {
     const values = storage();
-    expect(getInitialProviderCharacters()).toEqual({ codex: "milk-dragon", t3: "whale", gemini: "gemini-girl", claude: "lobster", cursor: "overtime-cat", custom: "doubao" });
-    const cast = { ...DEFAULT_PROVIDER_CHARACTERS, codex: "whale" as const };
-    persistProviderCharacters(cast);
-    expect(getInitialProviderCharacters()).toEqual(cast);
-    values.set("bosscat.providerCharacters", '{"codex":"whale","t3":"__proto__","claude":5}');
-    expect(getInitialProviderCharacters()).toEqual(cast);
-    for (const invalid of ["{", "null", "[]", "9"]) { values.set("bosscat.providerCharacters", invalid); expect(getInitialProviderCharacters()).toEqual(DEFAULT_PROVIDER_CHARACTERS); }
-    for (const character of CHARACTER_IDS) {
-      const saved = { ...DEFAULT_PROVIDER_CHARACTERS, custom: character };
-      persistProviderCharacters(saved); expect(getInitialProviderCharacters()).toEqual(saved);
-    }
+    expect(getInitialKnownAgents()).toEqual({});
+    let registry = mergeKnownAgents({}, [{ key: "DSH", name: "DSH", lastSeen: 10 }, { key: "WorkBuddy", name: "WorkBuddy" }]);
+    expect(registry.dsh.character).toBe("whale");
+    expect(registry.workbuddy.character).toBe("overtime-cat");
+    registry.dsh = { ...registry.dsh, character: "lobster", skin: "sakura" };
+    registry = mergeKnownAgents(registry, [{ key: "dsh", name: "DSH", lastSeen: 50 }]);
+    persistKnownAgents(registry);
+    expect(getInitialKnownAgents()).toEqual(registry);
+    expect(registry.dsh).toMatchObject({ character: "lobster", skin: "sakura", lastSeen: 50 });
+    delete registry.dsh;
+    persistKnownAgents(registry);
+    expect(getInitialKnownAgents().dsh).toBeUndefined();
+    for (const invalid of ["{", "null", "[]", "9"]) { values.set("bosscat.knownAgents", invalid); expect(getInitialKnownAgents()).toEqual({}); }
+    values.set("bosscat.knownAgents", '{"bad":{"character":"__proto__"},"dsh":{"character":"whale","skin":"bad","lastSeen":-5}}');
+    expect(getInitialKnownAgents()).toEqual({ dsh: { key: "dsh", name: "DSH", character: "whale", lastSeen: 0 } });
     persistPalette("sakura"); expect(getInitialPalette()).toBe("sakura");
     values.set("bosscat.palette", "bad"); expect(getInitialPalette()).toBe("tuxedo");
+  });
+  it("migrates saved assignments once, without resurrecting forgotten entries", () => {
+    const values = storage();
+    values.set("bosscat.providerCharacters", '{"codex":"whale","dsh":"lobster","invalid":5}');
+    const registry = getInitialKnownAgents();
+    expect(Object.keys(registry)).toEqual(["codex", "dsh"]);
+    expect(registry.codex.character).toBe("whale");
+    persistKnownAgents(registry);
+    expect(values.has("bosscat.providerCharacters")).toBe(false);
+    persistKnownAgents({});
+    expect(getInitialKnownAgents()).toEqual({});
+  });
+  it("separates custom hook identities and safely assigns deterministic defaults", () => {
+    expect(getAgentKey({ provider: "custom", name: "WorkBuddy" })).toBe("workbuddy");
+    expect(getAgentKey({ provider: "custom", name: "MyCI" })).toBe("myci");
+    expect(normalizeProvider(" A/Custom.Bot! ")).toBe("acustombot");
+    expect(normalizeProvider("?!")).toBe("custom");
+    expect(normalizeProvider("A".repeat(50))).toHaveLength(32);
+    for (const key of ["custom-bot", "myci", "__proto__", "constructor"]) {
+      expect(CHARACTER_IDS).toContain(defaultCharacterForProvider(key));
+      expect(defaultCharacterForProvider(key)).toBe(defaultCharacterForProvider(key));
+      const registry = mergeKnownAgents({}, [{ key, name: key }]);
+      expect(Object.hasOwn(registry, key)).toBe(true);
+    }
+    expect(sessionAgent({ provider: "custom", name: "MyCI", updatedAt: 10 } as Parameters<typeof sessionAgent>[0])).toEqual({ key: "myci", name: "MyCI", lastSeen: 10 });
   });
   it("works with blocked storage", () => {
     vi.stubGlobal("localStorage", { getItem: () => { throw Error("blocked"); }, setItem: () => { throw Error("blocked"); } });
     expect(getInitialScale()).toBe(1);
-    expect(getInitialProviderCharacters()).toEqual(DEFAULT_PROVIDER_CHARACTERS);
+    expect(getInitialKnownAgents()).toEqual({});
     expect(getInitialPalette()).toBe("tuxedo");
-    expect(() => { persistScale(1.2); persistProviderCharacters(DEFAULT_PROVIDER_CHARACTERS); persistPalette("sakura"); }).not.toThrow();
+    expect(() => { persistScale(1.2); persistKnownAgents({}); persistPalette("sakura"); }).not.toThrow();
   });
   it("fits the scaled crew and returns to the same compact size", () => {
     expect(compactWindowSize(1, 1)).toEqual({ width: 352, height: 374 });

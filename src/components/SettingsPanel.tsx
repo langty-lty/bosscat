@@ -1,18 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { SKIN_IDS } from "../cat/skins";
 import { getCharacterSkin } from "../cat/characters";
-import { MASCOT_CHARACTER_IDS, AI_GIRL_CHARACTER_IDS, PROVIDERS, type CatSkinId, type CharacterId, type HookConnectionInfo } from "../types/agent";
+import { MASCOT_CHARACTER_IDS, AI_GIRL_CHARACTER_IDS, normalizeProvider, type CatSkinId, type CharacterId, type HookConnectionInfo } from "../types/agent";
 import { translations, type Language } from "../i18n";
-import type { ProviderCharacters } from "../preferences";
+import { mergeKnownAgents, type KnownAgentRegistry } from "../preferences";
 import type { DemoCat } from "../demo/scenarios";
 
 interface Props {
   cats?: DemoCat[]; activeId?: string; onSelect?: (id: string) => void;
-  language: Language; scale: number; character: CharacterId; skin: CatSkinId; providerCharacters: ProviderCharacters;
+  language: Language; scale: number; character: CharacterId; skin: CatSkinId; knownAgents: KnownAgentRegistry; onlineAgentKeys?: string[];
   sound: boolean; pinned: boolean; windowBusy: boolean; reel: boolean; hookInfo?: HookConnectionInfo; liveError: string;
   onScale: (scale: number) => void; onCharacter: (character: CharacterId) => void; onSkin: (skin: CatSkinId) => void;
   onScaleDragStart: () => void; onScaleDragEnd: () => void;
-  onProviderCharacters: (characters: ProviderCharacters) => void; onSound: () => void; onPin: () => void;
+  onKnownAgents: (agents: KnownAgentRegistry) => void; onSound: () => void; onPin: () => void;
   onLanguage: () => void; onReset: () => void; onReel: () => void; onClose: () => void; onNotify: (message: string) => void;
 }
 
@@ -23,6 +23,9 @@ export function SettingsPanel(props: Props) {
   const [group, setGroup] = useState(activeGroup);
   useEffect(() => setGroup(activeGroup), [activeGroup, props.character]);
   const groups = [["mascots", t.characterGroups.mascots, MASCOT_CHARACTER_IDS], ["girls", t.characterGroups.girls, AI_GIRL_CHARACTER_IDS]] as const;
+  const [newAgent, setNewAgent] = useState("");
+  const online = new Set(props.onlineAgentKeys ?? []);
+  const agents = Object.values(props.knownAgents).sort((a, b) => Number(online.has(b.key)) - Number(online.has(a.key)) || b.lastSeen - a.lastSeen || a.name.localeCompare(b.name));
   const panel = useRef<HTMLElement>(null);
   useEffect(() => {
     const previous = document.activeElement;
@@ -46,7 +49,18 @@ export function SettingsPanel(props: Props) {
       <div className="character-tabs" role="group" aria-label={t.cast}>{groups.map(([id, label, ids]) => <button key={id} aria-pressed={group === id} aria-controls="character-choices" onClick={() => setGroup(id)}>{label} ({ids.length})</button>)}</div>
       <div id="character-choices" className="character-pills">{(group === "mascots" ? MASCOT_CHARACTER_IDS : AI_GIRL_CHARACTER_IDS).map((id) => <button key={id} aria-pressed={props.character === id} title={t.characterHints[id]} onClick={() => props.onCharacter(id)}>{t.characters[id]}</button>)}</div>
       <div className="palette-dots" role="group" aria-label={t.palette}>{SKIN_IDS.map((id) => <button className="palette-dot" key={id} aria-label={t.palettes[props.character][id]} title={t.palettes[props.character][id]} aria-pressed={props.skin === id} style={{ background: getCharacterSkin(props.character, id).fur }} onClick={() => props.onSkin(id)} />)}</div>
-      <details className="cast-settings"><summary>{zh ? "按 AI 分配角色" : "Per-AI cast"}</summary><div className="provider-cast">{PROVIDERS.map((provider) => <label key={provider}>{provider === "t3" ? "T3" : provider[0].toUpperCase() + provider.slice(1)}<select value={props.providerCharacters[provider]} onChange={(event) => props.onProviderCharacters({ ...props.providerCharacters, [provider]: event.target.value as CharacterId })}>{groups.map(([key, label, ids]) => <optgroup key={key} label={label}>{ids.map((id) => <option key={id} value={id}>{t.characters[id]}</option>)}</optgroup>)}</select></label>)}</div></details>
+      <details className="cast-settings"><summary>{zh ? "已识别的 AI" : "Recognized AIs"} ({agents.length})</summary>
+        <div className="provider-cast">{agents.map((agent) => <div className="recognized-agent" key={agent.key}>
+          <div className="recognized-controls"><span className="recognized-name">{online.has(agent.key) && <span className="online-dot" aria-label={zh ? "在线" : "Online"} />}{agent.name}</span>
+            <select aria-label={agent.name} value={agent.character} onChange={(event) => props.onKnownAgents({ ...props.knownAgents, [agent.key]: { ...agent, character: event.target.value as CharacterId } })}>{groups.map(([key, label, ids]) => <optgroup key={key} label={label}>{ids.map((id) => <option key={id} value={id}>{t.characters[id]}</option>)}</optgroup>)}</select>
+            <span className="agent-palettes" role="group" aria-label={`${agent.name} ${t.palette}`}>{SKIN_IDS.map((id) => <button key={id} aria-label={`${agent.name}: ${t.palettes[agent.character][id]}`} aria-pressed={(agent.skin ?? props.skin) === id} style={{ background: getCharacterSkin(agent.character, id).fur }} onClick={() => props.onKnownAgents({ ...props.knownAgents, [agent.key]: { ...agent, skin: id } })} />)}</span>
+          </div>
+          {!online.has(agent.key) && <button className="forget-agent" aria-label={zh ? `忘记 ${agent.name}` : `Forget ${agent.name}`} onClick={() => { const next = { ...props.knownAgents }; delete next[agent.key]; props.onKnownAgents(next); }}>×</button>}
+        </div>)}</div>
+        <form className="add-agent" onSubmit={(event) => { event.preventDefault(); if (!newAgent.trim() || !/[a-z0-9_-]/i.test(newAgent)) return; props.onKnownAgents(mergeKnownAgents(props.knownAgents, [{ key: normalizeProvider(newAgent), name: newAgent }])); setNewAgent(""); }}>
+          <input aria-label={zh ? "添加 AI" : "Add AI"} placeholder="WorkBuddy / DSH" maxLength={96} value={newAgent} onChange={(event) => setNewAgent(event.target.value)} /><button type="submit" aria-label={zh ? "添加 AI" : "Add AI"}>+</button>
+        </form>
+      </details>
     </section>
     <section className="settings-section">
       <h3>{zh ? "偏好设置" : "Preferences"}</h3>

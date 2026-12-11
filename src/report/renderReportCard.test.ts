@@ -4,12 +4,23 @@ import { getCharacterSkin } from "../cat/characters";
 import { CHARACTER_IDS } from "../types/agent";
 import { SAMPLE_BOSS_STATS } from "./bossRank";
 import { renderReportCard } from "./renderReportCard";
-import { SKIN_IDS } from "../cat/skins";
+import { getProviderTheme, SKIN_IDS } from "../cat/skins";
 
 vi.mock("../cat/drawCat", () => ({ drawCat: vi.fn() }));
 afterEach(() => vi.unstubAllGlobals());
 
 describe("report character rendering", () => {
+  it("renders dynamic provider names and colors without dropping them", () => {
+    const fillText = vi.fn();
+    const colors: unknown[] = [];
+    const ctx = new Proxy({}, {
+      get: (_, key) => key === "fillText" ? fillText : key === "measureText" ? () => ({ width: 100 }) : key === "createRadialGradient" ? () => ({ addColorStop: vi.fn() }) : vi.fn(),
+      set: (_, key, value) => { if (key === "fillStyle") colors.push(value); return true; },
+    }) as CanvasRenderingContext2D;
+    renderReportCard(ctx, { stats: { ...SAMPLE_BOSS_STATS, providerSeconds: { dsh: 10, workbuddy: 20, "custom-bot": 10 } }, language: "en", skin: "tuxedo" });
+    for (const label of ["DSH 25%", "WorkBuddy 50%", "Custom-bot 25%"]) expect(fillText).toHaveBeenCalledWith(label, expect.any(Number), expect.any(Number), expect.any(Number));
+    for (const key of ["dsh", "workbuddy", "custom-bot"]) expect(colors).toContain(getProviderTheme(key).color);
+  });
   it("draws every actual character in both report locales and all four palettes", async () => {
     const actual = await vi.importActual<typeof import("../cat/drawCat")>("../cat/drawCat");
     vi.mocked(drawCat).mockImplementation(actual.drawCat);

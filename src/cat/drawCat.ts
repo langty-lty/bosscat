@@ -2,7 +2,7 @@ import { translations, waitingText, type Language } from "../i18n";
 import type { AgentSession, CharacterId } from "../types/agent";
 import { clampIntensity } from "../types/agent";
 import type { CatSkin } from "./skins";
-import { providerThemes } from "./skins";
+import { getProviderTheme } from "./skins";
 import { drawCharacterBody, drawOvertimeDesk } from "./drawCharacter";
 import { drawCreatureHand } from "./drawCreature";
 import { drawLobsterClaw } from "./drawLobster";
@@ -57,7 +57,7 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
   const t = reducedMotion ? 0 : time;
   const age = time - animation.enteredAt;
   const intensity = clampIntensity(session.intensity);
-  const accent = providerThemes[session.provider].color;
+  const accent = getProviderTheme(session.provider).color;
   const ink = "#151d31";
   const typing = state === "coding";
   const creature = character !== "cyber-cat" && character !== "overtime-cat";

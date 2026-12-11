@@ -46,6 +46,14 @@ fn get_live_sessions(
 }
 
 #[tauri::command]
+fn get_detected_agents() -> Vec<watcher::DetectedAgent> {
+    std::env::var_os("USERPROFILE")
+        .or_else(|| std::env::var_os("HOME"))
+        .map(|home| watcher::get_detected_agents(&std::path::PathBuf::from(home)))
+        .unwrap_or_default()
+}
+
+#[tauri::command]
 fn get_daily_stats(state: tauri::State<'_, AppState>) -> Result<state::DailyBossStats, String> {
     let mut hub = state.hub.lock().map_err(|_| "Session hub unavailable")?;
     hub.tick(state::now_ms());
@@ -164,6 +172,7 @@ pub fn run() {
             set_window_size,
             reset_window_position,
             get_live_sessions,
+            get_detected_agents,
             get_daily_stats,
             get_hook_info,
             report::save_report_png,

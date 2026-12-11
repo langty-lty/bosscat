@@ -1,11 +1,41 @@
 import { CAT_HEIGHT, CAT_WIDTH } from "./cat/drawCat";
-import { SKIN_IDS } from "./cat/skins";
-import { CHARACTER_IDS, PROVIDERS, type AgentProvider, type CatSkinId, type CharacterId } from "./types/agent";
+import { providerHash, SKIN_IDS } from "./cat/skins";
+import { CHARACTER_IDS, getProviderName, normalizeProvider, type AgentSession, type CatSkinId, type CharacterId, type DetectedAgent, type KnownAgent } from "./types/agent";
 
-export type ProviderCharacters = Record<AgentProvider, CharacterId>;
-export const DEFAULT_PROVIDER_CHARACTERS: ProviderCharacters = {
-  codex: "milk-dragon", t3: "whale", gemini: "gemini-girl", claude: "lobster", cursor: "overtime-cat", custom: "doubao",
-};
+export type KnownAgentRegistry = Record<string, KnownAgent>;
+
+export function defaultCharacterForProvider(provider: string): CharacterId {
+  const defaults: Record<string, CharacterId> = {
+    dsh: "whale", deepseek: "whale", t3: "whale", claude: "lobster", codex: "milk-dragon", gpt: "milk-dragon", openai: "milk-dragon",
+    gemini: "gemini-girl", kimi: "kimi-girl", qwen: "qwen-girl", glm: "glm-girl", grok: "grok-girl", ernie: "ernie-girl",
+    doubao: "doubao", workbuddy: "overtime-cat", cursor: "overtime-cat",
+  };
+  const key = normalizeProvider(provider);
+  const fallback: CharacterId[] = ["cyber-cat", "overtime-cat", "milk-dragon", "whale", "lobster"];
+  return Object.hasOwn(defaults, key) ? defaults[key] : fallback[providerHash(key) % fallback.length];
+}
+
+export function getAgentKey(session: Pick<AgentSession, "provider" | "name">) {
+  const provider = normalizeProvider(session.provider);
+  return provider === "custom" && session.name.trim() ? normalizeProvider(session.name) : provider;
+}
+
+export function mergeKnownAgents(registry: KnownAgentRegistry, agents: (DetectedAgent & { lastSeen?: number })[]): KnownAgentRegistry {
+  let result = { ...registry };
+  for (const agent of agents) {
+    const key = normalizeProvider(agent.key);
+    const previous = Object.hasOwn(result, key) ? result[key] : undefined;
+    const lastSeen = Math.max(previous?.lastSeen ?? 0, Number.isFinite(agent.lastSeen) ? agent.lastSeen! : 0);
+    const name = previous?.name ?? (agent.name.trim().slice(0, 96) || getProviderName(key));
+    result = { ...result, [key]: { ...previous, key, name, character: previous?.character ?? defaultCharacterForProvider(key), lastSeen } };
+  }
+  return result;
+}
+
+export function sessionAgent(session: AgentSession) {
+  const key = getAgentKey(session);
+  return { key, name: session.name.trim() || getProviderName(key), lastSeen: session.updatedAt };
+}
 
 export function clampScale(value: number) {
   return Number.isFinite(value) ? Math.min(1.6, Math.max(0.5, value)) : 1;
@@ -20,19 +50,30 @@ export function persistScale(scale: number) {
   try { localStorage.setItem("bosscat.scale", String(clampScale(scale))); } catch { /* Keep resizing in this session. */ }
 }
 
-export function getInitialProviderCharacters(): ProviderCharacters {
-  const result = { ...DEFAULT_PROVIDER_CHARACTERS };
+export function getInitialKnownAgents(): KnownAgentRegistry {
   try {
-    const saved = JSON.parse(localStorage.getItem("bosscat.providerCharacters") ?? "null");
-    for (const provider of PROVIDERS) {
-      if (CHARACTER_IDS.includes(saved?.[provider])) result[provider] = saved[provider];
+    const current = localStorage.getItem("bosscat.knownAgents");
+    const saved = JSON.parse(current ?? localStorage.getItem("bosscat.providerCharacters") ?? "null");
+    if (!saved || typeof saved !== "object" || Array.isArray(saved)) return {};
+    let result: KnownAgentRegistry = {};
+    for (const [rawKey, value] of Object.entries(saved)) {
+      const entry = value as KnownAgent;
+      const character = current === null ? value as CharacterId : entry?.character;
+      if (!CHARACTER_IDS.includes(character)) continue;
+      const key = normalizeProvider(rawKey);
+      result = mergeKnownAgents(result, [{ key, name: typeof entry?.name === "string" ? entry.name : getProviderName(key), lastSeen: entry?.lastSeen }]);
+      result[key].character = character;
+      if (SKIN_IDS.includes(entry?.skin as CatSkinId)) result[key].skin = entry.skin;
     }
-  } catch { /* Invalid or unavailable storage uses the defaults. */ }
-  return result;
+    return result;
+  } catch { return {}; }
 }
 
-export function persistProviderCharacters(characters: ProviderCharacters) {
-  try { localStorage.setItem("bosscat.providerCharacters", JSON.stringify(characters)); } catch { /* Keep casting in this session. */ }
+export function persistKnownAgents(registry: KnownAgentRegistry) {
+  try {
+    localStorage.setItem("bosscat.knownAgents", JSON.stringify(registry));
+    localStorage.removeItem("bosscat.providerCharacters");
+  } catch { /* Keep casting in this session when storage is unavailable. */ }
 }
 
 export function getInitialPalette(): CatSkinId {

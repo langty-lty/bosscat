@@ -78,6 +78,34 @@ afterEach(() => {
 });
 
 describe("steady scale controls", () => {
+  it("registers installed tools at startup and remembers a live AI across new sessions", async () => {
+    vi.mocked(invoke).mockImplementation(async (command) => command === "get_detected_agents" ? [{ key: "dsh", name: "DSH" }, { key: "workbuddy", name: "WorkBuddy" }] : undefined);
+    let tree = openSettings();
+    await Promise.resolve();
+    tree = render();
+    expect(settings(tree).knownAgents.dsh.character).toBe("whale");
+    expect(settings(tree).knownAgents.workbuddy.character).toBe("overtime-cat");
+    expect(invoke).toHaveBeenCalledWith("get_detected_agents");
+    hooks.sessions = [createCat("dsh-today", "dsh").session];
+    tree = render();
+    settings(tree).onSelect("dsh-today");
+    tree = render();
+    settings(tree).onCharacter("lobster");
+    tree = render();
+    settings(tree).onSkin("sakura");
+    tree = render();
+    const saved = settings(tree).knownAgents;
+    expect(saved.dsh).toMatchObject({ character: "lobster", skin: "sakura" });
+    hooks.sessions = [];
+    render();
+    hooks.sessions = [createCat("dsh-tomorrow", "dsh").session];
+    tree = render();
+    expect(tree.props.children[0].props.children[1].props.cats[0]).toMatchObject({ character: "lobster", skin: "sakura" });
+    expect(localStorage.setItem).toHaveBeenCalledWith("bosscat.knownAgents", expect.stringContaining('"skin":"sakura"'));
+    settings(tree).onKnownAgents({ ...saved, dsh: { ...saved.dsh, character: "whale", skin: "calico" } });
+    tree = render();
+    expect(tree.props.children[0].props.children[1].props.cats[0]).toMatchObject({ character: "whale", skin: "calico" });
+  });
   it("uses the logical monitor work area for rendering while preserving the saved preference", async () => {
     hooks.sessions = [1, 2, 3, 4].map((id) => createCat(String(id)).session);
     vi.mocked(currentMonitor).mockResolvedValue({ workArea: { size: { width: 1920 } }, scaleFactor: 1.5 } as Awaited<ReturnType<typeof currentMonitor>>);
@@ -151,8 +179,11 @@ describe("steady scale controls", () => {
     const stage = tree.props.children[0].props.children[1].props;
     expect(stage.cats[0].character).toBe("whale");
     expect(stage.cats[1].character).toBe("lobster");
-    expect(settings(tree).providerCharacters.codex).toBe("lobster");
-    expect(localStorage.setItem).toHaveBeenCalledWith("bosscat.providerCharacters", expect.stringContaining('"codex":"lobster"'));
+    settings(tree).onSkin("sakura");
+    tree = render();
+    expect(tree.props.children[0].props.children[1].props.cats.map((cat: any) => cat.skin)).toEqual(["tuxedo", "sakura"]);
+    expect(settings(tree).knownAgents.codex.character).toBe("lobster");
+    expect(localStorage.setItem).toHaveBeenCalledWith("bosscat.knownAgents", expect.stringContaining('"character":"lobster"'));
     stage.onOpenSettings("first");
     tree = render();
     expect(settings(tree).activeId).toBe("first");

@@ -8,11 +8,11 @@ import { CatStage } from "./components/CatStage";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { BossReportModal } from "./components/BossReportModal";
 import { getReelFrame, REEL_DURATION, type DemoCat } from "./demo/scenarios";
-import type { AgentSession, CatSkinId, CharacterId } from "./types/agent";
+import type { AgentSession, CatSkinId, CharacterId, DetectedAgent } from "./types/agent";
 import { useLiveSessions } from "./hooks/useLiveSessions";
 import { liveCats } from "./hooks/liveCats";
 import { getInitialLanguage, persistLanguage, translations } from "./i18n";
-import { clampScale, compactWindowSize, getInitialPalette, getInitialProviderCharacters, getInitialScale, persistPalette, persistProviderCharacters, persistScale, screenFitScale } from "./preferences";
+import { clampScale, compactWindowSize, getInitialPalette, getInitialKnownAgents, getInitialScale, persistPalette, persistKnownAgents, persistScale, screenFitScale, getAgentKey, mergeKnownAgents, sessionAgent } from "./preferences";
 
 export default function App() {
   const [language, setLanguage] = useState(getInitialLanguage);
@@ -31,18 +31,29 @@ export default function App() {
   }, [endScaleDrag]);
   const [wheelScaling, setWheelScaling] = useState(false);
   const lastSentSize = useRef<{ width: number; height: number } | null>(null);
-  const [providerCharacters, setProviderCharacters] = useState(getInitialProviderCharacters);
+  const [knownAgents, setKnownAgents] = useState(getInitialKnownAgents);
   useEffect(() => { document.documentElement.lang = language; persistLanguage(language); }, [language]);
   useEffect(() => persistCharacter(character), [character]);
   useEffect(() => persistPalette(skin), [skin]);
   useEffect(() => persistScale(scale), [scale]);
-  useEffect(() => persistProviderCharacters(providerCharacters), [providerCharacters]);
+  useEffect(() => persistKnownAgents(knownAgents), [knownAgents]);
   const live = useLiveSessions();
-  const [liveSkins, setLiveSkins] = useState<Record<string, CatSkinId>>({});
-  const [liveCharacters, setLiveCharacters] = useState<Record<string, CharacterId>>({});
+  useEffect(() => { setKnownAgents((current) => mergeKnownAgents(current, live.sessions.map(sessionAgent))); }, [live.sessions]);
+  useEffect(() => {
+    if (!isTauri()) return;
+    let disposed = false;
+    void invoke<DetectedAgent[]>("get_detected_agents").then((agents) => {
+      if (!disposed) setKnownAgents((current) => mergeKnownAgents(current, agents));
+    }).catch(() => { /* Live discovery still works if installed-tool discovery is unavailable. */ });
+    return () => { disposed = true; };
+  }, []);
   const [reel, setReel] = useState(false);
   const [demoCats, setDemoCats] = useState<DemoCat[]>([]);
-  const cats = reel && demoCats.length ? demoCats : liveCats(live.sessions, live.info?.port, language, character, providerCharacters, liveCharacters).map((cat) => ({ ...cat, skin: liveSkins[cat.session.id] ?? skin }));
+  const cats = reel && demoCats.length ? demoCats : liveCats(live.sessions, live.info?.port, language, character, knownAgents).map((cat) => {
+    const key = getAgentKey(cat.session);
+    const savedSkin = Object.hasOwn(knownAgents, key) ? knownAgents[key].skin : undefined;
+    return { ...cat, skin: savedSkin ?? skin };
+  });
   const renderedScale = screenFitScale(scale, cats.length, workAreaWidth);
   const [activeId, setActiveId] = useState("bosscat-idle");
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -162,17 +173,23 @@ export default function App() {
   }, [reel, language]);
 
   function updateSkin(skin: CatSkinId) {
-    setSkin(skin);
     if (!reel && active.session.id !== "bosscat-idle") {
-      setLiveSkins((current) => ({ ...current, ...Object.fromEntries(cats.map((cat) => [cat.session.id, cat.session.id === active.session.id ? skin : cat.skin])) }));
-    }
+      setKnownAgents((current) => {
+        const next = mergeKnownAgents(current, [sessionAgent(active.session)]);
+        next[getAgentKey(active.session)].skin = skin;
+        return next;
+      });
+    } else setSkin(skin);
   }
 
   function updateCharacter(character: CharacterId) {
     setCharacter(character);
     if (!reel && active.session.id !== "bosscat-idle") {
-      setLiveCharacters((current) => ({ ...current, [active.session.id]: character }));
-      setProviderCharacters((current) => ({ ...current, [active.session.provider]: character }));
+      setKnownAgents((current) => {
+        const next = mergeKnownAgents(current, [sessionAgent(active.session)]);
+        next[getAgentKey(active.session)].character = character;
+        return next;
+      });
     }
   }
 
@@ -210,8 +227,8 @@ export default function App() {
       </nav>
       <CatStage language={language} live={!reel} scale={renderedScale} cats={cats} activeId={active.session.id} settingsOpen={settingsOpen} onSelect={setActiveId} onOpenSettings={(id) => { setActiveId(id); setReportOpen(false); setSettingsOpen(true); }} onFocusSession={(session) => void focusSession(session)} />
     </div>
-    {settingsOpen && <SettingsPanel language={language} scale={scale} character={active.character} skin={active.skin} providerCharacters={providerCharacters} cats={cats} activeId={active.session.id} onSelect={setActiveId} sound={sound} pinned={alwaysOnTop} windowBusy={windowBusy} reel={reel} hookInfo={live.info} liveError={live.error}
-      onScale={(value) => { setWheelScaling(false); if (scaleDragging) startScaleDrag(); setScale(clampScale(value)); }} onScaleDragStart={startScaleDrag} onScaleDragEnd={endScaleDrag} onCharacter={updateCharacter} onSkin={updateSkin} onProviderCharacters={(characters) => { setProviderCharacters(characters); setLiveCharacters({}); }}
+    {settingsOpen && <SettingsPanel language={language} scale={scale} character={active.character} skin={active.skin} knownAgents={knownAgents} cats={cats} activeId={active.session.id} onSelect={setActiveId} sound={sound} pinned={alwaysOnTop} windowBusy={windowBusy} reel={reel} hookInfo={live.info} liveError={live.error}
+      onScale={(value) => { setWheelScaling(false); if (scaleDragging) startScaleDrag(); setScale(clampScale(value)); }} onScaleDragStart={startScaleDrag} onScaleDragEnd={endScaleDrag} onCharacter={updateCharacter} onSkin={updateSkin} onKnownAgents={setKnownAgents} onlineAgentKeys={live.sessions.map(getAgentKey)}
       onSound={() => void toggleSound()} onPin={() => void windowAction("set_always_on_top")} onLanguage={() => setLanguage(language === "zh-CN" ? "en" : "zh-CN")} onReset={() => void windowAction("reset_window_position")}
       onReel={() => setReel(!reel)} onClose={() => setSettingsOpen(false)} onNotify={notify} />}
     {reportOpen && <BossReportModal language={language} skin={active.skin} character={active.character} demo={reel} onSkin={updateSkin} onClose={() => setReportOpen(false)} onNotify={notify} />}

@@ -20,7 +20,7 @@ BossCat 是一个透明、置顶的 AI 桌宠，陪你使用 Codex、Claude Code
 
 ![BossCat 14 角色全家福](docs/assets/characters-showcase.png)
 
-打开 **设置 → 形象与配色**，在两个紧凑分类中选择：**萌宠 / 梗（5）** — 加班猫、小龙虾、奶龙、豆包、赛博猫；**AI 娘图鉴（9）** — 鲸鱼娘（DeepSeek）、GPT 娘、Claude 娘、Gemini 娘、Grok 娘、GLM 娘、Qwen 娘、Kimi 娘、文心娘。14 个角色均支持七种状态动画、四套配色、高清缩放与老板战报。自动分配：Codex 默认奶龙、Claude 默认小龙虾、T3 默认鲸鱼娘、Gemini 默认 Gemini 娘、Cursor 默认加班猫、自定义工具默认豆包。可在分组的 **按 AI 分配角色** 菜单中修改，已有选择会保留在本机。
+打开 **设置 → 形象与配色**，在两个紧凑分类中选择：**萌宠 / 梗（5）** — 加班猫、小龙虾、奶龙、豆包、赛博猫；**AI 娘图鉴（9）** — 鲸鱼娘（DeepSeek）、GPT 娘、Claude 娘、Gemini 娘、Grok 娘、GLM 娘、Qwen 娘、Kimi 娘、文心娘。14 个角色均支持七种状态动画、四套配色、高清缩放与老板战报。自动分配：Codex 默认奶龙、Claude 默认小龙虾、DSH/T3 默认鲸鱼娘、Gemini 默认 Gemini 娘、Cursor/WorkBuddy 默认加班猫。**已识别的 AI** 自动列出本机发现或曾经出现的工具，支持在线标记、分组角色选择、配色、忘记离线工具和手动添加 AI。每个 AI 的角色与配色都会保留在本机，下次识别自动恢复；陌生工具也有稳定的默认形象。
 
 | 猫咪状态 | 桌面上正在发生什么 |
 | --- | --- |
@@ -33,7 +33,7 @@ BossCat 是一个透明、置顶的 AI 桌宠，陪你使用 Codex、Claude Code
 | `done` 完成 | 举起双爪和咖啡，这一轮搞定 |
 
 - **多角色协作。** 同时最多四个会话，急事优先。14 个角色可自由混搭并排，每个角色都有四种毛色或配色；经典赛博猫保留六套平台装扮。[五分钟添加你的皮肤。](docs/SKINS.md)
-- **零配置本地监听。** Codex、Claude Code 日志提供状态与计数元数据。T3、Gemini/Antigravity 按近期文件写入显示**估算活动**。Cursor、自定义工具用 Hook 接入。
+- **零配置本地监听。** Codex、Claude Code 日志提供状态与计数元数据。T3、Gemini/Antigravity、DSH、WorkBuddy、Cursor、OpenCode、Windsurf、Trae、Kiro、Kimi、Qwen 按近期会话或日志写入显示**估算活动**，每个工具只显示一个活动角色。任意工具也可用 Hook 发送精确状态。
 - **一键回到工作窗口。** 点击真实会话的名字或等待气泡，恢复并聚焦对应的 **Windows** 窗口。同名终端/标签页可能无法区分；macOS/Linux 暂未实现原生聚焦。
 - **每日老板战报。** 生成 1200 × 630 中英双语 PNG，展示所选角色与配色、老板等级、时长、工具、Token、提醒和平台占比。真实数据、明确标注的样例都能看。
 - **全自动陪伴。** 一个正在工作的 AI 对应一个角色，最多四个；没有会话时，一只安静的默认角色等你开工。狂敲、举旗、报错、撒花自动跟随 AI。18 秒录屏预览收在 **设置 → 高级** 和托盘中，停止后立即回到自动模式。
@@ -111,7 +111,7 @@ curl -X POST http://127.0.0.1:19283/event \
   -d '{"id":"my-build","provider":"custom","state":"coding","toolName":"Build","toolCallDelta":1}'
 ```
 
-必填 `id`、`provider`、`state`。平台可选 `codex`、`claude`、`gemini`、`cursor`、`t3`、`custom`，状态见上表。可选 `name`、`project`、`detail`、`toolName`、`waitingMessage`、`windowHint`、`intensity`（0–1）及非负增量 `tokensDelta`、`linesDelta`、`toolCallDelta`。请发送简短状态，不要发送密钥或代码。
+必填 `id`、`provider`、`state`。平台名不限，自动规范为小写 `[a-z0-9_-]`，最多 32 字符，规范后为空才回退 `custom`；状态见上表。可直接使用 `dsh`、`workbuddy`、`my-agent` 等独立键；使用 `provider: "custom"` 时，具体的 `name` 也会区分角色记忆。可选 `name`、`project`、`detail`、`toolName`、`waitingMessage`、`windowHint`、`intensity`（0–1）及非负增量 `tokensDelta`、`linesDelta`、`toolCallDelta`。请发送简短状态，不要发送密钥或代码。
 
 | 本机回环接口 | 用途 |
 | --- | --- |
@@ -136,7 +136,7 @@ curl -X POST http://127.0.0.1:19283/event \
 
 ## 什么会留在本机
 
-监听目录：`~/.codex/sessions`、`~/.claude/projects`、`~/.t3`、`~/.gemini/antigravity`。Codex/Claude 读取有上限的元数据头部/变动尾部（4 KB / 16 KB），丢弃提示词、代码、助手正文、工具参数，只保留会话标识、状态、工具名、项目目录名和计数。T3/Gemini 只看文件元数据。跳过符号链接、缓存和构建目录，每个平台最多十层、8,192 项。超长或截断记录可能漏读，精确状态推荐 Hook。
+只扫描实际存在的目录：`~/.codex/sessions`、`~/.claude/projects`、`~/.t3`、`~/.gemini/antigravity`、`~/.dsh/sessions`、`~/.workbuddy`、`~/.cursor`、`~/.opencode`、`~/.local/share/opencode`、`~/.codeium/windsurf`、`~/.trae`、`~/.kiro`、`~/.kimi`、`~/.qwen`。Windows 还检查 `%APPDATA%/WorkBuddy`、`%LOCALAPPDATA%/WorkBuddy`、`%APPDATA%/Cursor/User/workspaceStorage`。Codex/Claude 读取有上限的元数据头部/变动尾部（4 KB / 16 KB），丢弃提示词、代码、助手正文、工具参数，只保留会话标识、状态、工具名、项目目录名和计数。其他监听只看文件元数据，包括 DSH 的 `.zstd` 压缩会话；WorkBuddy/Cursor 仅采用会话、日志目录或工作区存储的活动。跳过名称含 `cred`、`auth`、`secret`、`token` 的路径、环境变量/证书/私钥文件、符号链接、缓存和构建目录，每个平台最多十层、8,192 项。超长或截断记录可能漏读，精确状态推荐 Hook。角色与配色保存在本机 `bosscat.knownAgents` 注册表，并自动迁移旧的平台角色设置。
 
 服务**仅绑定本机回环地址**，拒绝浏览器来源和跨主机请求，请求体上限 64 KB，读写超时两秒。不对本机客户端认证：其他本机进程可以查询元数据、发送事件。不记录请求正文。PNG 只含汇总统计、日期、毛色、等级，不含项目名与会话正文。README 徽章图片与离线应用无关。
 

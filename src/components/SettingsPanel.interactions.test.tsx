@@ -1,28 +1,59 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { SettingsPanel } from "./SettingsPanel";
 import { createCat } from "../demo/scenarios";
-import { DEFAULT_PROVIDER_CHARACTERS } from "../preferences";
+import { mergeKnownAgents } from "../preferences";
 
+const form = vi.hoisted(() => ({ name: "" }));
+afterEach(() => { form.name = ""; });
 vi.mock("react", async (original) => ({
   ...await original<typeof import("react")>(),
-  useState: (initial: unknown) => [initial, vi.fn()],
+  useState: (initial: unknown) => initial === "" ? [form.name, (value: string) => { form.name = value; }] : [initial, vi.fn()],
   useRef: () => ({ current: null }),
   useEffect: () => {},
 }));
+
+const recognized = mergeKnownAgents({}, [{ key: "dsh", name: "DSH" }, { key: "workbuddy", name: "WorkBuddy" }]);
 
 function panel() {
   const noop = vi.fn();
   const props = {
     language: "en" as const, scale: 1, character: "whale" as const, skin: "tuxedo" as const,
-    providerCharacters: DEFAULT_PROVIDER_CHARACTERS, sound: false, pinned: true, windowBusy: false, reel: false, liveError: "",
+    knownAgents: recognized, onlineAgentKeys: ["dsh"], sound: false, pinned: true, windowBusy: false, reel: false, liveError: "",
     cats: [createCat("first", "t3"), createCat("second", "codex")], activeId: "second", onSelect: vi.fn(),
     onScale: vi.fn(), onScaleDragStart: vi.fn(), onScaleDragEnd: vi.fn(), onCharacter: noop, onSkin: noop,
-    onProviderCharacters: noop, onSound: noop, onPin: noop, onLanguage: noop, onReset: noop, onReel: noop, onClose: noop, onNotify: noop,
+    onKnownAgents: noop, onSound: noop, onPin: noop, onLanguage: noop, onReset: noop, onReel: noop, onClose: noop, onNotify: noop,
   };
   return { props, tree: SettingsPanel(props) };
 }
 
 describe("settings interactions", () => {
+  it("edits recognized characters and palettes, and only forgets offline AIs", () => {
+    const { props, tree } = panel();
+    const rows = tree.props.children[2].props.children[5].props.children[1].props.children;
+    expect(rows.map((row: any) => row.key)).toEqual(["dsh", "workbuddy"]);
+    expect(rows[0].props.children[1]).toBe(false);
+    const controls = rows[0].props.children[0].props.children;
+    controls[1].props.onChange({ target: { value: "lobster" } });
+    expect(props.onKnownAgents).toHaveBeenLastCalledWith({ ...recognized, dsh: { ...recognized.dsh, character: "lobster" } });
+    controls[2].props.children[3].props.onClick();
+    expect(props.onKnownAgents).toHaveBeenLastCalledWith({ ...recognized, dsh: { ...recognized.dsh, skin: "sakura" } });
+    rows[1].props.children[1].props.onClick();
+    expect(props.onKnownAgents).toHaveBeenLastCalledWith({ dsh: recognized.dsh });
+  });
+  it("adds arbitrary tools and ignores empty or unusable names", () => {
+    const { props } = panel();
+    const addForm = () => SettingsPanel(props).props.children[2].props.children[5].props.children[2].props;
+    const event = { preventDefault: vi.fn() };
+    for (const name of ["", "   ", "?!"]) {
+      addForm().children[0].props.onChange({ target: { value: name } });
+      addForm().onSubmit(event);
+    }
+    expect(props.onKnownAgents).not.toHaveBeenCalled();
+    addForm().children[0].props.onChange({ target: { value: "MyCI" } });
+    addForm().onSubmit(event);
+    expect(props.onKnownAgents).toHaveBeenLastCalledWith(expect.objectContaining({ myci: { key: "myci", name: "MyCI", character: expect.any(String), lastSeen: 0 } }));
+    expect(form.name).toBe("");
+  });
   it.each(["onPointerUp", "onPointerCancel", "onLostPointerCapture", "onMouseUp", "onBlur"])("ends scale dragging on %s", (event) => {
     const { props, tree } = panel();
     const slider = tree.props.children[1].props.children[2].props;

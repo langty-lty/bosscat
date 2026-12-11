@@ -119,6 +119,19 @@ pub fn clean(value: &str, limit: usize) -> String {
         .trim()
         .to_string()
 }
+pub fn normalize_provider(value: &str) -> String {
+    let slug: String = value
+        .to_ascii_lowercase()
+        .chars()
+        .filter(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '_' | '-'))
+        .take(32)
+        .collect();
+    if slug.is_empty() {
+        "custom".into()
+    } else {
+        slug
+    }
+}
 pub fn project_name(value: &str) -> String {
     clean(
         value
@@ -214,14 +227,13 @@ impl SessionHub {
         if event.id.is_empty() || event.id.len() > 256 || event.id.chars().any(char::is_control) {
             return Err("Invalid session id".into());
         }
-        if !["codex", "claude", "gemini", "cursor", "t3", "custom"]
-            .contains(&event.provider.as_str())
-            || ![
-                "idle", "thinking", "coding", "tool", "waiting", "error", "done",
-            ]
-            .contains(&event.state.as_str())
+        event.provider = normalize_provider(&event.provider);
+        if ![
+            "idle", "thinking", "coding", "tool", "waiting", "error", "done",
+        ]
+        .contains(&event.state.as_str())
         {
-            return Err("Invalid provider or state".into());
+            return Err("Invalid state".into());
         }
         if self.sessions.get(&event.id).is_some_and(|t| {
             source == Source::Watcher
@@ -454,6 +466,40 @@ impl SessionHub {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn arbitrary_provider_slugs_are_preserved_and_safe() {
+        for (input, expected) in [
+            ("DSH", "dsh"),
+            ("WorkBuddy", "workbuddy"),
+            (" My-Agent_42! /", "my-agent_42"),
+            ("?!鲸", "custom"),
+        ] {
+            assert_eq!(normalize_provider(input), expected);
+        }
+        assert_eq!(normalize_provider(&"A".repeat(80)), "a".repeat(32));
+        let path = std::env::temp_dir().join(format!("bosscat-provider-{}.json", now_ms()));
+        let mut hub = SessionHub::new(path.clone());
+        for provider in ["DSH", "WorkBuddy", "custom-bot"] {
+            hub.update(
+                IncomingEvent {
+                    id: provider.into(),
+                    provider: provider.into(),
+                    state: "coding".into(),
+                    ..Default::default()
+                },
+                Source::Hook,
+                1000,
+            )
+            .unwrap();
+        }
+        hub.tick(2000);
+        for key in ["dsh", "workbuddy", "custom-bot"] {
+            assert!(hub.list().iter().any(|session| session.provider == key));
+            assert_eq!(hub.stats.provider_seconds[key], 1);
+        }
+        let _ = fs::remove_file(path);
+    }
 
     #[test]
     fn completion_celebrates_for_twelve_seconds_without_heartbeat_extension() {
