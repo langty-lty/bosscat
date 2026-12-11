@@ -1,0 +1,80 @@
+export type Language = "zh-CN" | "en";
+
+const zh = {
+  director: "导演台", report: "战报", live: "实况", demo: "演示", fur: "毛色", pin: "置顶", reset: "重置位置",
+  controls: "BossCat 控制栏", drag: "拖动 BossCat", directorTitle: "导演台 / 演示沙盒", reportTitle: "每日老板战报",
+  switchMode: "切换实况 / 演示", cycleFur: "切换当前猫咪毛色", mute: "关闭音效", unmute: "开启音效", pinTitle: "窗口置顶", language: "Switch to English",
+  states: { idle: "摸鱼中", thinking: "思考中", coding: "狂敲代码", tool: "跑工具", waiting: "等你拍板", error: "报错红温", done: "收工啦" },
+  skins: { tuxedo: "奶牛猫", calico: "三花猫", "cyber-void": "赛博黑猫", sakura: "樱花猫" },
+  accessories: { codex: "蓝帽", claude: "橙围巾", gemini: "紫护目镜", cursor: "工牌", t3: "老板金冠", custom: "监听耳机" },
+  waiting: "老板，等你拍板！", idleName: "BossCat · 等待 AI 开工", listening: "已就绪 · 监听", watcherReady: "本地监听已就绪",
+  crew: "你的 AI 猫咪班组", focus: "聚焦窗口", select: "选择猫咪", canvas: "在开发工位上的猫咪",
+  console: "导演控制台", sandbox: "沙盒", monitoring: "正在盯紧本地 AI 工位。", subtitle: "小小导演台，拍出下一次大交付。", closeConsole: "关闭导演控制台",
+  connect: "连接与 Hooks", local: "本地", watcherOnly: "仅日志监听", desktopRequired: "需要桌面版",
+  privacy: "元数据只留在本机。自动识别 Codex 和 Claude 日志；T3 / Gemini 活动为估算。",
+  copyClaude: "复制 Claude Hook JSON", copyPowerShell: "复制 PowerShell 测试", copyCurl: "复制 curl 测试", copied: "已复制", clipboardUnavailable: "剪贴板暂不可用，请在下方选中文本后复制。",
+  hookHelp: "将 hooks 合并到 ~/.claude/settings.json。测试命令会创建本地测试猫；自定义事件只需提供简短状态标签。", viewCommands: "查看命令 / 配置",
+  serverUnavailable: "Hook 服务暂不可用，本地日志监听仍在运行。", openDesktop: "打开 BossCat 桌面版，即可连接本地 AI。",
+  presets: { frenzy: "单猫狂敲", crew: "三猫流水线", waiting: "举旗催确认", error: "报错冒烟", done: "撒花收工" },
+  presetHints: { frenzy: "爪子虽小，提交不少。", crew: "三猫并行，包工头放心。", waiting: "老板，该你拍板了。", error: "在我的猫窝明明能跑。", done: "交付了，咖啡续上！" },
+  startReel: "▶ 18秒自动片花", stopReel: "■ 停止片花", reel: "18秒片花", setScene: "布好工位，开拍你的故事。", localDemo: "本地演示 · 不调用 AI",
+  cues: ["认识你的工位搭子", "灵光一闪", "进入狂敲模式", "猫咪班组集合", "老板，搭把手", "剧情突然报错", "再修最后一个", "收工，撒花！"],
+  deskMate: "当前猫咪", costume: "工种配饰", catFur: "猫咪毛色", agentState: "猫咪状态", intensity: "打字火力", add: "+ 加猫", remove: "− 减猫", desks: "工位", soundOn: "♫ 音效开", soundOff: "♪ 音效关",
+  trayFailed: "托盘监听失败", resizeFailed: "窗口调整失败", focusDesktop: "聚焦窗口需要打开桌面版。", focusLive: "切到实况并选择 AI 猫，即可聚焦它的窗口。", focused: "已聚焦", focusFailed: "聚焦失败", soundFailed: "音效暂不可用", controlsDesktop: "窗口控制需要打开桌面版。", backAtDesk: "已回到工位。", windowFailed: "窗口操作失败",
+  reportLanguage: "战报语言", canvasUnavailable: "无法使用 Canvas 2D。", previewNotReady: "预览还没准备好。", exportFailed: "PNG 导出失败。", failedChip: "✕ 报错了",
+};
+
+const en: typeof zh = {
+  director: "Director", report: "Report", live: "Live", demo: "Demo", fur: "Fur", pin: "Pin", reset: "Reset",
+  controls: "BossCat controls", drag: "Drag BossCat", directorTitle: "Director / Demo Sandbox", reportTitle: "Daily Boss Report Card",
+  switchMode: "Switch Live / Demo", cycleFur: "Cycle selected cat fur", mute: "Mute sound", unmute: "Enable sound", pinTitle: "Always on top", language: "切换到中文",
+  states: { idle: "Idle", thinking: "Thinking", coding: "Coding", tool: "Running tools", waiting: "Needs approval", error: "Error", done: "Done" },
+  skins: { tuxedo: "Tuxedo", calico: "Calico", "cyber-void": "Cyber Void", sakura: "Sakura" },
+  accessories: { codex: "Blue cap", claude: "Orange scarf", gemini: "Purple visor", cursor: "Developer badge", t3: "Boss crown", custom: "Studio headphones" },
+  waiting: "Needs your approval!", idleName: "BossCat · Waiting for AI", listening: "Listening on", watcherReady: "Local watcher ready",
+  crew: "Your AI desk crew", focus: "Focus window", select: "Select cat", canvas: "cat at a developer desk",
+  console: "Director’s desk", sandbox: "Sandbox", monitoring: "Monitoring local AI sessions.", subtitle: "A tiny studio for your next big ship.", closeConsole: "Close Director console",
+  connect: "Connect / Hooks", local: "Local", watcherOnly: "Watcher only", desktopRequired: "Desktop app required",
+  privacy: "Metadata stays on this computer. Codex and Claude logs are detected automatically. T3 / Gemini activity is estimated.",
+  copyClaude: "Copy Claude Hook JSON", copyPowerShell: "Copy PowerShell Test", copyCurl: "Copy curl Test", copied: "Copied", clipboardUnavailable: "Clipboard is unavailable. Select and copy the text below.",
+  hookHelp: "Merge hooks into ~/.claude/settings.json. Test commands create a local test cat. Custom events should contain only short status labels.", viewCommands: "View commands / config",
+  serverUnavailable: "Hook server unavailable; local log monitoring remains enabled.", openDesktop: "Open BossCat desktop to connect local agents.",
+  presets: { frenzy: "Coding Frenzy", crew: "3-Cat AI Crew", waiting: "Waiting Alert", error: "Error Smoke", done: "Ship It!" },
+  presetHints: { frenzy: "Tiny paws. Big commits.", crew: "Parallel purr-ocessing.", waiting: "Your human is required.", error: "It worked on my desk.", done: "A well-earned coffee." },
+  startReel: "▶ Auto-Play 18s Reel", stopReel: "■ Stop reel", reel: "18 second reel", setScene: "Set the scene. Make it yours.", localDemo: "Local demo · No AI calls",
+  cues: ["Meet your desk mate", "A bright idea", "Into the flow", "Assemble the crew", "A little human help", "Plot twist", "One more fix", "Ship it!"],
+  deskMate: "Desk mate", costume: "Costume", catFur: "Cat fur", agentState: "Agent state", intensity: "Paw power", add: "+ Cat", remove: "− Cat", desks: "desks", soundOn: "♫ Sound on", soundOff: "♪ Sound off",
+  trayFailed: "Tray listener failed", resizeFailed: "Could not resize the window", focusDesktop: "Window focus is available in the desktop app.", focusLive: "Switch to Live and select an agent to focus its window.", focused: "Focused", focusFailed: "Could not focus window", soundFailed: "Sound is unavailable", controlsDesktop: "Window controls are available in the desktop app.", backAtDesk: "Back at your desk.", windowFailed: "Window action failed",
+  reportLanguage: "Report language", canvasUnavailable: "Canvas 2D is unavailable.", previewNotReady: "Preview is not ready.", exportFailed: "PNG export failed.", failedChip: "✕ Failed",
+};
+
+export const translations = { "zh-CN": zh, en };
+
+export function detectLanguage(saved: string | null, locale: string): Language {
+  return saved === "zh-CN" || saved === "en" ? saved : locale.toLowerCase().startsWith("zh") ? "zh-CN" : "en";
+}
+
+export function getInitialLanguage(): Language {
+  let saved = null;
+  try { saved = localStorage.getItem("bosscat.lang"); } catch { /* Storage may be disabled. */ }
+  return detectLanguage(saved, navigator.language);
+}
+
+export function persistLanguage(language: Language) {
+  try { localStorage.setItem("bosscat.lang", language); } catch { /* The current session can still switch. */ }
+}
+
+// Translate only built-in metadata; agent-supplied messages and project names stay intact.
+export function localizeDetail(detail: string | undefined, language: Language) {
+  const builtIn: Record<string, string> = {
+    "Local Codex activity": "本地 Codex 活动", "Local Claude activity": "本地 Claude 活动",
+    "Recent local log activity (estimated)": "近期本地日志活动（估算）", "Local Codex notification": "本地 Codex 通知",
+    "Local Claude hook": "本地 Claude Hook",
+    "Input or permission requested": "等待输入或授权", "Tool failed": "工具运行失败", "Turn completed": "本轮已完成",
+  };
+  return language === "zh-CN" && detail ? builtIn[detail] ?? detail : detail;
+}
+
+export function waitingText(message: string | undefined, language: Language) {
+  return !message || message === "Your input is needed" ? translations[language].waiting : message;
+}

@@ -4,9 +4,8 @@ use crate::{
 };
 use serde_json::Value;
 use std::{
-    collections::{hash_map::DefaultHasher, HashMap},
+    collections::HashMap,
     fs::{self, File},
-    hash::{Hash, Hasher},
     io::{Read, Seek, SeekFrom},
     path::{Path, PathBuf},
     sync::{
@@ -19,6 +18,7 @@ use std::{
 
 #[derive(Default)]
 struct Cursor {
+    path: Option<PathBuf>,
     size: u64,
     modified: u64,
     offset: u64,
@@ -272,18 +272,22 @@ pub fn watch(
                     files.truncate(1);
                 }
                 for (path, size, modified) in files {
-                    let cursor = cursors.entry(path.clone()).or_default();
-                    if cursor.size == size && cursor.modified == modified {
+                    let cursor_key = if activity {
+                        PathBuf::from(format!("{provider}-activity"))
+                    } else {
+                        path.clone()
+                    };
+                    let cursor = cursors.entry(cursor_key).or_default();
+                    let same_file = cursor.path.as_ref() == Some(&path);
+                    if same_file && cursor.size == size && cursor.modified == modified {
                         continue;
                     }
                     let events = if activity {
                         if now.saturating_sub(modified) >= 45_000 {
                             continue;
                         }
-                        let mut hash = DefaultHasher::new();
-                        path.hash(&mut hash);
                         vec![IncomingEvent {
-                            id: format!("{provider}-{:x}", hash.finish()),
+                            id: format!("{provider}-activity"),
                             provider: provider.into(),
                             name: Some(
                                 if provider == "t3" {
@@ -293,7 +297,7 @@ pub fn watch(
                                 }
                                 .into(),
                             ),
-                            state: if cursor.size > 0 && size > cursor.size {
+                            state: if same_file && cursor.size > 0 && size > cursor.size {
                                 "coding"
                             } else {
                                 "thinking"
@@ -318,6 +322,7 @@ pub fn watch(
                     };
                     cursor.size = size;
                     cursor.modified = modified;
+                    cursor.path = Some(path);
                     if let Ok(mut h) = hub.lock() {
                         for event in events {
                             let _ = h.update(event, Source::Watcher, modified.min(now));
@@ -399,12 +404,37 @@ mod tests {
                 .iter()
                 .any(|s| s.id == "codex-test" && s.state == "coding")
         });
+        let mut rotated = true;
+        for index in 0..3 {
+            thread::sleep(Duration::from_millis(20));
+            let changed_at = now_ms();
+            fs::write(
+                home.join(format!(".t3/session/other-{index}.jsonl")),
+                "activity",
+            )
+            .unwrap();
+            rotated &= wait_until(&|| {
+                hub.lock()
+                    .unwrap()
+                    .list()
+                    .iter()
+                    .any(|s| s.provider == "t3" && s.updated_at >= changed_at)
+            });
+        }
         stop.store(true, Ordering::Relaxed);
         worker.join().unwrap();
         let sessions = hub.lock().unwrap().list();
         assert!(home.starts_with(std::env::temp_dir()));
         fs::remove_dir_all(home).unwrap();
         assert!(discovered && grew);
+        assert!(rotated);
+        let t3_sessions: Vec<_> = sessions.iter().filter(|s| s.provider == "t3").collect();
+        assert_eq!(
+            t3_sessions.len(),
+            1,
+            "rotating active T3 files must not clone cats"
+        );
+        assert_eq!(t3_sessions[0].id, "t3-activity");
         assert!(notifications.load(Ordering::Relaxed) >= 2);
         assert!(sessions
             .iter()

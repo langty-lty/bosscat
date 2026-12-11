@@ -16,4 +16,12 @@ describe("live crew", () => {
     expect(new Set(cats.map((cat) => cat.skin)).size).toBe(4);
     expect(liveCats([...sessions].reverse()).reverse()).toEqual(cats);
   });
+  it("localizes the idle listener without changing real metadata", () => {
+    const [cat] = liveCats([], 19283, "zh-CN");
+    expect(cat.session.name).toBe("BossCat · 等待 AI 开工");
+    expect(cat.session.detail).toBe("已就绪 · 监听 :19283");
+    expect(liveCats([], undefined, "zh-CN")[0].session.detail).toBe("本地监听已就绪");
+    const session = createCat("live").session;
+    expect(liveCats([session], 19283, "zh-CN")[0].session).toBe(session);
+  });
 });

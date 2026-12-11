@@ -1,0 +1,37 @@
+import { describe, expect, it, vi } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import { CatStage } from "./CatStage";
+import { createCat } from "../demo/scenarios";
+import { AGENT_STATES } from "../types/agent";
+
+describe("live session pills", () => {
+  it.each(AGENT_STATES)("focuses a live cat in state %s", (state) => {
+    const cat = createCat("live", "t3", state);
+    const onSelect = vi.fn(); const onFocusSession = vi.fn();
+    const stage = CatStage({ cats: [cat], activeId: "live", language: "zh-CN", live: true, onSelect, onFocusSession });
+    stage.props.children[0].props.children[1].props.onClick();
+    expect(onSelect).toHaveBeenCalledWith("live");
+    expect(onFocusSession).toHaveBeenCalledWith(cat.session);
+  });
+
+  it("selects demo and idle cats without focusing an OS window", () => {
+    for (const [id, live] of [["demo", false], ["bosscat-idle", true]] as const) {
+      const onFocusSession = vi.fn(); const onSelect = vi.fn();
+      const stage = CatStage({ cats: [createCat(id)], activeId: id, language: "en", live, onSelect, onFocusSession });
+      stage.props.children[0].props.children[1].props.onClick();
+      expect(onSelect).toHaveBeenCalledWith(id);
+      expect(onFocusSession).not.toHaveBeenCalled();
+    }
+  });
+
+  it("renders localized state labels and waiting accessibility text", () => {
+    const props = { cats: [createCat("waiting", "codex", "waiting")], activeId: "waiting", live: true, onSelect: vi.fn(), onFocusSession: vi.fn() };
+    const zh = renderToStaticMarkup(<CatStage {...props} language="zh-CN" />);
+    expect(zh).toContain("等你拍板");
+    expect(zh).toContain("老板，等你拍板！");
+    expect(zh).toContain("奶牛猫");
+    const en = renderToStaticMarkup(<CatStage {...props} language="en" />);
+    expect(en).toContain("Needs approval");
+    expect(en).toContain("Needs your approval!");
+  });
+});

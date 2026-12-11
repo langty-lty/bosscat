@@ -92,9 +92,44 @@ fn set_always_on_top(window: WebviewWindow, enabled: bool) -> Result<(), String>
 
 #[tauri::command]
 fn set_window_size(window: WebviewWindow, width: f64, height: f64) -> Result<(), String> {
-    window
-        .set_size(checked_size(width, height)?)
-        .map_err(|e| e.to_string())
+    let mut size = checked_size(width, height)?;
+    let monitor = window
+        .current_monitor()
+        .map_err(|e| e.to_string())?
+        .or(window.primary_monitor().map_err(|e| e.to_string())?);
+    if let Some(monitor) = &monitor {
+        let area = monitor.work_area();
+        size.width = size
+            .width
+            .min(area.size.width as f64 / monitor.scale_factor());
+        size.height = size
+            .height
+            .min(area.size.height as f64 / monitor.scale_factor());
+    }
+    window.set_size(size).map_err(|e| e.to_string())?;
+    if let Some(monitor) = monitor {
+        let position = window.outer_position().map_err(|e| e.to_string())?;
+        let size = window.outer_size().map_err(|e| e.to_string())?;
+        window
+            .set_position(clamp_window_position(position, size, monitor.work_area()))
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+fn clamp_window_position(
+    position: PhysicalPosition<i32>,
+    size: tauri::PhysicalSize<u32>,
+    area: &tauri::PhysicalRect<i32, u32>,
+) -> PhysicalPosition<i32> {
+    let clamp = |value: i32, start: i32, available: u32, used: u32| {
+        let end = i64::from(start) + i64::from(available.saturating_sub(used));
+        i64::from(value).clamp(i64::from(start), end) as i32
+    };
+    PhysicalPosition::new(
+        clamp(position.x, area.position.x, area.size.width, size.width),
+        clamp(position.y, area.position.y, area.size.height, size.height),
+    )
 }
 
 fn checked_size(width: f64, height: f64) -> Result<tauri::LogicalSize<f64>, String> {
@@ -178,12 +213,24 @@ pub fn run() {
                 stop,
                 workers: Mutex::new(workers),
             });
-            let toggle =
-                MenuItem::with_id(app, "toggle", "Show / Hide BossCat", true, None::<&str>)?;
-            let demo = MenuItem::with_id(app, "demo", "Demo Console", true, None::<&str>)?;
-            let report = MenuItem::with_id(app, "report", "Daily Report", true, None::<&str>)?;
-            let reset = MenuItem::with_id(app, "reset", "Reset Position", true, None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+            let toggle = MenuItem::with_id(
+                app,
+                "toggle",
+                "显示 / 隐藏 BossCat (Show / Hide)",
+                true,
+                None::<&str>,
+            )?;
+            let demo = MenuItem::with_id(app, "demo", "导演台 (Director)", true, None::<&str>)?;
+            let report =
+                MenuItem::with_id(app, "report", "每日战报 (Daily Report)", true, None::<&str>)?;
+            let reset = MenuItem::with_id(
+                app,
+                "reset",
+                "重置位置 (Reset Position)",
+                true,
+                None::<&str>,
+            )?;
+            let quit = MenuItem::with_id(app, "quit", "退出 (Quit)", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&toggle, &demo, &report, &reset, &quit])?;
             TrayIconBuilder::new()
                 .icon(
@@ -244,7 +291,33 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::checked_size;
+    use super::{checked_size, clamp_window_position};
+    use tauri::{PhysicalPosition, PhysicalRect, PhysicalSize};
+
+    #[test]
+    fn window_growth_stays_in_monitor_work_area() {
+        let area = PhysicalRect {
+            position: PhysicalPosition::new(-1920, 30),
+            size: PhysicalSize::new(1920, 1010),
+        };
+        let clamp = |x, y, width, height| {
+            clamp_window_position(
+                PhysicalPosition::new(x, y),
+                PhysicalSize::new(width, height),
+                &area,
+            )
+        };
+        assert_eq!(clamp(-300, 900, 690, 600), PhysicalPosition::new(-690, 440));
+        assert_eq!(
+            clamp(-2000, -40, 460, 360),
+            PhysicalPosition::new(-1920, 30)
+        );
+        assert_eq!(
+            clamp(-1400, 300, 460, 360),
+            PhysicalPosition::new(-1400, 300)
+        );
+        assert_eq!(clamp(-300, 900, 2200, 1200), area.position);
+    }
 
     #[test]
     fn window_size_rejects_invalid_dimensions() {

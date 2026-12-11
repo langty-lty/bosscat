@@ -90,7 +90,7 @@ export function renderReportCard(ctx: CanvasRenderingContext2D, { stats, languag
     const label = share.provider === "t3" ? "T3" : share.provider[0].toUpperCase() + share.provider.slice(1);
     text(`${label} ${share.percent}%`, x + 15, 544, 13, muted);
   });
-  text("BossCat · Local-First AI Desk Companion · Open Source", 52, 585, 13, muted);
+  text(zh ? "BossCat · 本地优先的 AI 工位搭子 · 开源" : "BossCat · Local-First AI Desk Companion · Open Source", 52, 585, 13, muted);
   text(zh ? "趣味估算，非人工省时测量" : "Playful estimates, not measured human savings", 823, 585, 11, "#8f8274", 500, 325);
   ctx.restore();
 }

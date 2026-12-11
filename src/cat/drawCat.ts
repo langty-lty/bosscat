@@ -1,3 +1,4 @@
+import { translations, waitingText, type Language } from "../i18n";
 import type { AgentSession } from "../types/agent";
 import { clampIntensity } from "../types/agent";
 import type { CatSkin } from "./skins";
@@ -46,7 +47,7 @@ export function updateParticles(animation: CatAnimation, session: AgentSession, 
   }
 }
 
-export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, skin: CatSkin, time: number, animation: CatAnimation, reducedMotion: boolean) {
+export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, skin: CatSkin, time: number, animation: CatAnimation, reducedMotion: boolean, language: Language = "en") {
   const state = session.state;
   const t = reducedMotion ? 0 : time;
   const age = time - animation.enteredAt;
@@ -243,7 +244,7 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
       const size = p.size * (1 + (p.maxLife - p.life) * 0.8);
       glow(p.x, p.y, size, size * 0.8, state === "error" ? "#35364bba" : "#d4e0ef60");
     } else if (p.kind === "chip") {
-      const label = p.text || ""; const w = Math.min(118, label.length * 6.5 + 15);
+      const label = p.text === "✕ Failed" ? translations[language].failedChip : p.text || ""; const w = Math.min(118, label.length * 6.5 + 15);
       rect(p.x - w / 2, p.y - 9, w, 19, 7, "#19213ce8", `${p.color}70`); text(label, p.x, p.y + 1, p.color, 10);
     } else if (p.kind === "confetti") {
       ctx.translate(p.x, p.y); ctx.rotate(p.life * 5 + p.vx); ctx.fillStyle = p.color; ctx.fillRect(-2, -2, p.size, p.size * 1.7);
@@ -255,6 +256,6 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
     const { x, y, width, height } = ALERT_RECT;
     rect(x, y, width, height, 13, "#ff748b", "#ffd3db");
     shape([[141, 39], [150, 47], [157, 39]], "#ff748b");
-    text(session.waitingMessage || "Needs your approval!", 150, 22, "#301b2d", 12, 218);
+    text(waitingText(session.waitingMessage, language), 150, 22, "#301b2d", 12, 218);
   }
 }

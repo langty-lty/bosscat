@@ -37,6 +37,11 @@ describe("scenario contract", () => {
     expect(getReelFrame(9500).cats).toHaveLength(1);
     expect(new Set(reelCues.flatMap((cue) => getReelFrame(cue.at).cats.map((cat) => cat.session.state)))).toEqual(new Set(AGENT_STATES));
   });
+  it("localizes reel captions and leaves waiting copy to the canvas locale", () => {
+    expect(getReelFrame(9500, "zh-CN").cue.label).toBe("老板，搭把手");
+    expect(getReelFrame(9500, "en").cue.label).toBe("A little human help");
+    expect(getReelFrame(9500, "zh-CN").cats[0].session.waitingMessage).toBeUndefined();
+  });
 });
 
 describe("skins and costumes", () => {
