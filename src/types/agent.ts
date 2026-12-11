@@ -5,8 +5,32 @@ export type AgentState = "idle" | "thinking" | "coding" | "tool" | "waiting" | "
 export type CatSkinId = "tuxedo" | "calico" | "cyber-void" | "sakura";
 export const MASCOT_CHARACTER_IDS = ["overtime-cat", "lobster", "milk-dragon", "doubao", "cyber-cat"] as const;
 export const AI_GIRL_CHARACTER_IDS = ["whale", "gpt-girl", "claude-girl", "gemini-girl", "grok-girl", "glm-girl", "qwen-girl", "kimi-girl", "ernie-girl"] as const;
-export type CharacterId = typeof MASCOT_CHARACTER_IDS[number] | typeof AI_GIRL_CHARACTER_IDS[number];
-export const CHARACTER_IDS: CharacterId[] = [...MASCOT_CHARACTER_IDS, ...AI_GIRL_CHARACTER_IDS];
+export type BuiltInCharacterId = typeof MASCOT_CHARACTER_IDS[number] | typeof AI_GIRL_CHARACTER_IDS[number];
+export type CharacterId = BuiltInCharacterId | `custom:${string}`;
+export const CHARACTER_IDS: BuiltInCharacterId[] = [...MASCOT_CHARACTER_IDS, ...AI_GIRL_CHARACTER_IDS];
+export function isCustomCharacterId(id: unknown): id is `custom:${string}` {
+  return typeof id === "string" && id.startsWith("custom:") && id.length > 7;
+}
+
+export type UsageRange = "today" | "7d" | "30d";
+export interface ModelUsageEntry {
+  model: string; provider: string; requests: number;
+  inputTokens: number; outputTokens: number; cachedTokens: number;
+  cacheWriteTokens: number; reasoningTokens: number; totalTokens: number;
+  estimatedCostUsd: number; priced: boolean;
+}
+export interface ProviderUsageEntry {
+  provider: string; requests: number; totalTokens: number; estimatedCostUsd: number;
+}
+export interface QuotaSnapshot {
+  provider: string; planType?: string; usedPercent: number; windowMinutes?: number; resetsAt?: number;
+}
+export interface TokenUsageReport {
+  range: UsageRange; totalTokens: number; inputTokens: number; outputTokens: number;
+  cachedTokens: number; cacheWriteTokens: number; reasoningTokens: number;
+  cacheHitRate: number; requestCount: number; estimatedCostUsd: number;
+  models: ModelUsageEntry[]; providers: ProviderUsageEntry[]; quotas: QuotaSnapshot[];
+}
 
 export interface KnownAgent { key: string; name: string; character: CharacterId; skin?: CatSkinId; hidden?: boolean; lastSeen: number }
 export interface DetectedAgent { key: string; name: string }

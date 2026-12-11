@@ -1,22 +1,32 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { SKIN_IDS } from "../cat/skins";
-import { hasActivity, SAMPLE_BOSS_STATS, type ReportLanguage } from "../report/bossRank";
-import { REPORT_HEIGHT, REPORT_WIDTH, renderReportCard } from "../report/renderReportCard";
-import { MASCOT_CHARACTER_IDS, AI_GIRL_CHARACTER_IDS, type CatSkinId, type CharacterId, type DailyBossStats } from "../types/agent";
+import { formatCacheHitRate, formatTokens, formatUsd, hasActivity, SAMPLE_BOSS_STATS, SAMPLE_TOKEN_USAGE, usageRangeLabel, type ReportLanguage } from "../report/bossRank";
+import { REPORT_HEIGHT, REPORT_WIDTH, renderReportCard, SAMPLE_CREW, type CrewMember } from "../report/renderReportCard";
+import { MASCOT_CHARACTER_IDS, AI_GIRL_CHARACTER_IDS, type CatSkinId, type CharacterId, type DailyBossStats, type TokenUsageReport, type UsageRange } from "../types/agent";
 
+import { characterPalettes, getCustomCharacters, loadCustomCharacterImages } from "../cat/customCharacters";
+import { defaultCharacterForProvider, getInitialKnownAgents } from "../preferences";
 import { translations, type Language } from "../i18n";
 
-interface Props { language: Language; skin: CatSkinId; character: CharacterId; demo: boolean; onSkin: (skin: CatSkinId) => void; onClose: () => void; onNotify: (message: string) => void }
+interface Props { language: Language; skin: CatSkinId; character: CharacterId; demo: boolean; crew?: CrewMember[]; onSkin: (skin: CatSkinId) => void; onClose: () => void; onNotify: (message: string) => void }
 
-export function BossReportModal({ skin, character: activeCharacter, demo, language: appLanguage, onSkin, onClose, onNotify }: Props) {
+export function BossReportModal({ skin, character: activeCharacter, demo, crew: activeCrew, language: appLanguage, onSkin, onClose, onNotify }: Props) {
   const [character, setCharacter] = useState(activeCharacter);
+  const [portraitOverride, setPortraitOverride] = useState(false);
   useEffect(() => setCharacter(activeCharacter), [activeCharacter]);
   const [language, setLanguage] = useState<ReportLanguage>(appLanguage);
   const [source, setSource] = useState<"live" | "sample">(demo ? "sample" : "live");
+  const [tab, setTab] = useState<"card" | "usage">("card");
+  const [range, setRange] = useState<UsageRange>("today");
+  const [liveUsage, setLiveUsage] = useState<TokenUsageReport>();
+  const [usageError, setUsageError] = useState("");
+  const [customCharacters] = useState(getCustomCharacters);
+  const [knownAgents] = useState(getInitialKnownAgents);
   const [liveStats, setLiveStats] = useState<DailyBossStats>();
   const [error, setError] = useState("");
   const [renderError, setRenderError] = useState("");
+  const [renderedKey, setRenderedKey] = useState("");
   const [busy, setBusy] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
   const panel = useRef<HTMLElement>(null);
@@ -25,6 +35,21 @@ export function BossReportModal({ skin, character: activeCharacter, demo, langua
   const today = new Intl.DateTimeFormat("sv-SE").format(new Date());
   const empty: DailyBossStats = { date: today, totalActiveSeconds: 0, totalTokens: 0, totalLinesChanged: 0, totalToolCalls: 0, waitingCount: 0, errorCount: 0, providerSeconds: {} };
   const stats = source === "sample" ? { ...SAMPLE_BOSS_STATS, date: today } : liveStats ?? empty;
+
+  const usage = source === "sample" ? { ...SAMPLE_TOKEN_USAGE, range } : liveUsage?.range === range ? liveUsage : undefined;
+  const defaultCrew = Object.keys(stats.providerSeconds).slice(0, 4).map((key) => ({ character: knownAgents[key]?.character ?? defaultCharacterForProvider(key), skin: knownAgents[key]?.skin ?? skin, name: knownAgents[key]?.name }));
+  const crew = (source === "sample" ? SAMPLE_CREW : activeCrew?.length ? activeCrew : defaultCrew).map((member, i) => i ? member : { ...member, character: source === "sample" && !portraitOverride ? member.character : character, skin });
+  const renderKey = JSON.stringify({ stats, language, skin, character, source, usage, range, crew });
+
+  useEffect(() => {
+    if (!isTauri() || source !== "live") return;
+    let disposed = false;
+    setLiveUsage(undefined); setUsageError("");
+    void invoke<TokenUsageReport>("get_token_usage", { range }).then((next) => {
+      if (!disposed) setLiveUsage(next);
+    }).catch((error: unknown) => { if (!disposed) setUsageError(String(error)); });
+    return () => { disposed = true; };
+  }, [range, source]);
 
   useEffect(() => {
     const previousFocus = document.activeElement;
@@ -51,13 +76,18 @@ export function BossReportModal({ skin, character: activeCharacter, demo, langua
   }, []);
 
   useEffect(() => {
-    try {
-      const context = canvas.current?.getContext("2d");
-      if (!context) throw new Error(t.canvasUnavailable);
-      renderReportCard(context, { stats, language, skin, character, sample: source === "sample" });
-      setRenderError("");
-    } catch (e) { setRenderError(String(e)); }
-  }, [stats.date, stats.totalActiveSeconds, stats.totalTokens, stats.totalLinesChanged, stats.totalToolCalls, stats.errorCount, stats.waitingCount, stats.providerSeconds, language, skin, character, source]);
+    let disposed = false;
+    void loadCustomCharacterImages([character, ...crew.map((member) => member.character)]).then(() => {
+      if (disposed) return;
+      try {
+        const context = canvas.current?.getContext("2d");
+        if (!context) throw new Error(t.canvasUnavailable);
+        renderReportCard(context, { stats, language, skin, character, sample: source === "sample", crew, usage, range });
+        setRenderError(""); setRenderedKey(renderKey);
+      } catch (e) { setRenderError(String(e)); }
+    });
+    return () => { disposed = true; };
+  }, [renderKey]);
 
   function pngBlob() {
     return new Promise<Blob>((resolve, reject) => {
@@ -69,7 +99,7 @@ export function BossReportModal({ skin, character: activeCharacter, demo, langua
   async function save() {
     setBusy(true);
     try {
-      const filename = `BossCat-${stats.date}-${source}-${language}-${Date.now()}.png`;
+      const filename = `BossCat-${stats.date}-${range}-${source}-${language}-${Date.now()}.png`;
       if (isTauri()) {
         const pngBase64 = canvas.current!.toDataURL("image/png").split(",")[1];
         const path = await invoke<string>("save_report_png", { pngBase64, filename });
@@ -97,28 +127,57 @@ export function BossReportModal({ skin, character: activeCharacter, demo, langua
     } finally { setBusy(false); }
   }
 
-  const unavailable = source === "live" && isTauri() && (!liveStats || !!error);
+  const unavailable = renderedKey !== renderKey || (source === "live" && isTauri() && (!liveStats || !!error || !usage || !!usageError));
   return <section className="boss-report" ref={panel} role="dialog" aria-labelledby="report-title" tabIndex={-1} onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); onClose(); } }}>
     <header className="report-header">
       <div><h2 id="report-title">{zh ? "今日老板战报" : "Your daily boss report"}</h2><p>{zh ? "喝杯咖啡，晒晒猫咪的战绩。" : "A little proof your paws were busy."}</p></div>
       <button className="icon-button" onClick={onClose} aria-label={zh ? "关闭战报" : "Close report"}>×</button>
     </header>
+    <div className="report-navigation">
+      <div className="report-toggle report-tabs" role="tablist" aria-label={zh ? "战报视图" : "Report view"} onKeyDown={(event) => {
+        if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+        event.preventDefault();
+        const next = event.key === "Home" ? "card" : event.key === "End" ? "usage" : tab === "card" ? "usage" : "card";
+        setTab(next); event.currentTarget.querySelector<HTMLButtonElement>(`#report-tab-${next}`)?.focus();
+      }}>{(["card", "usage"] as const).map((id) => <button key={id} id={`report-tab-${id}`} role="tab" aria-selected={tab === id} aria-controls={`report-page-${id}`} tabIndex={tab === id ? 0 : -1} onClick={() => setTab(id)}>{id === "card" ? (zh ? "战报卡片" : "Card") : (zh ? "Token 账单" : "Usage")}</button>)}</div>
+      <div className="report-toggle" role="group" aria-label={zh ? "统计范围" : "Timeframe"}>{(["today", "7d", "30d"] as const).map((value) => <button key={value} aria-pressed={range === value} onClick={() => setRange(value)}>{usageRangeLabel(value, language)}</button>)}</div>
+    </div>
     <div className="report-controls">
       <div className="report-toggle" role="group" aria-label={t.reportLanguage}><button aria-pressed={!zh} onClick={() => setLanguage("en")}>EN</button><button aria-pressed={zh} onClick={() => setLanguage("zh-CN")}>中文</button></div>
       <div className="report-toggle report-source" role="group" aria-label={zh ? "数据来源" : "Data source"}>
         <button aria-pressed={source === "live"} onClick={() => setSource("live")}>{zh ? "今日实况" : "Today's live stats"}</button>
         <button aria-pressed={source === "sample"} onClick={() => setSource("sample")}>{zh ? "样例预览" : "Sample preview"}</button>
       </div>
-      <label className="report-skin">{t.character}<select value={character} onChange={(event) => setCharacter(event.target.value as CharacterId)}>{([[t.characterGroups.mascots, MASCOT_CHARACTER_IDS], [t.characterGroups.girls, AI_GIRL_CHARACTER_IDS]] as const).map(([label, ids]) => <optgroup key={label} label={label}>{ids.map((id) => <option value={id} key={id}>{t.characters[id]}</option>)}</optgroup>)}</select></label>
-      <label className="report-skin">{t.palette}<select value={skin} onChange={(event) => onSkin(event.target.value as CatSkinId)}>{SKIN_IDS.map((id) => <option value={id} key={id}>{t.palettes[character][id]}</option>)}</select></label>
+      <label className="report-skin">{t.character}<select value={character} onChange={(event) => { setCharacter(event.target.value as CharacterId); setPortraitOverride(true); }}>{([[t.characterGroups.mascots, MASCOT_CHARACTER_IDS], [t.characterGroups.girls, AI_GIRL_CHARACTER_IDS]] as const).map(([label, ids]) => <optgroup key={label} label={label}>{ids.map((id) => <option value={id} key={id}>{t.characters[id]}</option>)}</optgroup>)}{customCharacters.length > 0 && <optgroup label="自定义 / Custom">{customCharacters.map((entry) => <option value={entry.id} key={entry.id}>{entry.name}</option>)}</optgroup>}</select></label>
+      <label className="report-skin">{t.palette}<select value={skin} onChange={(event) => onSkin(event.target.value as CatSkinId)}>{SKIN_IDS.map((id) => <option value={id} key={id}>{characterPalettes(character, language)[id]}</option>)}</select></label>
     </div>
     {source === "sample" && <p className="report-notice">{zh ? "样例预览：展示数据，不计入你的真实统计。" : "Sample preview: illustrated activity, separate from your real stats."}</p>}
     {source === "live" && !isTauri() && <p className="report-notice">{zh ? "浏览器没有本地实时统计；试试「样例预览」，或打开桌面版。" : "Live stats need the desktop app. Try Sample preview to see a full card."}</p>}
     {source === "live" && isTauri() && liveStats && !hasActivity(liveStats) && <p className="report-notice">{zh ? "今天还没有活动，试试「样例预览」看看效果。" : "No activity yet today. Try Sample preview for a first look."}</p>}
     {source === "live" && isTauri() && !liveStats && !error && <p className="report-notice" role="status">{zh ? "正在读取今日统计…" : "Loading today's stats…"}</p>}
     {source === "live" && error && <p className="report-notice" role="alert">{zh ? "无法读取统计" : "Could not load stats"}: {error}</p>}
+    {source === "live" && usageError && <p className="report-notice" role="alert">{zh ? "无法读取 Token 用量" : "Could not load token usage"}: {usageError}</p>}
+    {source === "live" && isTauri() && !usage && !usageError && <p className="report-notice" role="status">{zh ? "正在读取 Token 用量…" : "Loading token usage…"}</p>}
+    {range !== "today" && <p className="report-notice">{zh ? "Token 与费用按所选范围统计；活跃时长和工具调用仅为今日。" : "Tokens and cost follow the selected range; active time and tool calls cover today only."}</p>}
     {renderError && <p className="report-notice" role="alert">{renderError}</p>}
+    <div id="report-page-card" role="tabpanel" aria-labelledby="report-tab-card" hidden={tab !== "card"}>
     <canvas className="report-preview" ref={canvas} width={REPORT_WIDTH} height={REPORT_HEIGHT} role="img" aria-label={`${zh ? "老板战报" : "Boss report"}: ${stats.date}, ${source === "sample" ? (zh ? "样例预览" : "Sample preview") : (zh ? "今日实况" : "Live stats")}, ${stats.totalToolCalls} ${zh ? "次工具调用" : "tool calls"}`} />
     <footer className="report-footer"><span>{zh ? "1200 × 630 · 本地生成" : "1200 × 630 · Made on your device"}</span><div><button disabled={busy || unavailable || !!renderError} onClick={() => void copy()}>{zh ? "复制 PNG" : "Copy PNG"}</button><button className="report-save" disabled={busy || unavailable || !!renderError} onClick={() => void save()}>{zh ? "保存 PNG" : "Save PNG"}</button></div></footer>
+    </div>
+    {tab === "usage" && <div id="report-page-usage" className="usage-panel" role="tabpanel" aria-labelledby="report-tab-usage">
+      <div className="usage-kpis">{[
+        [zh ? "总 Token" : "Total tokens", formatTokens(usage?.totalTokens ?? 0, language)],
+        [zh ? "输入 / 输出" : "Input / Output", `${formatTokens(usage?.inputTokens ?? 0, language)} / ${formatTokens(usage?.outputTokens ?? 0, language)}`],
+        [zh ? "缓存命中率" : "Cache hit rate", formatCacheHitRate(usage?.cacheHitRate ?? 0)],
+        [zh ? "估算费用" : "Estimated cost", formatUsd(usage?.estimatedCostUsd ?? 0)],
+      ].map(([label, value]) => <div className="usage-kpi" key={label}><span>{label}</span><strong>{usage ? value : "—"}</strong></div>)}</div>
+      {!!usage?.quotas.length && <div className="usage-quotas">{usage.quotas.map((quota, index) => <div className="usage-quota" key={`${quota.provider}-${index}`}>
+        <label htmlFor={`usage-quota-${index}`}>{quota.provider === "codex" ? "Codex" : quota.provider} {quota.planType} · {zh ? "已用" : "Used"} {formatCacheHitRate(quota.usedPercent / 100)}{quota.windowMinutes ? ` · ${quota.windowMinutes} min` : ""}</label>
+        <progress id={`usage-quota-${index}`} value={Math.max(0, Math.min(100, quota.usedPercent))} max={100} />
+      </div>)}</div>}
+      <div className="usage-table-wrap"><table className="usage-table"><caption>{zh ? "按模型排行" : "Usage by model"}</caption><thead><tr>{(zh ? ["模型", "请求数", "Token", "缓存", "估算费用"] : ["Model", "Requests", "Tokens", "Cached", "Est. cost"]).map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead><tbody>{[...(usage?.models ?? [])].sort((a, b) => b.totalTokens - a.totalTokens).map((model) => <tr key={`${model.provider}:${model.model}`}><th scope="row">{model.model}<small>{model.provider}</small></th><td>{formatTokens(model.requests, language)}</td><td>{formatTokens(model.totalTokens, language)}</td><td>{formatTokens(model.cachedTokens, language)}</td><td>{model.priced ? formatUsd(model.estimatedCostUsd) : (zh ? "未定价" : "Unpriced")}</td></tr>)}</tbody></table></div>
+      {!usage?.models.length && <p className="report-notice">{zh ? "所选范围暂无可读取的 Token 记录。" : "No token records available for this range."}</p>}
+      <p className="usage-note">{zh ? "Codex / Claude Code 本地会话日志提供精确 Token；DSH / ChatGPT 等加密桌面应用仅统计活跃时长。费用按 API 价估算，未定价模型不计费，非订阅账单。" : "Codex / Claude Code local session logs provide exact tokens; encrypted desktop apps such as DSH / ChatGPT track active time only. Costs use API prices, exclude unpriced models and are not subscription bills."}</p>
+    </div>}
   </section>;
 }

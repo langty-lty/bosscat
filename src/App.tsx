@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { currentMonitor, getCurrentWindow } from "@tauri-apps/api/window";
 import { soundEngine } from "./audio/soundEngine";
 import { getInitialCharacter, persistCharacter } from "./cat/characters";
+import { fallbackCustomReferences } from "./cat/customCharacters";
 import { pickBanterLine, pickPetLine, type CatReaction } from "./cat/banter";
 import { clampIntensity } from "./types/agent";
 import { CatStage } from "./components/CatStage";
@@ -383,11 +384,11 @@ export default function App() {
       <CatStage language={language} live scale={renderedScale} dock={dock} cats={visualCats} reactions={reactions} onPet={petSession} idleDetail={live.sessions.length > 0 ? cats[0].session.detail : undefined} activeId={active.session.id} settingsOpen={settingsOpen} onDragEnd={settleDockAfterDrag} onSelect={setActiveId} onOpenSettings={(id) => { setActiveId(id); setReportOpen(false); setSettingsOpen(true); }} onFocusSession={(session) => void focusSession(session)} />
     </div>
     {settingsOpen && <SettingsPanel language={language} scale={scale} dock={dock} onDock={updateDock} character={active.character} skin={active.skin} knownAgents={knownAgents} cats={cats} activeId={active.session.id} onSelect={setActiveId} sound={sound} pinned={alwaysOnTop} windowBusy={windowBusy} hookInfo={live.info} liveError={live.error}
-      onScale={(value) => { setWheelScaling(false); if (scaleDragging) startScaleDrag(); setScale(clampScale(value)); }} onScaleDragStart={startScaleDrag} onScaleDragEnd={endScaleDrag} onCharacter={updateCharacter} onSkin={updateSkin} onKnownAgents={setKnownAgents} onToggleHidden={toggleHidden} onlineAgentKeys={live.sessions.map(getAgentKey)}
+      onScale={(value) => { setWheelScaling(false); if (scaleDragging) startScaleDrag(); setScale(clampScale(value)); }} onScaleDragStart={startScaleDrag} onScaleDragEnd={endScaleDrag} onCharacter={updateCharacter} onSkin={updateSkin} onKnownAgents={setKnownAgents} onToggleHidden={toggleHidden} onlineAgentKeys={live.sessions.map(getAgentKey)} onDeleteCustomCharacter={(id) => { setCharacter((current) => current === id ? "overtime-cat" : current); setKnownAgents((current) => fallbackCustomReferences(current, id)); }}
       onSound={() => void toggleSound()} onPin={() => void windowAction("set_always_on_top")} onLanguage={() => setLanguage(language === "zh-CN" ? "en" : "zh-CN")} onReset={() => void windowAction("reset_window_position")}
       banterEnabled={banterEnabled} followKeyboard={followKeyboard} autostart={autostart} ghostMode={ghostMode} onBanter={() => setBanterEnabled(!banterEnabled)} onFollowKeyboard={() => setFollowKeyboard(!followKeyboard)} onAutostart={() => void toggleDesktopPreference("set_autostart", !autostart)} onGhostMode={() => void toggleDesktopPreference("set_ghost_mode", !ghostMode)}
       onClose={() => setSettingsOpen(false)} onNotify={notify} />}
-    {reportOpen && <BossReportModal language={language} skin={active.skin} character={active.character} demo={false} onSkin={updateSkin} onClose={() => setReportOpen(false)} onNotify={notify} />}
+    {reportOpen && <BossReportModal language={language} skin={active.skin} character={active.character} crew={[active, ...cats.filter((cat) => cat.session.id !== active.session.id)].filter((cat) => cat.session.id !== "bosscat-idle").slice(0, 4).map((cat) => ({ character: cat.character, skin: cat.skin, name: cat.session.name }))} demo={false} onSkin={updateSkin} onClose={() => setReportOpen(false)} onNotify={notify} />}
     {toast && <div className="toast" role="status">{toast}</div>}
   </main>;
 }

@@ -8,6 +8,7 @@ import { drawCreatureHand } from "./drawCreature";
 import { drawLobsterClaw } from "./drawLobster";
 import { drawGirlDesk } from "./drawAnimeGirl";
 import { isAnimeGirl } from "./animeGirls";
+import { isCustomCharacterId } from "./customCharacters";
 
 export const CAT_WIDTH = 300;
 export const CAT_HEIGHT = 280;
@@ -247,8 +248,8 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
     if (!creature) line([[150 + side * 31, 155 + bounce], [x, y]], skin.shade, 17);
     if (typing) for (let i = 3; i > 0; i--) ellipse(x, y - i * 7, 13, 8, `${skin.muzzle}${i === 3 ? "15" : i === 2 ? "30" : "55"}`);
     if (character === "lobster") drawLobsterClaw(ctx, skin, side, x, y, bounce, state, t);
-    else if (creature) drawCreatureHand(ctx, character === "whale" || anime, skin, side, x, y, bounce);
-    else {
+    else if (creature && !isCustomCharacterId(character)) drawCreatureHand(ctx, character === "whale" || anime, skin, side, x, y, bounce);
+    else if (!creature) {
       ctx.save(); ctx.translate(x, y);
       ellipse(0, 0, 14, 10, skin.fur, ink);
       ellipse(0, 3, 8, 4, skin.muzzle); ctx.restore();

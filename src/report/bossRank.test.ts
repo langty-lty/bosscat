@@ -1,9 +1,37 @@
 import { describe, expect, it } from "vitest";
-import { BOSS_RANKS, estimatePerks, formatCount, formatDuration, getBossRank, getProviderShares, hasActivity, SAMPLE_BOSS_STATS } from "./bossRank";
+import { BOSS_RANKS, estimatePerks, formatCacheHitRate, formatCount, formatDuration, formatTokens, formatUsd, getBossRank, getProviderShares, hasActivity, SAMPLE_BOSS_STATS, SAMPLE_TOKEN_USAGE, usageRangeLabel } from "./bossRank";
 
 const empty = { ...SAMPLE_BOSS_STATS, totalActiveSeconds: 0, totalTokens: 0, totalLinesChanged: 0, totalToolCalls: 0, errorCount: 0, waitingCount: 0, providerSeconds: {} };
 
 describe("daily boss ranks", () => {
+  it("formats exact token counts, ratio-based cache rates and USD without compact rounding", () => {
+    expect(formatTokens(1486200)).toBe("1,486,200");
+    expect(formatTokens(1486200, "zh-CN")).toBe("1,486,200");
+    expect(formatCacheHitRate(0.71)).toBe("71%");
+    expect(formatCacheHitRate(0.722)).toBe("72%");
+    expect(formatCacheHitRate(0)).toBe("0%");
+    expect(formatCacheHitRate(2)).toBe("100%");
+    expect(formatUsd(6.42)).toBe("$6.42");
+    for (const value of [-1, NaN, Infinity]) {
+      expect(formatTokens(value)).toBe("0"); expect(formatCacheHitRate(value)).toBe("0%"); expect(formatUsd(value)).toBe("$0.00");
+    }
+  });
+  it.each(["today", "7d", "30d"] as const)("labels %s in both report languages", (range) => {
+    const index = ["today", "7d", "30d"].indexOf(range);
+    expect(usageRangeLabel(range)).toBe(["Today", "7d", "30d"][index]);
+    expect(usageRangeLabel(range, "zh-CN")).toBe(["今日", "7天", "30天"][index]);
+  });
+  it("keeps the sample model/provider totals, cost, cache ratio and quota consistent", () => {
+    const usage = SAMPLE_TOKEN_USAGE;
+    expect(usage.inputTokens + usage.outputTokens).toBe(usage.totalTokens);
+    expect(usage.models.reduce((sum, model) => sum + model.totalTokens, 0)).toBe(usage.totalTokens);
+    expect(usage.models.reduce((sum, model) => sum + model.requests, 0)).toBe(usage.requestCount);
+    expect(usage.models.reduce((sum, model) => sum + model.cachedTokens, 0)).toBe(usage.cachedTokens);
+    expect(usage.models.reduce((sum, model) => sum + model.estimatedCostUsd, 0)).toBeCloseTo(usage.estimatedCostUsd);
+    expect(usage.cachedTokens / usage.inputTokens).toBeCloseTo(usage.cacheHitRate);
+    expect(usage.providers.reduce((sum, provider) => sum + provider.totalTokens, 0)).toBe(usage.totalTokens);
+    expect(usage.quotas[0]).toMatchObject({ provider: "codex", planType: "Pro", usedPercent: 33 });
+  });
   it("progresses at each activity boundary in both languages", () => {
     BOSS_RANKS.forEach((rank, i) => {
       const stats = { ...empty, totalActiveSeconds: rank.seconds };

@@ -6,6 +6,7 @@ mod presence;
 mod report;
 mod server;
 mod state;
+mod usage;
 mod watcher;
 
 use std::sync::{
@@ -76,6 +77,13 @@ fn get_daily_stats(state: tauri::State<'_, AppState>) -> Result<state::DailyBoss
     let mut hub = state.hub.lock().map_err(|_| "Session hub unavailable")?;
     hub.tick(state::now_ms());
     Ok(hub.stats.clone())
+}
+
+#[tauri::command]
+async fn get_token_usage(range: Option<String>) -> Result<usage::TokenUsageReport, String> {
+    tauri::async_runtime::spawn_blocking(move || usage::get_token_usage(range.as_deref()))
+        .await
+        .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
@@ -401,6 +409,7 @@ pub fn run() {
             get_live_sessions,
             get_detected_agents,
             get_daily_stats,
+            get_token_usage,
             get_hook_info,
             report::save_report_png,
             focus_session_window

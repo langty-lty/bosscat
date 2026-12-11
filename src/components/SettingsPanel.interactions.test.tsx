@@ -4,15 +4,16 @@ import { createCat } from "../demo/scenarios";
 import { mergeKnownAgents, setAgentHidden } from "../preferences";
 import { CHARACTER_IDS, DOCK_MODES } from "../types/agent";
 import { translations } from "../i18n";
+import * as custom from "../cat/customCharacters";
 
 const hooks = vi.hoisted(() => ({ index: 0, slots: [] as any[] }));
-afterEach(() => { hooks.slots = []; hooks.index = 0; });
+afterEach(() => { hooks.slots = []; hooks.index = 0; vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 vi.mock("react", async (original) => ({
   ...await original<typeof import("react")>(),
   useState: (initial: unknown) => {
     const index = hooks.index++;
-    if (!(index in hooks.slots)) hooks.slots[index] = initial;
-    return [hooks.slots[index], (value: unknown) => { hooks.slots[index] = value; }];
+    if (!(index in hooks.slots)) hooks.slots[index] = typeof initial === "function" ? initial() : initial;
+    return [hooks.slots[index], (value: unknown) => { hooks.slots[index] = typeof value === "function" ? value(hooks.slots[index]) : value; }];
   },
   useRef: () => ({ current: null }),
   useEffect: () => {},
@@ -47,6 +48,48 @@ function panel(overrides: Partial<Parameters<typeof SettingsPanel>[0]> = {}, tab
 }
 
 describe("compact settings pages", () => {
+  function customStorage() {
+    const storage = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value) });
+    custom.getCustomCharacters();
+    return storage;
+  }
+  it("imports and immediately activates a single PNG from the third cast category", async () => {
+    customStorage();
+    const png = "data:image/png;base64,YQ==";
+    vi.spyOn(custom, "prepareCustomPngDataUrl").mockResolvedValue(png);
+    const { props, render } = panel();
+    byClass(render(), "character-tabs").props.children[1].props.onClick();
+    byLabel(render(), "Character name").props.onChange({ target: { value: "My cat" } });
+    const file = { type: "image/png", name: "cat.png" };
+    byLabel(render(), "idleImage").props.onChange({ target: { files: [file] } });
+    const form = find(render(), (node) => node.type === "form");
+    const reset = vi.fn();
+    form.props.onSubmit({ preventDefault: vi.fn(), currentTarget: { reset } });
+    await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+    expect(custom.prepareCustomPngDataUrl).toHaveBeenCalledExactlyOnceWith(file);
+    const entry = custom.getCustomCharacters()[0];
+    expect(entry).toMatchObject({ name: "My cat", idleImage: png });
+    expect(props.onCharacter).toHaveBeenCalledWith(entry.id);
+    expect(reset).toHaveBeenCalledOnce();
+    expect(byLabel(render(), "Character name").props.value).toBe("");
+  });
+  it("shows custom AIs in an optgroup and falls back all references on deletion", () => {
+    customStorage();
+    const entry = custom.saveCustomCharacter({ name: "My cat", idleImage: "data:image/png;base64,YQ==" });
+    const registry = { ...recognized, dsh: { ...recognized.dsh, character: entry.id } };
+    const { props, render } = panel({ character: entry.id, knownAgents: registry }, "ais");
+    const select = byLabel(render(), "DSH");
+    const group = nodes(select).find((node) => node.props?.label === "自定义 / Custom");
+    expect(group.props.children[0].props.value).toBe(entry.id);
+    select.props.onChange({ target: { value: entry.id } });
+    expect(props.onKnownAgents).toHaveBeenLastCalledWith(registry);
+    find(render(), (node) => node.props?.id === "settings-tab-cast").props.onClick();
+    byLabel(render(), "Delete My cat").props.onClick();
+    expect(props.onCharacter).toHaveBeenLastCalledWith("overtime-cat");
+    expect(props.onKnownAgents).toHaveBeenLastCalledWith({ ...recognized, dsh: { ...recognized.dsh, character: "overtime-cat" } });
+    expect(custom.getCustomCharacters()).toEqual([]);
+  });
   it.each(["en", "zh-CN"] as const)("switches all four tabs with exactly one active page in %s", (language) => {
     const { render } = panel({ language });
     let tree = render();
@@ -100,7 +143,7 @@ describe("compact settings pages", () => {
     expect(buttons).toHaveLength(2);
     expect(buttons[0].props["aria-pressed"]).toBe(false); expect(buttons[1].props["aria-pressed"]).toBe(true);
     buttons[1].props.onClick(); expect(props.onSelect).toHaveBeenCalledExactlyOnceWith("second");
-    byClass(tree, "character-tabs").props.children[0].props.onClick();
+    byClass(tree, "character-tabs").props.children[0][0].props.onClick();
     const cast = render();
     const lobster = byClass(cast, "character-pills").props.children.find((button: any) => button.key === "lobster");
     lobster.props.onClick(); expect(props.onCharacter).toHaveBeenCalledWith("lobster");
@@ -112,8 +155,9 @@ describe("compact settings pages", () => {
     expect(rows.map((row: any) => row.key)).toEqual(["dsh", "workbuddy"]);
     expect(rows[0].props.children[1]).toBe(false);
     const select = byLabel(tree, "DSH");
-    expect(select.props.children).toHaveLength(2);
-    expect(select.props.children.flatMap((group: any) => group.props.children.map((option: any) => option.props.value)).sort()).toEqual([...CHARACTER_IDS].sort());
+    const groups = select.props.children.flat().filter(Boolean);
+    expect(groups).toHaveLength(2);
+    expect(groups.flatMap((group: any) => group.props.children.map((option: any) => option.props.value)).sort()).toEqual([...CHARACTER_IDS].sort());
     select.props.onChange({ target: { value: "lobster" } });
     expect(props.onKnownAgents).toHaveBeenLastCalledWith({ ...recognized, dsh: { ...recognized.dsh, character: "lobster" } });
     byLabel(tree, "DSH: Sakura Blue").props.onClick();

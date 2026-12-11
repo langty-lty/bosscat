@@ -1,4 +1,4 @@
-import { type DailyBossStats } from "../types/agent";
+import { type DailyBossStats, type TokenUsageReport, type UsageRange } from "../types/agent";
 
 export type ReportLanguage = "en" | "zh-CN";
 export const positive = (value: number) => Number.isFinite(value) ? Math.max(0, value) : 0;
@@ -29,6 +29,19 @@ export function formatCount(value: number, language: ReportLanguage = "en") {
   return new Intl.NumberFormat(language, { notation: "compact", maximumFractionDigits: 1 }).format(positive(value));
 }
 
+export function formatTokens(value: number, language: ReportLanguage = "en") {
+  return new Intl.NumberFormat(language, { maximumFractionDigits: 0 }).format(positive(value));
+}
+export function formatUsd(value: number) {
+  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(positive(value));
+}
+export function formatCacheHitRate(value: number) {
+  return `${Math.round(Math.min(1, positive(value)) * 100)}%`;
+}
+export function usageRangeLabel(range: UsageRange, language: ReportLanguage = "en") {
+  return (language === "zh-CN" ? { today: "今日", "7d": "7天", "30d": "30天" } : { today: "Today", "7d": "7d", "30d": "30d" })[range];
+}
+
 export function estimatePerks(stats: DailyBossStats) {
   const timeSavedSeconds = Math.floor(positive(stats.totalActiveSeconds));
   // A playful delegation estimate, not measured human time saved; one coffee per 20 AI minutes.
@@ -57,4 +70,17 @@ export const SAMPLE_BOSS_STATS: DailyBossStats = {
   date: "2026-12-11", totalActiveSeconds: 23040, totalTokens: 486200, totalLinesChanged: 2847,
   totalToolCalls: 384, errorCount: 3, waitingCount: 12,
   providerSeconds: { codex: 9677, claude: 6912, gemini: 2765, cursor: 1843, t3: 1382, custom: 461 },
+};
+
+export const SAMPLE_TOKEN_USAGE: TokenUsageReport = {
+  range: "today", totalTokens: 1486200, inputTokens: 1320000, outputTokens: 166200,
+  cachedTokens: 937200, cacheWriteTokens: 48000, reasoningTokens: 64000,
+  cacheHitRate: 0.71, requestCount: 184, estimatedCostUsd: 6.42,
+  models: [
+    { model: "gpt-6.1-sol", provider: "codex", requests: 112, inputTokens: 900000, outputTokens: 100000, cachedTokens: 720000, cacheWriteTokens: 0, reasoningTokens: 64000, totalTokens: 1000000, estimatedCostUsd: 2.88, priced: true },
+    { model: "claude-sonnet-4-5", provider: "claude", requests: 58, inputTokens: 340000, outputTokens: 54000, cachedTokens: 181200, cacheWriteTokens: 48000, reasoningTokens: 0, totalTokens: 394000, estimatedCostUsd: 2.96, priced: true },
+    { model: "claude-haiku-4-5", provider: "claude", requests: 14, inputTokens: 80000, outputTokens: 12200, cachedTokens: 36000, cacheWriteTokens: 0, reasoningTokens: 0, totalTokens: 92200, estimatedCostUsd: 0.58, priced: true },
+  ],
+  providers: [{ provider: "codex", requests: 112, totalTokens: 1000000, estimatedCostUsd: 2.88 }, { provider: "claude", requests: 72, totalTokens: 486200, estimatedCostUsd: 3.54 }],
+  quotas: [{ provider: "codex", planType: "Pro", usedPercent: 33, windowMinutes: 300 }],
 };

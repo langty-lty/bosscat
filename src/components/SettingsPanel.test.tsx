@@ -1,13 +1,29 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { SettingsPanel } from "./SettingsPanel";
 import { mergeKnownAgents, setAgentHidden } from "../preferences";
 import { CHARACTER_IDS, MASCOT_CHARACTER_IDS, AI_GIRL_CHARACTER_IDS } from "../types/agent";
 import { translations } from "../i18n";
+import { getCustomCharacters, saveCustomCharacter } from "../cat/customCharacters";
+
+afterEach(() => vi.unstubAllGlobals());
 
 const recognized = mergeKnownAgents({}, [{ key: "dsh", name: "DSH" }, { key: "workbuddy", name: "WorkBuddy" }]);
 
 describe("compact settings", () => {
+  it("shows the third custom category and imported characters with a compact uploader", () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value) });
+    getCustomCharacters();
+    const entry = saveCustomCharacter({ name: "My orange cat", idleImage: "data:image/png;base64,YQ==" });
+    const noop = vi.fn();
+    const markup = renderToStaticMarkup(<SettingsPanel language="en" scale={1} character={entry.id} skin="tuxedo" knownAgents={recognized} sound={false} pinned windowBusy={false} liveError="" onScale={noop} onScaleDragStart={noop} onScaleDragEnd={noop} onCharacter={noop} onSkin={noop} onKnownAgents={noop} onToggleHidden={noop} onSound={noop} onPin={noop} onLanguage={noop} onReset={noop} onClose={noop} onNotify={noop} />);
+    expect(markup).toContain("Custom (1)"); expect(markup).toContain("My orange cat");
+    expect(markup).toContain("Import PNG character"); expect(markup).toContain('aria-label="Delete My orange cat"');
+    expect(markup.match(/type="file"/g)).toHaveLength(4);
+    expect(markup).toContain("Save &amp; activate");
+    expect(markup).not.toContain("undefined");
+  });
   it.each(CHARACTER_IDS)("opens the category containing %s and groups all provider options", (character) => {
     const noop = vi.fn();
     const markup = renderToStaticMarkup(<SettingsPanel language="en" scale={1} character={character} skin="tuxedo" knownAgents={recognized} sound={false} pinned windowBusy={false} liveError="" onScale={noop} onScaleDragStart={noop} onScaleDragEnd={noop} onCharacter={noop} onSkin={noop} onKnownAgents={noop} onToggleHidden={noop} onSound={noop} onPin={noop} onLanguage={noop} onReset={noop} onClose={noop} onNotify={noop} />);

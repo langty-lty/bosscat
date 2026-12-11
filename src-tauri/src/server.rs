@@ -302,6 +302,17 @@ fn route(
     port: u16,
     notify: &Notify,
 ) -> (u16, Value) {
+    let (endpoint, query) = path.split_once('?').unwrap_or((path, ""));
+    if method == "GET" && endpoint == "/usage" {
+        let range = query.split('&').find_map(|part| {
+            let (key, value) = part.split_once('=')?;
+            (key == "range").then_some(value)
+        });
+        return match crate::usage::get_token_usage(range) {
+            Ok(report) => (200, json!(report)),
+            Err(error) => (400, json!({ "error": error })),
+        };
+    }
     let Ok(mut hub) = hub.lock() else {
         return (500, json!({ "error": "Session hub unavailable" }));
     };
@@ -377,6 +388,18 @@ mod tests {
         let event = codex_event(&json!({ "type": "agent-turn-complete", "thread-id": "b", "last-assistant-message": "SECRET" })).unwrap();
         assert_eq!(event.state, "done");
         assert!(!format!("{event:?}").contains("SECRET"));
+    }
+
+    #[test]
+    fn usage_route_validates_range_without_locking_session_hub() {
+        let hub = Arc::new(Mutex::new(SessionHub::new(
+            std::env::temp_dir().join("bosscat-usage-unused.json"),
+        )));
+        let _guard = hub.lock().unwrap();
+        let notify: Notify = Arc::new(|| {});
+        let (status, body) = route("GET", "/usage?range=invalid", &[], &hub, 0, &notify);
+        assert_eq!(status, 400);
+        assert!(body["error"].as_str().unwrap().contains("usage range"));
     }
     fn http(port: u16, method: &str, path: &str, body: &str, extra: &str) -> (u16, Value) {
         let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();

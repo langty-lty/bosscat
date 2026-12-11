@@ -5,6 +5,7 @@ import { getProviderTheme } from "./skins";
 import { ALERT_RECT, drawCat, drawBanterBubble, drawPetHearts, type CatAnimation } from "./drawCat";
 import { canvasShapes } from "./canvasShapes";
 import { isAnimeGirl } from "./animeGirls";
+import { isCustomCharacterId } from "./customCharacters";
 
 export function dockAlertRect(dock: DockMode) {
   if (dock === "top") return { x: 18, y: 120, width: 220, height: 32 };
@@ -71,6 +72,7 @@ export function drawDocked(ctx: CanvasRenderingContext2D, dock: DockMode, sessio
     }
   }
   for (const hand of [-1, 1]) {
+    if (isCustomCharacterId(character)) continue;
     const tap = typing ? Math.sin(t * 39 + hand * 2) * 3 : Math.sin(t * 2);
     const x = 128 + hand * (side ? 64 : 30);
     const y = (side ? 79 : 98) + tap;

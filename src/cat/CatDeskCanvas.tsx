@@ -8,6 +8,7 @@ import { getCharacterSkin } from "./characters";
 import { updateParticles, type CatAnimation } from "./drawCat";
 import { deskCanvasSize } from "../preferences";
 import { drawDocked, dockAlertRect } from "./drawDocked";
+import { characterName, characterPalettes, drawCustomCharacterDocked, isCustomCharacterId } from "./customCharacters";
 
 interface Props { session: AgentSession; skin: CatSkinId; character: CharacterId; language: Language; scale?: number; dock?: DockMode; pettedUntil?: number; banterText?: string; onPet?: (session: AgentSession) => void; onDragEnd?: () => void; onFocusSession: (session: AgentSession) => void }
 
@@ -41,7 +42,8 @@ export function CatDeskCanvas({ session, skin, character, language, scale = 1, d
       if (element.width !== width || element.height !== height) { element.width = width; element.height = height; }
       ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0); ctx.clearRect(0, 0, width / (dpr * scale), height / (dpr * scale));
       updateParticles(animation, active, now / 1000, dt, current.current.pettedUntil);
-      drawDocked(ctx, current.current.dock, active, getCharacterSkin(current.current.character, fur), now / 1000, animation, media.matches, current.current.language, current.current.character, current.current.pettedUntil, current.current.banterText);
+      const draw = isCustomCharacterId(current.current.character) ? drawCustomCharacterDocked : drawDocked;
+      draw(ctx, current.current.dock, active, getCharacterSkin(current.current.character, fur), now / 1000, animation, media.matches, current.current.language, current.current.character, current.current.pettedUntil, current.current.banterText);
       if (active.state === "coding") soundEngine.tick(now, active.intensity);
     };
     frame = requestAnimationFrame(paint);
@@ -56,7 +58,7 @@ export function CatDeskCanvas({ session, skin, character, language, scale = 1, d
       if ((event.target as Element).closest(".alert-hit, .session-pill")) return;
       onPet?.(session);
     }}>
-      <canvas ref={canvas} className="cat-canvas" style={{ width: Math.round(canvasWidth * scale), height: Math.round(canvasHeight * scale) }} width={Math.round(canvasWidth * scale)} height={Math.round(canvasHeight * scale)} role="img" aria-label={`${session.name}, ${t.characters[character]}, ${t.states[session.state]}, ${t.palettes[character][skin]} ${t.canvas}`} />
+      <canvas ref={canvas} className="cat-canvas" style={{ width: Math.round(canvasWidth * scale), height: Math.round(canvasHeight * scale) }} width={Math.round(canvasWidth * scale)} height={Math.round(canvasHeight * scale)} role="img" aria-label={`${session.name}, ${characterName(character, language)}, ${t.states[session.state]}, ${characterPalettes(character, language)[skin]} ${t.canvas}`} />
       {session.state === "waiting" && <button className="alert-hit" aria-label={`${waitingText(session.waitingMessage, language)} ${t.focus}: ${session.name}`} style={{ left: alert.x * scale, top: alert.y * scale, width: alert.width * scale, height: alert.height * scale }} onClick={() => onFocusSession(session)} />}
     </div>
   );

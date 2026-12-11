@@ -1,11 +1,11 @@
-import type { AgentState, CharacterId } from "../types/agent";
+import { isCustomCharacterId, type AgentState, type BuiltInCharacterId, type CharacterId } from "../types/agent";
 import type { Language } from "../i18n";
 
 type Mood = "idle" | "coding" | "error" | "done" | "pet";
 type Lines = Record<Mood, readonly (readonly [string, string])[]>;
 export interface CatReaction { text: string; until: number; pettedUntil?: number; pet?: boolean }
 
-const lines: Record<CharacterId, Lines> = {
+const lines: Record<BuiltInCharacterId, Lines> = {
   "overtime-cat": {
     idle: [["咖啡续命中…", "Coffee is my runtime."], ["工位长出猫了", "Desk cat, reporting in."]],
     coding: [["键盘冒火，加薪吗？", "Fast paws. Slow payday."], ["这 Bug 不是我写的", "That bug wasn't mine."]],
@@ -107,6 +107,10 @@ const lines: Record<CharacterId, Lines> = {
 };
 
 function pick(character: CharacterId, mood: Mood, language: Language, seed: number) {
+  if (isCustomCharacterId(character)) {
+    const custom: Record<Mood, readonly [string, string]> = { idle: ["今天也陪你上班！", "Your desk buddy is here!"], coding: ["小手开工啦！", "Tiny paws, big plans!"], error: ["别急，我们一起修好它", "We'll fix this together."], done: ["击掌，下班啦！", "High five! All done!"], pet: ["喜欢你摸摸，继续嘛 ♥", "More head pats, please ♥"] };
+    return custom[mood][language === "zh-CN" ? 0 : 1];
+  }
   const choices = lines[character][mood];
   return choices[(seed >>> 0) % choices.length][language === "zh-CN" ? 0 : 1];
 }

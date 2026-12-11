@@ -1,5 +1,6 @@
 import { providerHash, SKIN_IDS } from "./cat/skins";
-import { CHARACTER_IDS, DOCK_MODES, type DockMode, getProviderName, normalizeProvider, type AgentSession, type CatSkinId, type CharacterId, type DetectedAgent, type KnownAgent } from "./types/agent";
+import { DOCK_MODES, type DockMode, getProviderName, normalizeProvider, type AgentSession, type CatSkinId, type CharacterId, type DetectedAgent, type KnownAgent } from "./types/agent";
+import { isAvailableCharacter, isCustomCharacterId } from "./cat/customCharacters";
 
 export type KnownAgentRegistry = Record<string, KnownAgent>;
 
@@ -65,8 +66,11 @@ export function getInitialKnownAgents(): KnownAgentRegistry {
     let result: KnownAgentRegistry = {};
     for (const [rawKey, value] of Object.entries(saved)) {
       const entry = value as KnownAgent;
-      const character = current === null ? value as CharacterId : entry?.character;
-      if (!CHARACTER_IDS.includes(character)) continue;
+      let character = current === null ? value as CharacterId : entry?.character;
+      if (!isAvailableCharacter(character)) {
+        if (!isCustomCharacterId(character)) continue;
+        character = "overtime-cat";
+      }
       const key = normalizeProvider(rawKey);
       result = mergeKnownAgents(result, [{ key, name: typeof entry?.name === "string" ? entry.name : getProviderName(key), lastSeen: entry?.lastSeen }]);
       result[key].character = character;

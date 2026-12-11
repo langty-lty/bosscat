@@ -6,9 +6,11 @@ import { drawLobster } from "./drawLobster";
 import { drawDoubao } from "./drawDoubao";
 import { drawAnimeGirl } from "./drawAnimeGirl";
 import { isAnimeGirl } from "./animeGirls";
+import { drawCustomCharacterBody, isCustomCharacterId } from "./customCharacters";
 
 // All effects have fixed, small loop bounds; no offscreen images or per-frame asset loads.
 export function drawCharacterBody(ctx: CanvasRenderingContext2D, character: CharacterId, skin: CatSkin, state: AgentState, t: number, bounce: number, language: Language, headOnly = false) {
+  if (isCustomCharacterId(character)) { drawCustomCharacterBody(ctx, character, state, t, bounce, headOnly); return; }
   const ink = "#19283e";
   const typing = state === "coding";
   function oval(x: number, y: number, rx: number, ry: number, fill: string, outline = false) {

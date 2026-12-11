@@ -1,15 +1,19 @@
 import { drawCat } from "../cat/drawCat";
 import { getProviderTheme } from "../cat/skins";
 import { getCharacterSkin } from "../cat/characters";
-import { getProviderName, type AgentSession, type CatSkinId, type CharacterId, type DailyBossStats } from "../types/agent";
-import { estimatePerks, formatCount, formatDuration, getBossRank, getProviderShares, positive, type ReportLanguage } from "./bossRank";
+import { getProviderName, type AgentSession, type CatSkinId, type CharacterId, type DailyBossStats, type TokenUsageReport, type UsageRange } from "../types/agent";
+import { characterName, drawCustomCharacterOnDesk, isCustomCharacterId } from "../cat/customCharacters";
+import { estimatePerks, formatCacheHitRate, formatCount, formatDuration, formatTokens, formatUsd, getBossRank, getProviderShares, positive, usageRangeLabel, type ReportLanguage } from "./bossRank";
 
 export const REPORT_WIDTH = 1200;
 export const REPORT_HEIGHT = 630;
-export interface ReportCardOptions { stats: DailyBossStats; language: ReportLanguage; skin: CatSkinId; character?: CharacterId; sample?: boolean }
+export interface CrewMember { character: CharacterId; skin: CatSkinId; name?: string }
+export const SAMPLE_CREW: CrewMember[] = ["whale", "doubao", "lobster", "gpt-girl"].map((character) => ({ character: character as CharacterId, skin: "tuxedo" }));
+export interface ReportCardOptions { stats: DailyBossStats; language: ReportLanguage; skin: CatSkinId; character?: CharacterId; sample?: boolean; crew?: CrewMember[]; usage?: TokenUsageReport; range?: UsageRange }
 
 // Only draws on the supplied context: no DOM, fonts, network, timers or random state.
-export function renderReportCard(ctx: CanvasRenderingContext2D, { stats, language, skin, character = "cyber-cat", sample = false }: ReportCardOptions) {
+export function renderReportCard(ctx: CanvasRenderingContext2D, { stats, language, skin, character: selectedCharacter, sample = false, crew: portrait, usage, range = usage?.range ?? "today" }: ReportCardOptions) {
+  const character = selectedCharacter ?? "cyber-cat";
   const zh = language === "zh-CN";
   const amber = "#ffc875";
   const muted = "#b5aa9c";
@@ -38,7 +42,7 @@ export function renderReportCard(ctx: CanvasRenderingContext2D, { stats, languag
   ctx.stroke();
   box(20, 20, 1160, 590, "#00000000", "#ffd5a424", 22);
   text("BossCat", 52, 67, 25, amber, 750);
-  text(zh ? "每日老板战报" : "Daily Boss Report", 173, 66, 16, muted);
+  text(`${usageRangeLabel(range, language)} · ${zh ? "老板战报" : "Boss Report"}`, 173, 66, 16, muted);
   box(916, 42, 232, 36, "#ffffff06", "#ffd5a426", 18);
   text(`${stats.date}   /   ${sample ? (zh ? "样例预览" : "Sample preview") : (zh ? "今日实况" : "Live stats")}`, 932, 66, 13, muted, 500, 204);
 
@@ -58,15 +62,24 @@ export function renderReportCard(ctx: CanvasRenderingContext2D, { stats, languag
 
   const mascot: AgentSession = { id: "report", provider: "t3", name: "BossCat", state: "done", intensity: 0.7,
     tokensTotal: 0, linesChanged: 0, toolCalls: 0, activeSeconds: 0, updatedAt: 0 };
-  ctx.save(); ctx.translate(820, 45); ctx.scale(1.12, 1.12);
-  drawCat(ctx, mascot, getCharacterSkin(character, skin), 1, { particles: [], lastSpawn: 0, state: "done", enteredAt: 0 }, true, language, character);
-  ctx.restore();
+  const members = portrait?.length ? portrait.slice(0, 4) : sample && !selectedCharacter ? SAMPLE_CREW : [{ character, skin }];
+  members.forEach((member, index) => {
+    const count = members.length;
+    const scale = count === 1 ? 1.02 : count === 2 ? 0.59 : count === 3 ? 0.43 : 0.39;
+    const x = count === 1 ? 820 : count === 2 ? 784 + index * 182 : count === 3 ? 752 + index * 132 : 804 + index % 2 * 181;
+    const y = count === 1 ? 46 : count === 2 ? 113 + index * 18 : count === 3 ? 146 + index % 2 * 20 : 72 + Math.floor(index / 2) * 125;
+    ctx.save(); ctx.translate(x, y); ctx.scale(scale, scale);
+    const draw = isCustomCharacterId(member.character) ? drawCustomCharacterOnDesk : drawCat;
+    draw(ctx, mascot, getCharacterSkin(member.character, member.skin), 1, { particles: [], lastSpawn: 0, state: "done", enteredAt: 0 }, true, language, member.character);
+    ctx.restore();
+    if (count > 1) text(member.name ?? characterName(member.character, language), x + 12, y + 264 * scale, 11, amber, 600, 150 * scale + 40);
+  });
 
   const cards = [
-    { title: zh ? "AI 活跃时长" : "AI active time", value: formatDuration(stats.totalActiveSeconds, language), note: zh ? "多猫累计 · 估算" : "Summed across cats · estimated" },
-    { title: zh ? "工具调用" : "Tool calls", value: count(stats.totalToolCalls), note: positive(stats.totalLinesChanged) ? (zh ? `+${count(stats.totalLinesChanged)} 行变更` : `+${count(stats.totalLinesChanged)} lines changed`) : (zh ? "让爪子替你忙" : "Paws doing the heavy lifting") },
-    { title: zh ? "消耗 Token" : "Tokens burned", value: count(stats.totalTokens), note: zh ? "已观测用量 · 非账单" : "Observed usage · not a bill" },
-    { title: zh ? "需要关注" : "Alerts", value: count(positive(stats.waitingCount) + positive(stats.errorCount)), note: zh ? `${count(stats.waitingCount)} 次等待 / ${count(stats.errorCount)} 次错误` : `${count(stats.waitingCount)} waiting / ${count(stats.errorCount)} errors` },
+    { title: zh ? "AI 活跃时长" : "AI active time", value: formatDuration(stats.totalActiveSeconds, language), note: range === "today" ? (zh ? "多猫累计 · 估算" : "Summed across cats · estimated") : (zh ? "仅今日 · 多猫累计估算" : "Today only · summed estimate") },
+    { title: zh ? "工具调用" : "Tool calls", value: count(stats.totalToolCalls), note: range !== "today" ? (zh ? "仅今日 · 本地活动" : "Today only · local activity") : positive(stats.totalLinesChanged) ? (zh ? `+${count(stats.totalLinesChanged)} 行变更` : `+${count(stats.totalLinesChanged)} lines changed`) : (zh ? "让爪子替你忙" : "Paws doing the heavy lifting") },
+    { title: zh ? "总 Token" : "Total tokens", value: usage?.totalTokens ? formatTokens(usage.totalTokens, language) : count(stats.totalTokens), note: usage?.totalTokens ? `${zh ? "输入 / 输出" : "In / Out"} ${count(usage.inputTokens)} / ${count(usage.outputTokens)} · ${zh ? "缓存命中 " : ""}${formatCacheHitRate(usage.cacheHitRate)}${zh ? "" : " cached"}` : (zh ? "已观测用量 · 非账单" : "Observed usage · not a bill") },
+    usage?.totalTokens ? { title: zh ? "估算费用" : "Estimated cost", value: formatUsd(usage.estimatedCostUsd), note: zh ? "按 API 价估算 · 非订阅账单" : "API price estimate · not a plan bill" } : { title: zh ? "需要关注" : "Alerts", value: count(positive(stats.waitingCount) + positive(stats.errorCount)), note: zh ? `${count(stats.waitingCount)} 次等待 / ${count(stats.errorCount)} 次错误` : `${count(stats.waitingCount)} waiting / ${count(stats.errorCount)} errors` },
   ];
   cards.forEach((card, i) => {
     const x = 52 + i * 278;

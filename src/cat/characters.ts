@@ -1,11 +1,12 @@
-import { CHARACTER_IDS, type CharacterId, type CatSkinId } from "../types/agent";
+import { type CharacterId, type CatSkinId } from "../types/agent";
+import { isAvailableCharacter } from "./customCharacters";
 import { dragonPalettes, getSkin, SKIN_IDS, whalePalettes, type CatSkin } from "./skins";
 import { animeGirls, isAnimeGirl } from "./animeGirls";
 
 export function getInitialCharacter(): CharacterId {
   try {
     const saved = localStorage.getItem("bosscat.character");
-    if (CHARACTER_IDS.includes(saved as CharacterId)) return saved as CharacterId;
+    if (isAvailableCharacter(saved)) return saved;
   } catch { /* Storage may be disabled. */ }
   return "overtime-cat";
 }

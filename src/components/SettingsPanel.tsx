@@ -5,6 +5,7 @@ import { DOCK_MODES, type DockMode, MASCOT_CHARACTER_IDS, AI_GIRL_CHARACTER_IDS,
 import { translations, type Language } from "../i18n";
 import { getAgentKey, mergeKnownAgents, type KnownAgentRegistry } from "../preferences";
 import type { DemoCat } from "../demo/scenarios";
+import { characterPalettes, deleteCustomCharacter, fallbackCustomReferences, getCustomCharacters, isCustomCharacterId, MAX_CUSTOM_CHARACTERS, prepareCustomPngDataUrl, saveCustomCharacter } from "../cat/customCharacters";
 
 interface Props {
   cats?: DemoCat[]; activeId?: string; onSelect?: (id: string) => void;
@@ -13,6 +14,7 @@ interface Props {
   banterEnabled?: boolean; followKeyboard?: boolean; autostart?: boolean; ghostMode?: boolean;
   onBanter?: () => void; onFollowKeyboard?: () => void; onAutostart?: () => void; onGhostMode?: () => void;
   onScale: (scale: number) => void; onCharacter: (character: CharacterId) => void; onSkin: (skin: CatSkinId) => void;
+  onDeleteCustomCharacter?: (id: CharacterId) => void;
   onScaleDragStart: () => void; onScaleDragEnd: () => void;
   onKnownAgents: (agents: KnownAgentRegistry) => void; onToggleHidden: (key: string) => void; onSound: () => void; onPin: () => void;
   onLanguage: () => void; onReset: () => void; onClose: () => void; onNotify: (message: string) => void;
@@ -23,11 +25,16 @@ export function SettingsPanel(props: Props) {
   const zh = props.language === "zh-CN";
   const [tab, setTab] = useState<"cast" | "layout" | "ais" | "prefs">("cast");
   const tabs = ["cast", "layout", "ais", "prefs"] as const;
-  const activeGroup = MASCOT_CHARACTER_IDS.some((id) => id === props.character) ? "mascots" : "girls";
+  const activeGroup = isCustomCharacterId(props.character) ? "custom" : MASCOT_CHARACTER_IDS.some((id) => id === props.character) ? "mascots" : "girls";
   const [group, setGroup] = useState(activeGroup);
   useEffect(() => setGroup(activeGroup), [activeGroup, props.character]);
   const groups = [["mascots", t.characterGroups.mascots, MASCOT_CHARACTER_IDS], ["girls", t.characterGroups.girls, AI_GIRL_CHARACTER_IDS]] as const;
   const [newAgent, setNewAgent] = useState("");
+  const [customCharacters, setCustomCharacters] = useState(getCustomCharacters);
+  const [characterName, setCharacterName] = useState("");
+  const [uploads, setUploads] = useState<Partial<Record<"idleImage" | "codingImage" | "codingAltImage" | "alertImage", File>>>({});
+  const [importing, setImporting] = useState(false);
+  const [importError, setImportError] = useState("");
   const online = new Set(props.onlineAgentKeys ?? []);
   const agents = Object.values(props.knownAgents).sort((a, b) => Number(online.has(b.key)) - Number(online.has(a.key)) || a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
   const hiddenCount = agents.filter((agent) => agent.hidden).length;
@@ -44,6 +51,29 @@ export function SettingsPanel(props: Props) {
     try { await navigator.clipboard.writeText(value); props.onNotify(`${t.copied}: ${label}`); }
     catch { props.onNotify(t.clipboardUnavailable); }
   }
+  async function importCharacter(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    if (importing || !uploads.idleImage) return;
+    setImporting(true); setImportError("");
+    try {
+      const [idleImage, codingImage, codingAltImage, alertImage] = await Promise.all([uploads.idleImage, uploads.codingImage, uploads.codingAltImage, uploads.alertImage].map((file) => file ? prepareCustomPngDataUrl(file) : undefined));
+      const entry = saveCustomCharacter({ name: characterName, idleImage: idleImage!, codingImage, codingAltImage, alertImage });
+      setCustomCharacters(getCustomCharacters()); props.onCharacter(entry.id); setCharacterName(""); setUploads({});
+      form.reset();
+    } catch (error) { setImportError(String(error)); }
+    finally { setImporting(false); }
+  }
+  function removeCharacter(id: CharacterId) {
+    try {
+      deleteCustomCharacter(id); setCustomCharacters(getCustomCharacters());
+      if (props.onDeleteCustomCharacter) props.onDeleteCustomCharacter(id);
+      else {
+        props.onKnownAgents(fallbackCustomReferences(props.knownAgents, id));
+        if (props.character === id) props.onCharacter("overtime-cat");
+      }
+    } catch (error) { props.onNotify(String(error)); }
+  }
   return <aside className="settings-panel" ref={panel} role="dialog" aria-labelledby="settings-title" tabIndex={-1} onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); props.onClose(); } }}>
     <header className="settings-header"><h2 id="settings-title">{t.settings}</h2><button className="icon-button" onClick={props.onClose} aria-label={zh ? "关闭设置" : "Close settings"}>×</button></header>
     <div className="settings-tabs" role="tablist" aria-label={t.settings} onKeyDown={(event) => {
@@ -58,9 +88,15 @@ export function SettingsPanel(props: Props) {
         {props.cats.map(({ session }, index) => <button key={session.id} aria-pressed={session.id === props.activeId} onClick={() => props.onSelect?.(session.id)} title={session.name}>{index + 1}. {session.name}</button>)}
         {canHideActive && <button className="hide-active" aria-label={`${t.hideAI} ${active?.session.name}`} aria-pressed={false} title={t.hideAITitle} onClick={() => props.onToggleHidden(activeKey)}>{t.hideAI}</button>}
       </div>}
-      <div className="character-tabs" role="group" aria-label={t.cast}>{groups.map(([id, label, ids]) => <button key={id} aria-pressed={group === id} aria-controls="character-choices" onClick={() => setGroup(id)}>{label} ({ids.length})</button>)}</div>
-      <div id="character-choices" className="character-pills">{(group === "mascots" ? MASCOT_CHARACTER_IDS : AI_GIRL_CHARACTER_IDS).map((id) => <button key={id} aria-pressed={props.character === id} title={t.characterHints[id]} onClick={() => props.onCharacter(id)}>{t.characters[id]}</button>)}</div>
-      <div className="palette-dots" role="group" aria-label={t.palette}>{SKIN_IDS.map((id) => <button className="palette-dot" key={id} aria-label={t.palettes[props.character][id]} title={t.palettes[props.character][id]} aria-pressed={props.skin === id} style={{ background: getCharacterSkin(props.character, id).fur }} onClick={() => props.onSkin(id)} />)}</div>
+      <div className="character-tabs" role="group" aria-label={t.cast}>{groups.map(([id, , ids]) => <button key={id} aria-pressed={group === id} aria-controls="character-choices" onClick={() => setGroup(id)}>{id === "mascots" ? (zh ? "萌宠" : "Mascots") : (zh ? "AI 娘" : "AI Girls")} ({ids.length})</button>)}<button aria-pressed={group === "custom"} aria-controls="character-choices" onClick={() => setGroup("custom")}>{zh ? "自定义" : "Custom"} ({customCharacters.length})</button></div>
+      <div id="character-choices" className="character-pills">{group === "custom" ? customCharacters.map((entry) => <span className="custom-character-pill" key={entry.id}><button aria-pressed={props.character === entry.id} onClick={() => props.onCharacter(entry.id)}><img src={entry.idleImage} alt="" />{entry.name}</button><button aria-label={`${zh ? "删除" : "Delete"} ${entry.name}`} onClick={() => removeCharacter(entry.id)}>×</button></span>) : (group === "mascots" ? MASCOT_CHARACTER_IDS : AI_GIRL_CHARACTER_IDS).map((id) => <button key={id} aria-pressed={props.character === id} title={t.characterHints[id]} onClick={() => props.onCharacter(id)}>{t.characters[id]}</button>)}</div>
+      {group === "custom" && <details className="custom-import"><summary>+ {zh ? "导入 PNG 角色" : "Import PNG character"}</summary><form onSubmit={(event) => void importCharacter(event)}>
+        <label>{zh ? "角色名称" : "Character name"}<input aria-label={zh ? "角色名称" : "Character name"} required maxLength={40} placeholder={zh ? "我家橘猫 / 卡皮巴拉" : "My orange cat / Capybara"} value={characterName} onChange={(event) => setCharacterName(event.target.value)} /></label>
+        {(["idleImage", "codingImage", "codingAltImage", "alertImage"] as const).map((key, i) => <label key={key}>{(zh ? ["待机图 (PNG)", "敲键盘图（可选）", "敲键盘备用图（可选）", "提醒图（可选）"] : ["Idle image (PNG)", "Coding image (optional)", "Alternate coding image (optional)", "Alert image (optional)"])[i]}<input aria-label={key} type="file" accept="image/png,image/webp,image/gif,image/jpeg" required={i === 0} onChange={(event) => { const file = event.target.files?.[0]; setUploads((current) => ({ ...current, [key]: file })); }} /></label>)}
+        <p>{zh ? "自动缩小至 256 × 256 PNG · 最多 8 个角色" : "Resized to 256 × 256 PNG · Up to 8 characters"}</p>
+        {importError && <p role="alert">{importError}</p>}<button type="submit" disabled={importing || customCharacters.length >= MAX_CUSTOM_CHARACTERS}>{importing ? (zh ? "导入中…" : "Importing…") : (zh ? "保存并启用" : "Save & activate")}</button>
+      </form></details>}
+      <div className="palette-dots" role="group" aria-label={t.palette}>{SKIN_IDS.map((id) => <button className="palette-dot" key={id} aria-label={characterPalettes(props.character, props.language)[id]} title={characterPalettes(props.character, props.language)[id]} aria-pressed={props.skin === id} style={{ background: getCharacterSkin(props.character, id).fur }} onClick={() => props.onSkin(id)} />)}</div>
     </section>}
     {tab === "layout" && <section className="settings-section">
       <div className="setting-row"><label htmlFor="pet-scale">{zh ? "尺寸" : "Size"}</label><output htmlFor="pet-scale">{Math.round(props.scale * 100)}%</output></div>
@@ -72,10 +108,10 @@ export function SettingsPanel(props: Props) {
       <h3>{zh ? "已识别的 AI" : "Recognized AIs"} ({agents.length})</h3>
         <div className="provider-cast">{agents.map((agent) => <div className={`recognized-agent${agent.hidden ? " is-hidden" : ""}`} key={agent.key}>
           <div className="recognized-controls"><span className="recognized-name">{online.has(agent.key) && <span className="online-dot" aria-label={zh ? "在线" : "Online"} />}{agent.name}</span>
-            <div className="recognized-appearance"><select aria-label={agent.name} value={agent.character} onChange={(event) => props.onKnownAgents({ ...props.knownAgents, [agent.key]: { ...agent, character: event.target.value as CharacterId } })}>{groups.map(([key, label, ids]) => <optgroup key={key} label={label}>{ids.map((id) => <option key={id} value={id}>{t.characters[id]}</option>)}</optgroup>)}</select>
+            <div className="recognized-appearance"><select aria-label={agent.name} value={agent.character} onChange={(event) => props.onKnownAgents({ ...props.knownAgents, [agent.key]: { ...agent, character: event.target.value as CharacterId } })}>{groups.map(([key, label, ids]) => <optgroup key={key} label={label}>{ids.map((id) => <option key={id} value={id}>{t.characters[id]}</option>)}</optgroup>)}{customCharacters.length > 0 && <optgroup label="自定义 / Custom">{customCharacters.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</optgroup>}</select>
               <button className="agent-visibility" aria-pressed={Boolean(agent.hidden)} aria-label={`${agent.hidden ? t.restoreAI : t.hideAI} ${agent.name}`} title={agent.hidden ? t.restoreAITitle : t.hideAITitle} onClick={() => props.onToggleHidden(agent.key)}>{agent.hidden ? t.hiddenAI : <span aria-hidden="true">👁</span>}</button>
             </div>
-            <span className="agent-palettes" role="group" aria-label={`${agent.name} ${t.palette}`}>{SKIN_IDS.map((id) => <button key={id} aria-label={`${agent.name}: ${t.palettes[agent.character][id]}`} aria-pressed={(agent.skin ?? props.skin) === id} style={{ background: getCharacterSkin(agent.character, id).fur }} onClick={() => props.onKnownAgents({ ...props.knownAgents, [agent.key]: { ...agent, skin: id } })} />)}</span>
+            <span className="agent-palettes" role="group" aria-label={`${agent.name} ${t.palette}`}>{SKIN_IDS.map((id) => <button key={id} aria-label={`${agent.name}: ${characterPalettes(agent.character, props.language)[id]}`} aria-pressed={(agent.skin ?? props.skin) === id} style={{ background: getCharacterSkin(agent.character, id).fur }} onClick={() => props.onKnownAgents({ ...props.knownAgents, [agent.key]: { ...agent, skin: id } })} />)}</span>
           </div>
           {!online.has(agent.key) && <button className="forget-agent" aria-label={zh ? `忘记 ${agent.name}` : `Forget ${agent.name}`} onClick={() => { const next = { ...props.knownAgents }; delete next[agent.key]; props.onKnownAgents(next); }}>×</button>}
         </div>)}</div>
