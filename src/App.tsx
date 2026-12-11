@@ -10,7 +10,7 @@ import { normalizeProvider, clampIntensity } from "./types/agent";
 import { CatStage } from "./components/CatStage";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { BossReportModal } from "./components/BossReportModal";
-import type { AgentSession, CatSkinId, CharacterId, DockMode, DetectedAgent } from "./types/agent";
+import type { AgentSession, CatSkinId, CharacterId, DockMode, DetectedAgent, AppVersionInfo, UpdateCheckResult } from "./types/agent";
 import { useLiveSessions } from "./hooks/useLiveSessions";
 import { useInteractiveRegions } from "./hooks/useInteractiveRegions";
 import { usePomodoro } from "./hooks/usePomodoro";
@@ -20,12 +20,30 @@ import { getInitialLanguage, persistLanguage, translations, waitingText } from "
 import { clampScale, compactWindowSize, deskCanvasSize, getInitialDock, persistDock, getInitialPalette, getInitialKnownAgents, getInitialScale, persistPalette, persistKnownAgents, persistScale, screenFitScale, getAgentKey, isAgentHidden, mergeKnownAgents, sessionAgent, setAgentHidden } from "./preferences";
 import { getInitialBanterEnabled, persistBanterEnabled, getInitialFollowKeyboard, persistFollowKeyboard } from "./preferences";
 import { getInitialMergeSameAgent, persistMergeSameAgent, getSlotAppearance, setSlotAppearance, deskGridDimensions, getInitialMaxCats, persistMaxCats, getInitialLayoutRows, persistLayoutRows, getInitialActiveOnly, persistActiveOnly } from "./preferences";
+import { getLastSeenBuildId, persistLastSeenBuildId, getInitialAutoCheckUpdate, persistAutoCheckUpdate } from "./preferences";
 
 import { clampOpacity, getInitialOpacity, persistOpacity, getInitialFlip, persistFlip, getInitialQuotaHud, persistQuotaHud, getInitialGlobalHotkeys, persistGlobalHotkeys, getInitialNotificationsEnabled, persistNotificationsEnabled, getInitialTrayStatus, persistTrayStatus } from "./preferences";
 
 export default function App() {
   const [language, setLanguage] = useState(getInitialLanguage);
   const t = translations[language];
+  const updateText = useRef(t);
+  updateText.current = t;
+  const [versionInfo, setVersionInfo] = useState<AppVersionInfo | null>(null);
+  const [availableUpdate, setAvailableUpdate] = useState<UpdateCheckResult | null>(null);
+  const [justUpdated, setJustUpdated] = useState(false);
+  const [autoCheckUpdate, setAutoCheckUpdate] = useState(getInitialAutoCheckUpdate);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const manualUpdatePending = useRef(false);
+  const updateRequest = useRef<Promise<UpdateCheckResult> | null>(null);
+  const fetchUpdate = useCallback(() => {
+    if (updateRequest.current) return updateRequest.current;
+    const request = invoke<UpdateCheckResult>("check_app_update");
+    updateRequest.current = request;
+    const clear = () => { if (updateRequest.current === request) updateRequest.current = null; };
+    void request.then(clear, clear);
+    return request;
+  }, []);
   const [character, setCharacter] = useState(getInitialCharacter);
   const [skin, setSkin] = useState(getInitialPalette);
   const [scale, setScale] = useState(getInitialScale);
@@ -83,6 +101,7 @@ export default function App() {
   useEffect(() => persistGlobalHotkeys(globalHotkeys), [globalHotkeys]);
   useEffect(() => persistNotificationsEnabled(notificationsEnabled), [notificationsEnabled]);
   useEffect(() => persistTrayStatus(trayStatus), [trayStatus]);
+  useEffect(() => persistAutoCheckUpdate(autoCheckUpdate), [autoCheckUpdate]);
   const live = useLiveSessions();
   const quota = useQuotaHud(quotaHud, live.sessions);
   useEffect(() => { setKnownAgents((current) => mergeKnownAgents(current, live.sessions.map(sessionAgent))); }, [live.sessions]);
@@ -132,6 +151,31 @@ export default function App() {
     if (notificationsEnabled && isTauri()) void invoke("send_system_notification", { title: `BossCat · ${t.pomodoro}`, body: t.coffeeBreak }).catch(() => {});
   });
   const notify = useCallback((message: string) => setToast(message), []);
+  useEffect(() => {
+    if (!isTauri()) return;
+    let disposed = false;
+    void invoke<AppVersionInfo>("get_app_version_info").then((info) => {
+      if (disposed || !info?.buildId) return;
+      setVersionInfo(info);
+      const lastSeen = getLastSeenBuildId();
+      if (lastSeen === info.buildId) return;
+      persistLastSeenBuildId(info.buildId);
+      if (lastSeen !== null) {
+        setJustUpdated(true);
+        notify(updateText.current.updated.replace("{version}", info.currentVersion).replace("{sha}", info.gitSha));
+      }
+    }).catch(() => { /* Version lookup must not interrupt the desktop. */ });
+    return () => { disposed = true; };
+  }, [notify]);
+
+  useEffect(() => {
+    if (!isTauri() || !autoCheckUpdate) return;
+    let disposed = false;
+    void fetchUpdate().then((result) => {
+      if (!disposed && result) setAvailableUpdate(result.hasUpdate ? result : null);
+    }).catch(() => { /* Only manual checks report network failures. */ });
+    return () => { disposed = true; };
+  }, [autoCheckUpdate, fetchUpdate]);
   const active = cats.find((cat) => cat.session.id === activeId) || cats[0];
   // Follow keys changes only the canvas input; live sessions and reports stay authoritative.
   const visualCats = followKeyboard && lastUserTyping && Date.now() - lastUserTyping.at < 1400
@@ -139,7 +183,7 @@ export default function App() {
     : cats;
   const banterKey = JSON.stringify(cats.map(({ session, character }) => [session.id, session.state, character]));
   const waitingKey = JSON.stringify(cats.map(({ session }) => [session.id, session.state === "waiting"]));
-  useInteractiveRegions(app, dock, [cats.length, renderedScale, settingsOpen, reportOpen, pomodoro.running, Boolean(toast), waitingKey, layoutRows, maxCats, activeOnly]);
+  useInteractiveRegions(app, dock, [cats.length, renderedScale, settingsOpen, reportOpen, pomodoro.running, Boolean(toast), waitingKey, justUpdated, availableUpdate?.latestVersion, layoutRows, maxCats, activeOnly]);
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -465,6 +509,25 @@ export default function App() {
     finally { setWindowBusy(false); }
   }
 
+  async function checkUpdate() {
+    if (!isTauri()) { notify(t.controlsDesktop); return; }
+    if (manualUpdatePending.current) return;
+    manualUpdatePending.current = true;
+    setCheckingUpdate(true);
+    try {
+      const result = await fetchUpdate();
+      setAvailableUpdate(result.hasUpdate ? result : null);
+      notify((result.hasUpdate ? updateText.current.updateAvailable : updateText.current.alreadyLatest).replace("{version}", result.hasUpdate ? result.latestVersion : result.currentVersion));
+    } catch (error) { notify(`${updateText.current.updateFailed}: ${String(error)}`); }
+    finally { manualUpdatePending.current = false; setCheckingUpdate(false); }
+  }
+
+  async function openUpdate() {
+    if (!isTauri()) { notify(t.controlsDesktop); return; }
+    try { await invoke<string>("open_update_url", { url: availableUpdate?.releaseUrl }); }
+    catch (error) { notify(`${t.openUpdateFailed}: ${String(error)}`); }
+  }
+
   return <main ref={app} style={{ "--grid-cols": String(grid.cols), "--canvas-width": `${Math.round(deskCanvasSize(dock).width * renderedScale)}px`, "--compact-height": `${compactWindowSize(renderedScale, cats.length, dock, layoutRows).height}px` } as CSSProperties} className={`boss-app dock-${dock}${layoutRows === "multi" && cats.length >= 3 ? " rows-multi" : ""}${settingsOpen || reportOpen ? " panel-open" : ""}`}>
     <div className="desk-shell" style={{ opacity }} ref={desk} onContextMenu={(event) => { event.preventDefault(); setReportOpen(false); setSettingsOpen((current) => !current); }} onPointerDown={(event) => {
       if (event.button !== 0 || (event.target as Element).closest(".cat-canvas-wrap, button") || !isTauri()) return;
@@ -483,8 +546,13 @@ export default function App() {
       </nav>
       <CatStage flip={flip} quotaBadges={quota.badges} language={language} live scale={renderedScale} dock={dock} cats={visualCats} reactions={reactions} onPet={petSession} idleDetail={live.sessions.length > 0 ? cats[0].session.detail : undefined} activeId={active.session.id} settingsOpen={settingsOpen} onDragEnd={settleDockAfterDrag} onSelect={setActiveId} onOpenSettings={(id) => { setActiveId(id); setReportOpen(false); setSettingsOpen(true); }} onFocusSession={(session) => void focusSession(session)} />
       {pomodoro.running && <button type="button" className="pomodoro-pill" aria-label={t.pomodoro} title={t.pomodoroToggleTitle} onClick={pomodoro.togglePause}>☕ {pomodoro.formatted}{pomodoro.paused ? " ⏸" : ""}</button>}
+      {(availableUpdate?.hasUpdate || (justUpdated && versionInfo)) && <button type="button" className={`desktop-update-button ${availableUpdate?.hasUpdate ? "has-update" : "just-updated"}`} title={(availableUpdate?.hasUpdate ? t.desktopUpdateTitle : t.desktopUpdatedTitle).replace("{version}", availableUpdate?.hasUpdate ? availableUpdate.latestVersion : versionInfo!.currentVersion)} onClick={() => {
+        if (availableUpdate?.hasUpdate) void openUpdate();
+        else { setJustUpdated(false); setReportOpen(false); setSettingsOpen(true); }
+      }}>{availableUpdate?.hasUpdate ? `↑ v${availableUpdate.latestVersion}` : `✨ v${versionInfo!.currentVersion}`}</button>}
     </div>
     {settingsOpen && <SettingsPanel opacity={opacity} onOpacity={(value) => setOpacity(clampOpacity(value))} flip={flip} onFlip={() => setFlip((current) => !current)} pomodoro={pomodoro}
+      versionInfo={versionInfo} availableUpdate={availableUpdate} checkingUpdate={checkingUpdate} onCheckUpdate={() => void checkUpdate()} onOpenUpdate={() => void openUpdate()} autoCheckUpdate={autoCheckUpdate} onAutoCheckUpdate={() => setAutoCheckUpdate((current) => !current)}
       quotaHud={quotaHud} onQuotaHud={() => setQuotaHud((current) => !current)} globalHotkeys={globalHotkeys} onGlobalHotkeys={() => setGlobalHotkeys((current) => !current)} notificationsEnabled={notificationsEnabled} onNotificationsEnabled={() => setNotificationsEnabled((current) => !current)} trayStatus={trayStatus} onTrayStatus={() => setTrayStatus((current) => !current)}
       onOpenReport={() => { setSettingsOpen(false); setReportOpen(true); }} language={language} scale={scale} dock={dock} onDock={updateDock} character={active.character} skin={active.skin} defaultSkin={skin} knownAgents={knownAgents} cats={cats} activeId={active.session.id} onSelect={setActiveId} sound={sound} pinned={alwaysOnTop} windowBusy={windowBusy} hookInfo={live.info} liveError={live.error}
       onScale={(value) => { setWheelScaling(false); if (scaleDragging) startScaleDrag(); setScale(clampScale(value)); }} onScaleDragStart={startScaleDrag} onScaleDragEnd={endScaleDrag} onCharacter={updateCharacter} onSkin={updateSkin} onKnownAgents={setKnownAgents} onToggleHidden={toggleHidden} onlineAgentKeys={live.sessions.map(getAgentKey)} onlineAgentCounts={onlineAgentCounts} mergeSameAgent={mergeSameAgent} onMergeSameAgent={setMergeSameAgent} maxCats={maxCats} onMaxCats={setMaxCats} layoutRows={layoutRows} onLayoutRows={setLayoutRows} activeOnly={activeOnly} onActiveOnly={setActiveOnly} onDeleteCustomCharacter={(id) => { setCharacter((current) => current === id ? "overtime-cat" : current); setKnownAgents((current) => fallbackCustomReferences(current, id)); }}

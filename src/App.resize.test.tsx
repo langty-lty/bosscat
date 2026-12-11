@@ -128,6 +128,125 @@ describe("compact toolbar", () => {
   });
 });
 
+describe("build reminders and release updates", () => {
+  const versionInfo = { currentVersion: "0.6.1", gitSha: "b7e513b", buildUnix: 1797014500, buildId: "0.6.1-b7e513b-1797014500", repoUrl: "https://github.com/test/bosscat" };
+  const currentRelease = { currentVersion: "0.6.1", latestVersion: "0.6.1", hasUpdate: false, releaseUrl: "https://github.com/test/bosscat/releases", buildId: versionInfo.buildId };
+  const newerRelease = { ...currentRelease, latestVersion: "0.7.0", hasUpdate: true, releaseUrl: "https://github.com/test/bosscat/releases/tag/v0.7.0" };
+  function storage(lastSeen: string | null, autoCheck = true, language = "en") {
+    const stored = new Map<string, string>([["bosscat.autoCheckUpdate", String(autoCheck)], ["bosscat.lang", language]]);
+    if (lastSeen !== null) stored.set("bosscat.lastSeenBuildId", lastSeen);
+    vi.stubGlobal("localStorage", { getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => stored.set(key, value), removeItem: (key: string) => stored.delete(key) });
+    return stored;
+  }
+  function backend(release = currentRelease, error?: string) {
+    vi.mocked(invoke).mockImplementation(async (command) => {
+      if (command === "get_app_version_info") return versionInfo;
+      if (command === "check_app_update") { if (error) throw Error(error); return release; }
+      if (command === "get_detected_agents") return [];
+      return false;
+    });
+  }
+  async function settled() { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); return render(); }
+  function badge(tree: ReturnType<typeof App>) {
+    return tree.props.children[0].props.children.find((node: any) => node?.props?.className?.startsWith("desktop-update-button"));
+  }
+  const checks = () => vi.mocked(invoke).mock.calls.filter(([command]) => command === "check_app_update");
+
+  it.each([null, versionInfo.buildId])("keeps first installation / unchanged build %s quiet and minimal", async (lastSeen) => {
+    const stored = storage(lastSeen); backend(); render();
+    const tree = await settled();
+    expect(stored.get("bosscat.lastSeenBuildId")).toBe(versionInfo.buildId);
+    expect(badge(tree)).toBeUndefined(); expect(tree.props.children[3]).toBe("");
+    expect(checks()).toHaveLength(1);
+    expect(settings(openSettings()).versionInfo).toEqual(versionInfo);
+  });
+  it.each(["en", "zh-CN"])("announces a changed local build once, keeps the badge after toast expiry, and acknowledges it in %s", async (language) => {
+    const stored = storage("0.6.1-earlier-build", true, language); backend(); render();
+    let tree = await settled();
+    expect(tree.props.children[3].props.children).toBe(language === "zh-CN" ? "✨ 已更新至最新版 v0.6.1 (b7e513b)" : "✨ Updated to v0.6.1 (b7e513b)");
+    expect(stored.get("bosscat.lastSeenBuildId")).toBe(versionInfo.buildId);
+    expect(badge(tree).props.children).toBe("✨ v0.6.1");
+    expect(badge(tree).props.className).toContain("just-updated");
+    expect(vi.mocked(useInteractiveRegions).mock.lastCall?.[2]).toContain(true);
+    vi.advanceTimersByTime(3800); tree = render();
+    expect(tree.props.children[3]).toBe(""); expect(badge(tree)).toBeDefined();
+    badge(tree).props.onClick(); tree = render();
+    expect(badge(tree)).toBeUndefined(); expect(settings(tree).versionInfo).toEqual(versionInfo);
+    settings(tree).onLanguage(); render(); await settled();
+    expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === "get_app_version_info")).toHaveLength(1);
+    hooks.slots.forEach((slot) => slot?.cleanup?.()); hooks.slots = []; hooks.pending = [];
+    render(); tree = await settled();
+    expect(badge(tree)).toBeUndefined(); expect(tree.props.children[3]).toBe("");
+  });
+  it("prioritizes a newer remote release over the just-updated badge and opens its release page", async () => {
+    storage("older-local-build"); backend(newerRelease); render();
+    let tree = await settled();
+    expect(badge(tree).props.children).toBe("↑ v0.7.0");
+    expect(badge(tree).props.className).toContain("has-update");
+    badge(tree).props.onClick(); await settled();
+    expect(invoke).toHaveBeenCalledWith("open_update_url", { url: newerRelease.releaseUrl });
+    expect(tree.props.children[1]).toBe(false);
+    tree = openSettings(); expect(settings(tree).availableUpdate).toEqual(newerRelease);
+    settings(tree).onOpenUpdate(); await settled();
+    expect(invoke).toHaveBeenCalledWith("open_update_url", { url: newerRelease.releaseUrl });
+    expect(vi.mocked(useInteractiveRegions).mock.lastCall?.[2]).toContain("0.7.0");
+  });
+  it.each(["en", "zh-CN"])("reports current, available and failed manual checks in %s", async (language) => {
+    storage(versionInfo.buildId, false, language); backend();
+    let tree = openSettings(); tree = await settled();
+    expect(checks()).toHaveLength(0);
+    settings(tree).onCheckUpdate(); tree = await settled();
+    expect(tree.props.children[3].props.children).toBe(language === "zh-CN" ? "✓ 当前已是最新版本 v0.6.1" : "✓ Already up to date v0.6.1");
+    expect(settings(tree).checkingUpdate).toBe(false);
+    expect(badge(tree)).toBeUndefined();
+    backend(newerRelease); settings(tree).onCheckUpdate(); tree = await settled();
+    expect(tree.props.children[3].props.children).toBe(language === "zh-CN" ? "发现新版本 v0.7.0" : "New version v0.7.0 available");
+    expect(badge(tree).props.children).toBe("↑ v0.7.0");
+    backend(currentRelease, "offline"); settings(tree).onCheckUpdate(); tree = await settled();
+    expect(tree.props.children[3].props.children).toContain(language === "zh-CN" ? "检查更新失败" : "Update check failed");
+    expect(tree.props.children[3].props.children).toContain("offline");
+    expect(settings(tree).checkingUpdate).toBe(false);
+    expect(badge(tree).props.children).toBe("↑ v0.7.0");
+  });
+  it("silences automatic failures and persists the automatic-check switch", async () => {
+    const stored = storage(versionInfo.buildId); backend(currentRelease, "offline"); render();
+    let tree = await settled();
+    expect(tree.props.children[3]).toBe(""); expect(badge(tree)).toBeUndefined(); expect(checks()).toHaveLength(1);
+    tree = openSettings(); settings(tree).onAutoCheckUpdate(); tree = render();
+    expect(settings(tree).autoCheckUpdate).toBe(false); expect(stored.get("bosscat.autoCheckUpdate")).toBe("false");
+    backend(newerRelease); settings(tree).onAutoCheckUpdate(); render(); tree = await settled();
+    expect(stored.get("bosscat.autoCheckUpdate")).toBe("true"); expect(badge(tree).props.children).toBe("↑ v0.7.0");
+  });
+  it("shares an in-flight automatic check and blocks repeated manual clicks", async () => {
+    storage(versionInfo.buildId); backend();
+    let finish = (_result: typeof currentRelease) => {};
+    vi.mocked(invoke).mockImplementation((command) => {
+      if (command === "check_app_update") return new Promise((resolve) => { finish = resolve; });
+      return Promise.resolve(command === "get_app_version_info" ? versionInfo : command === "get_detected_agents" ? [] : false);
+    });
+    let tree = openSettings();
+    settings(tree).onCheckUpdate(); settings(tree).onCheckUpdate(); tree = render();
+    expect(settings(tree).checkingUpdate).toBe(true); expect(checks()).toHaveLength(1);
+    finish(newerRelease); tree = await settled();
+    expect(settings(tree).checkingUpdate).toBe(false); expect(checks()).toHaveLength(1);
+    expect(tree.props.children[3].props.children).toBe("New version v0.7.0 available");
+  });
+  it("reports failed release-page opening without clearing the release badge", async () => {
+    storage(versionInfo.buildId); backend(newerRelease); render();
+    let tree = await settled();
+    vi.mocked(invoke).mockRejectedValueOnce(Error("denied"));
+    badge(tree).props.onClick(); tree = await settled();
+    expect(tree.props.children[3].props.children).toContain("Could not open update page");
+    expect(tree.props.children[3].props.children).toContain("denied"); expect(badge(tree)).toBeDefined();
+  });
+  it("does not run desktop update commands in browser mode", async () => {
+    storage("older-build"); backend(newerRelease); vi.mocked(isTauri).mockReturnValue(false);
+    let tree = openSettings(); settings(tree).onCheckUpdate(); settings(tree).onOpenUpdate(); tree = await settled();
+    expect(invoke).not.toHaveBeenCalled(); expect(badge(tree)).toBeUndefined();
+    expect(tree.props.children[3].props.children).toBe("Window controls are available in the desktop app.");
+  });
+});
+
 describe("steady scale controls", () => {
   it("persists merging, shows the busiest session, passes raw online counts and resizes the crew", () => {
     hooks.sessions = [createCat("b", "codex", "waiting").session, createCat("a", "codex", "coding").session, createCat("dsh", "dsh").session];
@@ -211,12 +330,12 @@ describe("steady scale controls", () => {
   });
   it("passes layout, waiting-session and toast changes to interactive region measurement", () => {
     let tree = openSettings();
-    expect(useInteractiveRegions).toHaveBeenLastCalledWith(tree.props.ref, "free", [1, 1, true, false, false, false, '[["bosscat-idle",false]]', "single", 8, false]);
+    expect(useInteractiveRegions).toHaveBeenLastCalledWith(tree.props.ref, "free", [1, 1, true, false, false, false, '[["bosscat-idle",false]]', false, undefined, "single", 8, false]);
     hooks.sessions = [createCat("approval", "codex", "waiting").session];
     tree = render();
     settings(tree).onNotify("Updated");
     tree = render();
-    expect(useInteractiveRegions).toHaveBeenLastCalledWith(tree.props.ref, "free", [1, 1, true, false, false, true, '[["approval",true]]', "single", 8, false]);
+    expect(useInteractiveRegions).toHaveBeenLastCalledWith(tree.props.ref, "free", [1, 1, true, false, false, true, '[["approval",true]]', false, undefined, "single", 8, false]);
   });
   it.each(DOCK_MODES.filter((dock) => dock !== "free"))("snaps %s immediately and opens Settings inward", (dock) => {
     let tree = openSettings();

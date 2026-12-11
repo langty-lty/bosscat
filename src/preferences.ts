@@ -174,6 +174,18 @@ export const getInitialNotificationsEnabled = () => readBooleanPreference("bossc
 export const persistNotificationsEnabled = (enabled: boolean) => persistBooleanPreference("bosscat.notifications", enabled);
 export const getInitialTrayStatus = () => readBooleanPreference("bosscat.trayStatus", true);
 export const persistTrayStatus = (enabled: boolean) => persistBooleanPreference("bosscat.trayStatus", enabled);
+export const getInitialAutoCheckUpdate = () => readBooleanPreference("bosscat.autoCheckUpdate", true);
+export const persistAutoCheckUpdate = (enabled: boolean) => persistBooleanPreference("bosscat.autoCheckUpdate", enabled);
+
+export function getLastSeenBuildId(): string | null {
+  try { return localStorage.getItem("bosscat.lastSeenBuildId") || null; }
+  catch { return null; }
+}
+
+export function persistLastSeenBuildId(buildId: string) {
+  try { localStorage.setItem("bosscat.lastSeenBuildId", buildId); }
+  catch { /* Version details still work when storage is unavailable. */ }
+}
 
 export function getInitialKnownAgents(): KnownAgentRegistry {
   try {

@@ -3,13 +3,16 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { POMODORO_PRESETS, type usePomodoro } from "../hooks/usePomodoro";
 import { SKIN_IDS } from "../cat/skins";
 import { getCharacterSkin } from "../cat/characters";
-import { DOCK_MODES, type DockMode, MASCOT_CHARACTER_IDS, AI_GIRL_CHARACTER_IDS, normalizeProvider, type CatSkinId, type CharacterId, type HookConnectionInfo } from "../types/agent";
+import { DOCK_MODES, type DockMode, MASCOT_CHARACTER_IDS, AI_GIRL_CHARACTER_IDS, normalizeProvider, type CatSkinId, type CharacterId, type HookConnectionInfo, type AppVersionInfo, type UpdateCheckResult } from "../types/agent";
 import { translations, type Language } from "../i18n";
 import { getAgentKey, getSlotAppearance, LAYOUT_ROW_MODES, MAX_CATS_OPTIONS, MAX_DESK_CATS, mergeKnownAgents, removeSlotAppearance, setSlotAppearance, type KnownAgentRegistry, type LayoutRows, type MaxCats } from "../preferences";
 import type { DemoCat } from "../demo/scenarios";
 import { characterPackFilename, serializeCharacterPack, importCharacterPackJson, type CustomCharacter, characterPalettes, deleteCustomCharacter, fallbackCustomReferences, getCustomCharacters, isCustomCharacterId, MAX_CUSTOM_CHARACTERS, prepareCustomPngDataUrl, saveCustomCharacter } from "../cat/customCharacters";
 
 interface Props {
+  versionInfo?: AppVersionInfo | null; availableUpdate?: UpdateCheckResult | null; checkingUpdate?: boolean;
+  onCheckUpdate?: () => void; onOpenUpdate?: () => void;
+  autoCheckUpdate?: boolean; onAutoCheckUpdate?: () => void;
   onOpenReport?: () => void;
   opacity?: number; onOpacity?: (opacity: number) => void; flip?: boolean; onFlip?: () => void;
   pomodoro?: ReturnType<typeof usePomodoro>;
@@ -113,7 +116,14 @@ export function SettingsPanel(props: Props) {
     } catch (error) { props.onNotify(String(error)); }
   }
   return <aside className="settings-panel" ref={panel} role="dialog" aria-labelledby="settings-title" tabIndex={-1} onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); props.onClose(); } }}>
-    <header className="settings-header"><h2 id="settings-title">{t.settings}</h2><div className="settings-header-actions">{props.onOpenReport && <button type="button" className="header-report-button" onClick={props.onOpenReport} title={t.reportTitle}>{t.report}</button>}<button className="icon-button" onClick={props.onClose} aria-label={zh ? "关闭设置" : "Close settings"}>×</button></div></header>
+    <header className="settings-header">
+      <div className="settings-heading"><h2 id="settings-title">{t.settings}</h2>{props.versionInfo && <span className="version-badge" title={`v${props.versionInfo.currentVersion} · ${props.versionInfo.gitSha} · ${props.versionInfo.buildId}`}>v{props.versionInfo.currentVersion}</span>}</div>
+      <div className="settings-header-actions">
+        {props.onOpenReport && <button type="button" className="header-report-button" onClick={props.onOpenReport} title={t.reportTitle}>{t.report}</button>}
+        <button type="button" className={`header-update-button${props.availableUpdate?.hasUpdate ? " has-update" : ""}`} disabled={props.checkingUpdate} aria-busy={props.checkingUpdate ?? false} title={props.checkingUpdate ? t.checkingUpdate : undefined} onClick={props.availableUpdate?.hasUpdate ? props.onOpenUpdate : props.onCheckUpdate}>{props.checkingUpdate ? "…" : props.availableUpdate?.hasUpdate ? `↑ ${t.update} v${props.availableUpdate.latestVersion}` : `↻ ${t.checkUpdate}`}</button>
+        <button className="icon-button" onClick={props.onClose} aria-label={zh ? "关闭设置" : "Close settings"}>×</button>
+      </div>
+    </header>
     <div className="settings-tabs" role="tablist" aria-label={t.settings} onKeyDown={(event) => {
       const index = tabs.indexOf(tab);
       const next = event.key === "ArrowRight" ? (index + 1) % 4 : event.key === "ArrowLeft" ? (index + 3) % 4 : event.key === "Home" ? 0 : event.key === "End" ? 3 : -1;
@@ -139,17 +149,17 @@ export function SettingsPanel(props: Props) {
     </section>}
     {tab === "layout" && <section className="settings-section">
       <div className="setting-row"><label htmlFor="pet-scale">{zh ? "尺寸" : "Size"}</label><output htmlFor="pet-scale">{Math.round(props.scale * 100)}%</output></div>
-      <div className="size-presets">{[[0.55, zh ? "迷你" : "Mini"], [0.75, zh ? "小" : "Small"], [1, zh ? "中" : "Medium"], [1.3, zh ? "大" : "Large"]].map(([scale, label]) => <button key={scale} aria-pressed={Math.abs(props.scale - Number(scale)) < 0.005} onClick={() => props.onScale(Number(scale))}>{label} <span>{Number(scale) * 100}%</span></button>)}</div>
+      <div className="size-presets">{[[0.55, zh ? "迷你" : "Mini"], [0.75, zh ? "小" : "Small"], [1, zh ? "中" : "Medium"], [1.3, zh ? "大" : "Large"]].map(([scale, label]) => <button key={scale} aria-pressed={Math.abs(props.scale - Number(scale)) < 0.005} onClick={() => props.onScale(Number(scale))}>{label} <span>{Math.round(Number(scale) * 100)}%</span></button>)}</div>
       <input id="pet-scale" className="scale-slider" aria-label={zh ? "尺寸" : "Size"} type="range" min="35" max="160" value={Math.round(props.scale * 100)} onPointerDown={props.onScaleDragStart} onPointerUp={props.onScaleDragEnd} onPointerCancel={props.onScaleDragEnd} onLostPointerCapture={props.onScaleDragEnd} onMouseUp={props.onScaleDragEnd} onBlur={props.onScaleDragEnd} onChange={(event) => props.onScale(Number(event.target.value) / 100)} />
       <div className="setting-row"><label htmlFor="pet-opacity">{t.opacity}</label><output htmlFor="pet-opacity">{Math.round((props.opacity ?? 1) * 100)}%</output></div>
       <input id="pet-opacity" className="scale-slider" aria-label={t.opacity} type="range" min="30" max="100" value={Math.round((props.opacity ?? 1) * 100)} onChange={(event) => props.onOpacity?.(Number(event.target.value) / 100)} />
-      <button type="button" className="flip-switch" role="switch" aria-checked={props.flip ?? false} onClick={props.onFlip}>{t.flip}<span aria-hidden="true">{props.flip ? "●" : "○"}</span></button>
-      <div className="pomodoro-controls" role="group" aria-label={t.pomodoro}><span>☕ {t.pomodoro}</span><div>{props.pomodoro?.running ? <><output>☕ {props.pomodoro.formatted}</output><button type="button" onClick={props.pomodoro.togglePause}>{props.pomodoro.paused ? t.resume : t.pause}</button><button type="button" onClick={props.pomodoro.reset}>{t.pomodoroReset}</button></> : POMODORO_PRESETS.map((minutes) => <button type="button" key={minutes} onClick={() => props.pomodoro?.start(minutes)}>{minutes}m</button>)}</div></div>
-      <div className="dock-control"><label>{zh ? "停靠位置" : "Dock"}</label><div className="dock-pills" role="group" aria-label={zh ? "停靠位置" : "Dock"}>{DOCK_MODES.map((mode, i) => <button key={mode} aria-pressed={(props.dock ?? "free") === mode} onClick={() => props.onDock?.(mode)}>{(zh ? ["自由", "贴底", "贴顶", "贴左", "贴右"] : ["Free", "Bottom", "Top", "Left", "Right"])[i]}</button>)}</div></div>
       <div className="layout-options">
         <div><label>{t.layoutRows}</label><div className="layout-row-pills" role="group" aria-label={t.layoutRows}>{LAYOUT_ROW_MODES.map((mode) => <button key={mode} aria-pressed={(props.layoutRows ?? "single") === mode} onClick={() => props.onLayoutRows?.(mode)}>{t.rowModes[mode]}</button>)}</div></div>
         <div><label>{t.maxCats}</label><div className="max-cats-pills" role="group" aria-label={t.maxCats}>{MAX_CATS_OPTIONS.map((count) => <button key={count} aria-pressed={(props.maxCats ?? MAX_DESK_CATS) === count} onClick={() => props.onMaxCats?.(count)}>{count}{zh ? " 只" : ""}</button>)}</div></div>
       </div>
+      <button type="button" className="flip-switch" role="switch" aria-checked={props.flip ?? false} onClick={props.onFlip}>{t.flip}<span aria-hidden="true">{props.flip ? "●" : "○"}</span></button>
+      <div className="dock-control"><label>{zh ? "停靠位置" : "Dock"}</label><div className="dock-pills" role="group" aria-label={zh ? "停靠位置" : "Dock"}>{DOCK_MODES.map((mode, i) => <button key={mode} aria-pressed={(props.dock ?? "free") === mode} onClick={() => props.onDock?.(mode)}>{(zh ? ["自由", "贴底", "贴顶", "贴左", "贴右"] : ["Free", "Bottom", "Top", "Left", "Right"])[i]}</button>)}</div></div>
+      <div className="pomodoro-controls" role="group" aria-label={t.pomodoro}><span>☕ {t.pomodoro}</span><div>{props.pomodoro?.running ? <><output>☕ {props.pomodoro.formatted}</output><button type="button" onClick={props.pomodoro.togglePause}>{props.pomodoro.paused ? t.resume : t.pause}</button><button type="button" onClick={props.pomodoro.reset}>{t.pomodoroReset}</button></> : POMODORO_PRESETS.map((minutes) => <button type="button" key={minutes} onClick={() => props.pomodoro?.start(minutes)}>{minutes}m</button>)}</div></div>
     </section>}
     {tab === "ais" && <section className="settings-section">
       <h3>{zh ? "已识别的 AI" : "Recognized AIs"} ({agents.length})</h3>
@@ -161,27 +171,30 @@ export function SettingsPanel(props: Props) {
           const slots = slotOptions.filter((slot) => Object.hasOwn(agent.slots ?? {}, String(slot)) || (props.onlineAgentCounts?.[agent.key] ?? 0) >= slot);
           const nextSlot = slotOptions.find((slot) => !Object.hasOwn(agent.slots ?? {}, String(slot)));
           return <div className={`recognized-agent${agent.hidden ? " is-hidden" : ""}`} key={agent.key}>
-          <div className="recognized-controls"><span className="recognized-name">{online.has(agent.key) && <span className="online-dot" aria-label={zh ? "在线" : "Online"} />}{agent.name}</span>
-            <div className="recognized-appearance"><select aria-label={agent.name} value={agent.character} onChange={(event) => props.onKnownAgents({ ...props.knownAgents, [agent.key]: { ...agent, character: event.target.value as CharacterId } })}>{groups.map(([key, label, ids]) => <optgroup key={key} label={label}>{ids.map((id) => <option key={id} value={id}>{t.characters[id]}</option>)}</optgroup>)}{customCharacters.length > 0 && <optgroup label="自定义 / Custom">{customCharacters.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</optgroup>}</select>
-              <button className="agent-visibility" aria-pressed={Boolean(agent.hidden)} aria-label={`${agent.hidden ? t.restoreAI : t.hideAI} ${agent.name}`} title={agent.hidden ? t.restoreAITitle : t.hideAITitle} onClick={() => props.onToggleHidden(agent.key)}>{agent.hidden ? t.hiddenAI : <span aria-hidden="true">👁</span>}</button>
+          <div className="agent-card-header">
+            <span className="recognized-name">{online.has(agent.key) && <span className="online-dot" aria-label={zh ? "在线" : "Online"} />}{agent.name}</span>
+            <div className="agent-card-actions">
+              {!props.mergeSameAgent && nextSlot && <button className="add-agent-slot" aria-label={t.addAgentSlot.replace("{name}", `${agent.name} ${nextSlot}`)} onClick={() => props.onKnownAgents(setSlotAppearance(props.knownAgents, agent, nextSlot, {}))}>{t.addAgentSlotButton}</button>}
+              <button className="agent-visibility" aria-pressed={Boolean(agent.hidden)} aria-label={`${agent.hidden ? t.restoreAI : t.hideAI} ${agent.name}`} title={agent.hidden ? t.restoreAITitle : t.hideAITitle} onClick={() => props.onToggleHidden(agent.key)}>{agent.hidden ? t.hiddenAI : <svg aria-hidden="true" focusable="false" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M1.5 8s2.3-4.5 6.5-4.5S14.5 8 14.5 8s-2.3 4.5-6.5 4.5S1.5 8 1.5 8Z" /><circle cx="8" cy="8" r="1.8" /></svg>}</button>
+              {!online.has(agent.key) && <button className="forget-agent" aria-label={zh ? `忘记 ${agent.name}` : `Forget ${agent.name}`} onClick={() => { const next = { ...props.knownAgents }; delete next[agent.key]; props.onKnownAgents(next); }}>×</button>}
             </div>
+          </div>
+          <div className="recognized-controls">
+            <div className="recognized-appearance"><select aria-label={agent.name} value={agent.character} onChange={(event) => props.onKnownAgents({ ...props.knownAgents, [agent.key]: { ...agent, character: event.target.value as CharacterId } })}>{groups.map(([key, label, ids]) => <optgroup key={key} label={label}>{ids.map((id) => <option key={id} value={id}>{t.characters[id]}</option>)}</optgroup>)}{customCharacters.length > 0 && <optgroup label="自定义 / Custom">{customCharacters.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</optgroup>}</select></div>
             <span className="agent-palettes" role="group" aria-label={`${agent.name} ${t.palette}`}>{SKIN_IDS.map((id) => <button key={id} aria-label={`${agent.name}: ${characterPalettes(agent.character, props.language)[id]}`} aria-pressed={(agent.skin ?? props.defaultSkin ?? props.skin) === id} style={{ background: getCharacterSkin(agent.character, id).fur }} onClick={() => props.onKnownAgents({ ...props.knownAgents, [agent.key]: { ...agent, skin: id } })} />)}</span>
           </div>
-          {!online.has(agent.key) && <button className="forget-agent" aria-label={zh ? `忘记 ${agent.name}` : `Forget ${agent.name}`} onClick={() => { const next = { ...props.knownAgents }; delete next[agent.key]; props.onKnownAgents(next); }}>×</button>}
-          {!props.mergeSameAgent && <div className="agent-slot-rows">
+          {!props.mergeSameAgent && slots.length > 0 && <div className="agent-slot-rows">
             {slots.map((slot) => {
               const appearance = getSlotAppearance(props.knownAgents, agent.key, slot);
               const name = `${agent.name} ${slot}`;
               const saved = Object.hasOwn(agent.slots ?? {}, String(slot));
               return <div className="agent-slot-row" key={slot}>
-                <span className="recognized-name" title={name}>{name}</span>
-                <div className="recognized-appearance"><select aria-label={name} value={appearance.character} onChange={(event) => props.onKnownAgents(setSlotAppearance(props.knownAgents, agent, slot, { character: event.target.value as CharacterId }))}>{groups.map(([key, label, ids]) => <optgroup key={key} label={label}>{ids.map((id) => <option key={id} value={id}>{t.characters[id]}</option>)}</optgroup>)}{customCharacters.length > 0 && <optgroup label="自定义 / Custom">{customCharacters.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</optgroup>}</select>
-                  {saved && <button className="remove-agent-slot" aria-label={t.removeAgentSlot.replace("{name}", name)} title={t.removeAgentSlot.replace("{name}", name)} onClick={() => props.onKnownAgents(removeSlotAppearance(props.knownAgents, agent.key, slot))}>×</button>}
-                </div>
+                <span className="recognized-name" title={name}>#{slot}</span>
+                <div className="recognized-appearance"><select aria-label={name} value={appearance.character} onChange={(event) => props.onKnownAgents(setSlotAppearance(props.knownAgents, agent, slot, { character: event.target.value as CharacterId }))}>{groups.map(([key, label, ids]) => <optgroup key={key} label={label}>{ids.map((id) => <option key={id} value={id}>{t.characters[id]}</option>)}</optgroup>)}{customCharacters.length > 0 && <optgroup label="自定义 / Custom">{customCharacters.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</optgroup>}</select></div>
                 <span className="agent-palettes" role="group" aria-label={`${name} ${t.palette}`}>{SKIN_IDS.map((id) => <button key={id} aria-label={`${name}: ${characterPalettes(appearance.character, props.language)[id]}`} aria-pressed={(appearance.skin ?? props.defaultSkin ?? props.skin) === id} style={{ background: getCharacterSkin(appearance.character, id).fur }} onClick={() => props.onKnownAgents(setSlotAppearance(props.knownAgents, agent, slot, { skin: id }))} />)}</span>
+                {saved && <button className="remove-agent-slot" aria-label={t.removeAgentSlot.replace("{name}", name)} title={t.removeAgentSlot.replace("{name}", name)} onClick={() => props.onKnownAgents(removeSlotAppearance(props.knownAgents, agent.key, slot))}>×</button>}
               </div>;
             })}
-            {nextSlot && <button className="add-agent-slot" aria-label={t.addAgentSlot.replace("{name}", `${agent.name} ${nextSlot}`)} onClick={() => props.onKnownAgents(setSlotAppearance(props.knownAgents, agent, nextSlot, {}))}>{t.addAgentSlotButton}</button>}
           </div>}
         </div>;
         })}</div>
@@ -202,6 +215,7 @@ export function SettingsPanel(props: Props) {
           [t.globalHotkeys, t.globalHotkeysTitle, props.globalHotkeys ?? true, props.onGlobalHotkeys],
           [t.notifications, t.notificationsTitle, props.notificationsEnabled ?? true, props.onNotificationsEnabled],
           [t.trayStatus, t.trayStatusTitle, props.trayStatus ?? true, props.onTrayStatus],
+          [t.autoCheckUpdate, t.autoCheckUpdateTitle, props.autoCheckUpdate ?? true, props.onAutoCheckUpdate],
         ] as const).map(([label, title, enabled, onClick]) => <button type="button" key={label} role="switch" aria-checked={enabled} title={title} onClick={onClick}>{label}<span aria-hidden="true">{enabled ? "●" : "○"}</span></button>)}
         <button onClick={props.onLanguage} aria-label={t.language}>中 / EN</button>
         <button disabled={props.windowBusy} onClick={props.onReset}>{t.reset}</button>

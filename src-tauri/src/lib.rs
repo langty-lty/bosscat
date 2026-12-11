@@ -8,6 +8,7 @@ mod presence;
 mod report;
 mod server;
 mod state;
+mod updater;
 mod usage;
 mod watcher;
 
@@ -114,6 +115,23 @@ pub(crate) fn format_tray_status(
         }
     }
     (title, tooltip)
+}
+
+#[tauri::command]
+fn get_app_version_info() -> updater::AppVersionInfo {
+    updater::version_info()
+}
+
+#[tauri::command]
+async fn check_app_update() -> Result<updater::UpdateCheckResult, String> {
+    tauri::async_runtime::spawn_blocking(updater::check_github_update)
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+fn open_update_url(url: Option<String>) -> Result<String, String> {
+    updater::open_update_page(url.as_deref())
 }
 
 #[tauri::command]
@@ -603,6 +621,9 @@ fn reset_window_position(window: WebviewWindow) -> Result<(), String> {
 pub fn run() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
+            get_app_version_info,
+            check_app_update,
+            open_update_url,
             get_autostart,
             set_autostart,
             set_follow_keyboard,

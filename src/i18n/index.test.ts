@@ -6,6 +6,14 @@ import { detectLanguage, getInitialLanguage, localizeDetail, persistLanguage, tr
 afterEach(() => vi.unstubAllGlobals());
 
 describe("app language", () => {
+  it.each(["en", "zh-CN"] as const)("formats update prompts and release links in %s", (language) => {
+    const t = translations[language];
+    expect(t.updated.replace("{version}", "0.6.1").replace("{sha}", "b7e513b")).toBe(language === "zh-CN" ? "✨ 已更新至最新版 v0.6.1 (b7e513b)" : "✨ Updated to v0.6.1 (b7e513b)");
+    for (const template of [t.updateAvailable, t.alreadyLatest, t.desktopUpdateTitle, t.desktopUpdatedTitle]) {
+      const message = template.replace("{version}", "0.7.0");
+      expect(message).toContain("v0.7.0"); expect(message).not.toMatch(/\{.+\}/);
+    }
+  });
   it.each([[null, "zh-CN", "zh-CN"], [null, "ZH-TW", "zh-CN"], [null, "en-US", "en"], [null, "fr", "en"], ["en", "zh-CN", "en"], ["zh-CN", "en", "zh-CN"], ["invalid", "zh-HK", "zh-CN"]])("resolves saved %s and locale %s", (saved, locale, expected) => {
     expect(detectLanguage(saved, locale!)).toBe(expected);
   });

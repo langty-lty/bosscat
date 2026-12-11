@@ -47,6 +47,10 @@ describe("tight canvas regions", () => {
 });
 
 describe("interactive region collection", () => {
+  it.each([false, true])("keeps the desktop update badge clickable with four-pixel padding, toolbar visible=%s", (toolbarVisible) => {
+    const { root } = fixture(element(".desktop-update-button", { x: 280, y: 90, width: 70, height: 22 }));
+    expect(collectInteractiveRegions(root, "free", toolbarVisible)).toEqual([{ x: 276, y: 86, width: 78, height: 30 }]);
+  });
   it("keeps the running coffee timer clickable outside canvas bounds", () => {
     const rect = { x: 310, y: 100, width: 65, height: 22 };
     const { root } = fixture(element(".pomodoro-pill", rect));

@@ -39,7 +39,7 @@ function panel(overrides: Partial<Parameters<typeof SettingsPanel>[0]> = {}, tab
     language: "en" as const, scale: 1, dock: "right" as const, onDock: vi.fn(), character: "whale" as const, skin: "tuxedo" as const,
     knownAgents: recognized, onlineAgentKeys: ["dsh"], sound: false, pinned: true, windowBusy: false, liveError: "",
     cats: [createCat("first", "gemini"), createCat("second", "codex")], activeId: "second", onSelect: vi.fn(),
-    onQuotaHud: vi.fn(), onGlobalHotkeys: vi.fn(), onNotificationsEnabled: vi.fn(), onTrayStatus: vi.fn(),
+    onQuotaHud: vi.fn(), onGlobalHotkeys: vi.fn(), onNotificationsEnabled: vi.fn(), onTrayStatus: vi.fn(), onAutoCheckUpdate: vi.fn(),
     banterEnabled: true, followKeyboard: true, autostart: false, ghostMode: false,
     onBanter: vi.fn(), onFollowKeyboard: vi.fn(), onAutostart: vi.fn(), onGhostMode: vi.fn(),
     onScale: vi.fn(), onScaleDragStart: vi.fn(), onScaleDragEnd: vi.fn(), onCharacter: vi.fn(), onSkin: vi.fn(),
@@ -53,6 +53,42 @@ function panel(overrides: Partial<Parameters<typeof SettingsPanel>[0]> = {}, tab
 }
 
 describe("compact settings pages", () => {
+  it.each(["en", "zh-CN"] as const)("keeps slot-free AI cards compact with header actions and a monochrome visibility icon in %s", (language) => {
+    const { tree } = panel({ language, mergeSameAgent: false }, "ais");
+    const rows = byClass(tree, "provider-cast").props.children;
+    for (const row of rows) {
+      const name = row.key === "dsh" ? "DSH" : "WorkBuddy";
+      const actions = byClass(byClass(row, "agent-card-header"), "agent-card-actions");
+      expect(byClass(row, "agent-slot-rows")).toBeUndefined();
+      expect(byLabel(actions, translations[language].addAgentSlot.replace("{name}", `${name} 2`))).toBeDefined();
+      const visibility = byLabel(actions, `${translations[language].hideAI} ${name}`);
+      expect(visibility.props["aria-pressed"]).toBe(false);
+      expect(find(visibility, (node) => node.type === "svg").props).toMatchObject({ width: "13", height: "13", stroke: "currentColor", fill: "none", "aria-hidden": "true" });
+      const controls = byClass(row, "recognized-controls");
+      expect(byLabel(controls, name).type).toBe("select");
+      expect(byClass(controls, "agent-palettes").props.children).toHaveLength(4);
+      const forgetLabel = language === "zh-CN" ? `忘记 ${name}` : `Forget ${name}`;
+      expect(Boolean(byLabel(actions, forgetLabel))).toBe(row.key !== "dsh");
+    }
+    expect(nodes(tree).some((node) => node.props?.children === "👁")).toBe(false);
+  });
+  it("shows saved and live subslots in their own rows and leaves slot-free cards without a separator", () => {
+    const known = setSlotAppearance(recognized, recognized.dsh, 2, { character: "lobster", skin: "sakura" });
+    const { tree } = panel({ knownAgents: known, onlineAgentCounts: { dsh: 3 }, mergeSameAgent: false }, "ais");
+    const [dsh, workbuddy] = byClass(tree, "provider-cast").props.children;
+    const slots = byClass(dsh, "agent-slot-rows").props.children;
+    expect(slots).toHaveLength(2);
+    slots.forEach((row: any, index: number) => {
+      const name = `DSH ${index + 2}`;
+      expect(byClass(row, "recognized-name").props).toMatchObject({ title: name, children: ["#", index + 2] });
+      expect(byLabel(row, name).type).toBe("select");
+      expect(byClass(row, "agent-palettes").props.children).toHaveLength(4);
+      expect(byClass(row, "add-agent-slot")).toBeUndefined();
+      expect(Boolean(byLabel(row, translations.en.removeAgentSlot.replace("{name}", name)))).toBe(index === 0);
+    });
+    expect(byClass(workbuddy, "agent-slot-rows")).toBeUndefined();
+    expect(byClass(byClass(dsh, "agent-card-actions"), "add-agent-slot")).toBeDefined();
+  });
   it.each(["en", "zh-CN"] as const)("toggles one pet per AI without discarding saved slot appearances in %s", (language) => {
     const known = setSlotAppearance(recognized, { key: "dsh", name: "DSH" }, 2, { character: "lobster", skin: "sakura" });
     const onMergeSameAgent = vi.fn();
@@ -97,6 +133,7 @@ describe("compact settings pages", () => {
     expect(byLabel(render(), t.addAgentSlot.replace("{name}", "DSH 2"))).toBeDefined();
     for (const slot of [3, 4]) byLabel(render(), t.removeAgentSlot.replace("{name}", `DSH ${slot}`)).props.onClick();
     expect(Object.hasOwn(props.knownAgents.dsh, "slots")).toBe(false);
+    expect(byClass(byClass(render(), "provider-cast").props.children[0], "agent-slot-rows")).toBeUndefined();
   });
   it("automatically offers up to eight online slots and resets a saved online slot to inheritance", () => {
     const known = setSlotAppearance(recognized, { key: "dsh", name: "DSH" }, 1, { skin: "calico" });
@@ -230,6 +267,9 @@ describe("compact settings pages", () => {
     expect(presets).toHaveLength(4);
     presets.forEach((button: any, i: number) => {
       expect(button.props.children[0]).toBe((language === "zh-CN" ? ["迷你", "小", "中", "大"] : ["Mini", "Small", "Medium", "Large"])[i]);
+      const percentage = button.props.children.find((child: any) => child?.type === "span").props.children;
+      expect(percentage.join("")).toBe(["55%", "75%", "100%", "130%"][i]);
+      expect(Number.isInteger(percentage[0])).toBe(true);
       expect(button.props["aria-pressed"]).toBe(i === 0);
       button.props.onClick(); expect(props.onScale).toHaveBeenLastCalledWith([0.55, 0.75, 1, 1.3][i]);
     });
@@ -264,7 +304,7 @@ describe("compact settings pages", () => {
     const { props, tree } = panel({}, "ais");
     const rows = byClass(tree, "provider-cast").props.children;
     expect(rows.map((row: any) => row.key)).toEqual(["dsh", "workbuddy"]);
-    expect(rows[0].props.children[1]).toBe(false);
+    expect(byLabel(rows[0], "Forget DSH")).toBeUndefined();
     const select = byLabel(tree, "DSH");
     const groups = select.props.children.flat().filter(Boolean);
     expect(groups).toHaveLength(2);
@@ -324,8 +364,8 @@ describe("compact settings pages", () => {
   it.each(["en", "zh-CN"] as const)("renders all preferences and only keeps the collapsed Hooks section in %s", (language) => {
     const { props, tree } = panel({ language }, "prefs");
     const buttons = byClass(tree, "preference-buttons").props.children.flat();
-    expect(buttons).toHaveLength(12);
-    const handlers = [props.onSound, props.onPin, props.onBanter, props.onFollowKeyboard, props.onAutostart, props.onGhostMode, props.onQuotaHud, props.onGlobalHotkeys, props.onNotificationsEnabled, props.onTrayStatus, props.onLanguage, props.onReset];
+    expect(buttons).toHaveLength(13);
+    const handlers = [props.onSound, props.onPin, props.onBanter, props.onFollowKeyboard, props.onAutostart, props.onGhostMode, props.onQuotaHud, props.onGlobalHotkeys, props.onNotificationsEnabled, props.onTrayStatus, props.onAutoCheckUpdate, props.onLanguage, props.onReset];
     buttons.forEach((button: any, i: number) => { button.props.onClick(); expect(handlers[i]).toHaveBeenCalledOnce(); });
     expect(buttons.slice(0, 6).map((button: any) => button.props["aria-checked"])).toEqual([false, true, true, true, false, false]);
     expect(buttons.slice(0, 6).every((button: any) => button.props.role === "switch" && button.props.title.length > 0)).toBe(true);
@@ -425,6 +465,37 @@ describe("layout, activity and Codex Notify controls", () => {
 
 
 describe("desktop additions", () => {
+  it.each(["en", "zh-CN"] as const)("shows the build fingerprint and routes update actions in %s", (language) => {
+    const onCheckUpdate = vi.fn(); const onOpenUpdate = vi.fn();
+    const versionInfo = { currentVersion: "0.6.1", gitSha: "b7e513b", buildUnix: 1797014500, buildId: "0.6.1-b7e513b-1797014500", repoUrl: "https://github.com/test/bosscat" };
+    const { props, render } = panel({ language, versionInfo, onCheckUpdate, onOpenUpdate });
+    expect(byClass(render(), "version-badge").props.title).toContain("v0.6.1 · b7e513b");
+    let button = find(render(), (node) => node.props?.className?.startsWith("header-update-button"));
+    expect(button.props.children).toBe(`↻ ${translations[language].checkUpdate}`);
+    button.props.onClick(); expect(onCheckUpdate).toHaveBeenCalledOnce();
+    props.checkingUpdate = true;
+    button = find(render(), (node) => node.props?.className?.startsWith("header-update-button"));
+    expect(button.props.disabled).toBe(true); expect(button.props.children).toBe("…"); expect(button.props["aria-busy"]).toBe(true);
+    props.checkingUpdate = false;
+    props.availableUpdate = { currentVersion: "0.6.1", latestVersion: "0.7.0", hasUpdate: true, releaseUrl: "https://github.com/test/bosscat/releases/tag/v0.7.0", buildId: versionInfo.buildId };
+    button = find(render(), (node) => node.props?.className?.startsWith("header-update-button"));
+    expect(button.props.className).toContain("has-update");
+    expect(button.props.children).toBe(`↑ ${translations[language].update} v0.7.0`);
+    button.props.onClick(); expect(onOpenUpdate).toHaveBeenCalledOnce();
+  });
+  it("orders size, opacity, arrangement, mirror, docking and focus into readable groups", () => {
+    const { tree } = panel({}, "layout");
+    const content = nodes(tree).filter((node) => node.props?.id === "pet-scale" || node.props?.id === "pet-opacity" || ["layout-options", "flip-switch", "dock-control", "pomodoro-controls"].includes(node.props?.className));
+    expect(content.map((node) => node.props.id ?? node.props.className)).toEqual(["pet-scale", "pet-opacity", "layout-options", "flip-switch", "dock-control", "pomodoro-controls"]);
+  });
+  it("exposes the automatic update preference on the preferences page", () => {
+    const onAutoCheckUpdate = vi.fn();
+    const { props, render } = panel({ autoCheckUpdate: false, onAutoCheckUpdate }, "prefs");
+    const toggle = () => find(render(), (node) => node.props?.title === translations.en.autoCheckUpdateTitle);
+    expect(toggle().props["aria-checked"]).toBe(false);
+    toggle().props.onClick(); expect(onAutoCheckUpdate).toHaveBeenCalledOnce();
+    props.autoCheckUpdate = true; expect(toggle().props["aria-checked"]).toBe(true);
+  });
   it.each(["en", "zh-CN"] as const)("opens report from the header and retains the author contact in %s", async (language) => {
     const onOpenReport = vi.fn(); const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal("navigator", { clipboard: { writeText } });

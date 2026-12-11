@@ -1,4 +1,20 @@
 export type DockMode = "free" | "bottom" | "top" | "left" | "right";
+export interface AppVersionInfo {
+  currentVersion: string;
+  gitSha: string;
+  buildUnix: number;
+  buildId: string;
+  repoUrl: string;
+}
+
+export interface UpdateCheckResult {
+  currentVersion: string;
+  latestVersion: string;
+  hasUpdate: boolean;
+  releaseUrl: string;
+  buildId: string;
+}
+
 export const DOCK_MODES: DockMode[] = ["free", "bottom", "top", "left", "right"];
 export type AgentProvider = string;
 export type AgentState = "idle" | "thinking" | "coding" | "tool" | "waiting" | "error" | "done";

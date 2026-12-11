@@ -25,6 +25,7 @@ BossCat is a transparent, always-on-top desktop companion for Codex, Claude Code
 - **Keep an eye on the coffee budget.** An optional live quota HUD adds a thin progress line to character nameplates, with a reset countdown / estimated daily spend. A warning at **85% quota usage** helps you prepare for rate limits. Toggle the HUD in Settings.
 - **A little more ghost, a quick turn around.** **Settings → Layout** now has a **30%–100% opacity** slider and **Flip** for horizontal character mirroring. Keep your companion faint beside the code; speech bubbles and terminal text stay upright and readable.
 - **Boss coffee breaks + shareable cats.** Start a **25 / 45-minute** coffee focus timer; the whole crew reminds the boss to rest when time is up. Export/import custom PNG characters as **`.bosscat.json` skin packs**, with a strict **3 MB** limit and PNG-only image validation. Bring your own cat, then share it with a friend.
+- **Desktop update prompts, one-click version checks.** Upgrading or rebuilding locally lights up a **✨ vX.Y.Z** desktop badge so you know the new build is live; when a newer GitHub release is found, an **↑ vX.Y.Z** pill appears on the desk, and the Settings header shows your build stamp plus **↻ Check updates** (auto-check can be toggled in Prefs).
 
 ## Meet your crew
 

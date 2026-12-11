@@ -6,6 +6,7 @@ import { getInitialBanterEnabled, persistBanterEnabled, getInitialFollowKeyboard
 import { getInitialMergeSameAgent, persistMergeSameAgent, getSlotAppearance, setSlotAppearance, removeSlotAppearance } from "./preferences";
 import { MAX_DESK_CATS, MAX_CATS_OPTIONS, LAYOUT_ROW_MODES, deskGridDimensions, getInitialMaxCats, persistMaxCats, getInitialLayoutRows, persistLayoutRows, getInitialActiveOnly, persistActiveOnly } from "./preferences";
 import { saveCustomCharacter } from "./cat/customCharacters";
+import { getLastSeenBuildId, persistLastSeenBuildId, getInitialAutoCheckUpdate, persistAutoCheckUpdate } from "./preferences";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -16,6 +17,28 @@ function storage() {
 }
 
 describe("automatic companion preferences", () => {
+  it("remembers the last build and defaults automatic update checks on", () => {
+    const values = storage();
+    expect(getLastSeenBuildId()).toBeNull();
+    expect(getInitialAutoCheckUpdate()).toBe(true);
+    persistLastSeenBuildId("0.6.1-b7e513b-1797014500");
+    expect(values.get("bosscat.lastSeenBuildId")).toBe("0.6.1-b7e513b-1797014500");
+    expect(getLastSeenBuildId()).toBe("0.6.1-b7e513b-1797014500");
+    for (const enabled of [false, true]) {
+      persistAutoCheckUpdate(enabled);
+      expect(values.get("bosscat.autoCheckUpdate")).toBe(String(enabled));
+      expect(getInitialAutoCheckUpdate()).toBe(enabled);
+    }
+    values.set("bosscat.autoCheckUpdate", "invalid");
+    expect(getInitialAutoCheckUpdate()).toBe(true);
+  });
+  it("keeps update preferences usable when storage is blocked", () => {
+    vi.stubGlobal("localStorage", { getItem: () => { throw Error("blocked"); }, setItem: () => { throw Error("blocked"); } });
+    expect(getLastSeenBuildId()).toBeNull();
+    expect(getInitialAutoCheckUpdate()).toBe(true);
+    expect(() => persistLastSeenBuildId("build-2")).not.toThrow();
+    expect(() => persistAutoCheckUpdate(false)).not.toThrow();
+  });
   it("defaults session merging off and persists only the exact true value", () => {
     const values = storage();
     expect(getInitialMergeSameAgent()).toBe(false);

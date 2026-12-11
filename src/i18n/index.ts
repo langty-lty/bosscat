@@ -1,6 +1,11 @@
 export type Language = "zh-CN" | "en";
 
 const zh = {
+  checkUpdate: "检查更新", update: "更新", checkingUpdate: "正在检查更新…",
+  autoCheckUpdate: "自动检查更新", autoCheckUpdateTitle: "启动时检查 GitHub 新版本",
+  updated: "✨ 已更新至最新版 v{version} ({sha})", updateAvailable: "发现新版本 v{version}",
+  alreadyLatest: "✓ 当前已是最新版本 v{version}", updateFailed: "检查更新失败", openUpdateFailed: "打开更新页失败",
+  desktopUpdateTitle: "发现新版本 v{version}，点击前往更新", desktopUpdatedTitle: "已更新至 v{version} · 点击查看或关闭提示",
   opacity: "不透明度", flip: "水平镜像", pomodoro: "咖啡专注", pomodoroToggleTitle: "点击暂停 / 继续咖啡专注",
   pause: "暂停", resume: "继续", pomodoroReset: "重置", coffeeBreak: "♡ ☕ 专注结束，喝杯咖啡休息一下！",
   quotaHud: "额度条", quotaHudTitle: "桌面铭牌显示实时额度进度与花费", quotaWarning: "☕ 额度已用 {percent}%，留意限流，休息一下吧！",
@@ -63,6 +68,11 @@ const zh = {
 };
 
 const en: typeof zh = {
+  checkUpdate: "Update", update: "Update", checkingUpdate: "Checking for updates…",
+  autoCheckUpdate: "Auto updates", autoCheckUpdateTitle: "Check GitHub for new releases at startup",
+  updated: "✨ Updated to v{version} ({sha})", updateAvailable: "New version v{version} available",
+  alreadyLatest: "✓ Already up to date v{version}", updateFailed: "Update check failed", openUpdateFailed: "Could not open update page",
+  desktopUpdateTitle: "New version v{version} available · click to update", desktopUpdatedTitle: "Updated to v{version} · click to view or dismiss",
   opacity: "Opacity", flip: "Flip", pomodoro: "Coffee focus", pomodoroToggleTitle: "Click to pause / resume coffee focus",
   pause: "Pause", resume: "Resume", pomodoroReset: "Reset", coffeeBreak: "♡ ☕ Focus complete. Time for a coffee break!",
   quotaHud: "Quota HUD", quotaHudTitle: "Show live quota progress and spending on nameplates", quotaWarning: "☕ {percent}% of quota used. Watch for rate limits and take a break!",

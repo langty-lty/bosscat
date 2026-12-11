@@ -20,6 +20,7 @@ describe("minimal automatic companion", () => {
     expect(markup).not.toContain("demo-console");
     expect(markup).not.toContain("settings-panel");
     expect(markup).not.toContain("mode-badge");
+    expect(markup).not.toContain("desktop-update-button");
     expect(markup.match(/<canvas/g)).toHaveLength(1);
   });
 });

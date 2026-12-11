@@ -13,7 +13,7 @@ export function computeTightCanvasRect(rect: InteractiveRegion, dock: DockMode):
   }
 }
 
-const controls = ".pomodoro-pill, .session-pill, .alert-hit, .settings-panel, .boss-report, .toast";
+const controls = ".desktop-update-button, .pomodoro-pill, .session-pill, .alert-hit, .settings-panel, .boss-report, .toast";
 export function collectInteractiveRegions(root: ParentNode, dock: DockMode, toolbarVisible: boolean): InteractiveRegion[] {
   const regions: InteractiveRegion[] = [];
   const add = (rect: InteractiveRegion, padding = 0) => {
@@ -24,7 +24,7 @@ export function collectInteractiveRegions(root: ParentNode, dock: DockMode, tool
   const canvases = Array.from(root.querySelectorAll(".cat-canvas-wrap"), (element) => computeTightCanvasRect(element.getBoundingClientRect(), dock))
     .filter((rect) => rect.width > 0 && rect.height > 0 && Object.values(rect).every(Number.isFinite));
   canvases.forEach((rect) => add(rect));
-  root.querySelectorAll(controls).forEach((element) => add(element.getBoundingClientRect(), element.matches(".session-pill, .alert-hit") ? 2 : 0));
+  root.querySelectorAll(controls).forEach((element) => add(element.getBoundingClientRect(), element.matches(".desktop-update-button") ? 4 : element.matches(".session-pill, .alert-hit") ? 2 : 0));
   const toolbar = toolbarVisible ? root.querySelector(".mini-toolbar")?.getBoundingClientRect() : undefined;
   if (toolbar && toolbar.width > 0 && toolbar.height > 0) {
     add(toolbar, 8);
