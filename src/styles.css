@@ -13,9 +13,12 @@ button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-v
 .boss-app.panel-open { justify-content: flex-start; align-items: flex-start; }
 .panel-open .cat-stage { justify-content: flex-start; }
 .desk-shell { position: relative; width: calc(var(--canvas-width) * var(--grid-cols, 1)); max-width: 100%; padding-top: 12px; flex-shrink: 0; cursor: grab; }
-.mini-toolbar { position: absolute; top: -2px; right: 4px; left: auto; transform: translateY(-3px); z-index: 3; display: flex; gap: 2px; width: max-content; padding: 3px; background: #171d31e8; border: 1px solid #ffffff12; border-radius: 12px; backdrop-filter: blur(16px); opacity: 0; pointer-events: none; transition: opacity 160ms, transform 160ms; }
-.desk-shell:hover .mini-toolbar, .desk-shell[data-toolbar-hovered="true"] .mini-toolbar, .mini-toolbar:focus-within { opacity: 1; pointer-events: auto; transform: translateY(0); }
-.mini-toolbar button { width: 29px; height: 27px; padding: 3px; border-color: transparent; font-size: 14px; }
+.mini-toolbar { position: absolute; top: auto; bottom: 28px; right: -22px; left: auto; transform: translateY(2px); z-index: 3; display: flex; flex-direction: column; align-items: center; width: 22px; padding: 0; background: transparent; border: 0; opacity: 0; pointer-events: none; transition: opacity 160ms, transform 160ms; }
+.desk-shell:hover .mini-toolbar, .desk-shell[data-toolbar-hovered="true"] .mini-toolbar, .mini-toolbar:focus-within, .mini-toolbar.is-expanded { opacity: 1; pointer-events: auto; transform: translateY(0); }
+.mini-toolbar button { width: 18px; height: 18px; padding: 0; border-color: transparent; font-size: 12px; line-height: 1; }
+.mini-toolbar .mini-toolbar-trigger { width: 22px; height: 22px; border-radius: 999px; background: #171d31cc; border: 1px solid #ffffff1a; }
+.mini-toolbar.is-expanded { right: -23px; width: 26px; gap: 3px; padding: 3px; border-radius: 12px; background: #171d31f0; border: 1px solid #ffffff1c; backdrop-filter: blur(16px); }
+.mini-toolbar.is-expanded .mini-toolbar-trigger { width: 18px; height: 18px; background: transparent; border-color: transparent; }
 .cat-stage { display: flex; align-items: flex-end; justify-content: safe center; width: 100%; overflow: visible; }
 .cat-desk { position: relative; display: flex; align-items: center; flex-direction: column; flex-shrink: 0; }
 .boss-app.rows-multi .cat-stage { display: grid; grid-template-columns: repeat(var(--grid-cols, 2), max-content); justify-content: safe center; justify-items: center; align-items: end; row-gap: 4px; column-gap: 0; }
@@ -69,13 +72,13 @@ input[type="range"] { accent-color: #8bdfff; cursor: pointer; }
 .dock-pills { display: flex; gap: 4px; margin-top: 7px; }
 .dock-pills button { flex: 1; min-width: 0; padding: 6px 2px; font-size: 11px; }
 .dock-top { padding-top: 0; justify-content: flex-start; }
-.dock-top .mini-toolbar { top: 6px; right: 4px; }
 .dock-top .desk-shell, .dock-bottom .desk-shell { padding-top: 0; }
 .dock-bottom, .dock-bottom.panel-open { flex-direction: column-reverse; justify-content: flex-start; padding-bottom: 0; }
 .dock-bottom .session-pill { position: absolute; bottom: 6px; }
 .dock-left { padding-left: 0; align-items: flex-start; }
 .dock-right { padding-right: 0; align-items: flex-end; }
-.dock-right .mini-toolbar { left: 4px; right: auto; }
+.dock-right .mini-toolbar { left: -22px; right: auto; }
+.dock-right .mini-toolbar.is-expanded { left: -23px; right: auto; }
 .dock-left .cat-stage, .dock-right .cat-stage { flex-direction: column; align-items: center; }
 .dock-left.panel-open { flex-direction: row; }
 .dock-right.panel-open { flex-direction: row-reverse; }

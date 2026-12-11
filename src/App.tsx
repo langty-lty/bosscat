@@ -90,6 +90,12 @@ export default function App() {
   const [activeId, setActiveId] = useState("bosscat-idle");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  const [toolbarExpanded, setToolbarExpanded] = useState(false);
+  const toolbarCollapseTimer = useRef<number | undefined>(undefined);
+  const cancelToolbarCollapse = useCallback(() => {
+    window.clearTimeout(toolbarCollapseTimer.current);
+    toolbarCollapseTimer.current = undefined;
+  }, []);
   const sideDock = dock === "left" || dock === "right";
   // Leave a usable scrolling drawer when a large pet nearly fills a short monitor.
   const panelSpace = (settingsOpen || reportOpen) && !sideDock ? Math.min(260, workAreaHeight * 0.55) + 12 : 0;
@@ -111,7 +117,17 @@ export default function App() {
     : cats;
   const banterKey = JSON.stringify(cats.map(({ session, character }) => [session.id, session.state, character]));
   const waitingKey = JSON.stringify(cats.map(({ session }) => [session.id, session.state === "waiting"]));
-  useInteractiveRegions(app, dock, [cats.length, renderedScale, settingsOpen, reportOpen, Boolean(toast), waitingKey, layoutRows, maxCats, activeOnly]);
+  useInteractiveRegions(app, dock, [cats.length, renderedScale, settingsOpen, reportOpen, toolbarExpanded, Boolean(toast), waitingKey, layoutRows, maxCats, activeOnly]);
+
+  useEffect(() => {
+    const collapse = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      cancelToolbarCollapse();
+      setToolbarExpanded(false);
+    };
+    window.addEventListener("keydown", collapse, true);
+    return () => { window.removeEventListener("keydown", collapse, true); cancelToolbarCollapse(); };
+  }, [cancelToolbarCollapse]);
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -135,7 +151,7 @@ export default function App() {
 
   const applyGhostMode = useCallback((enabled: boolean) => {
     setGhostMode(enabled);
-    if (enabled) { setSettingsOpen(false); setReportOpen(false); notify(t.ghostModeOn); }
+    if (enabled) { setToolbarExpanded(false); setSettingsOpen(false); setReportOpen(false); notify(t.ghostModeOn); }
   }, [notify, t]);
 
   useEffect(() => {
@@ -237,8 +253,8 @@ export default function App() {
     };
     refreshMonitor();
     for (const [event, action] of [
-      ["open-settings", () => { setReportOpen(false); setSettingsOpen(true); }],
-      ["open-boss-report", () => { setSettingsOpen(false); setReportOpen(true); }],
+      ["open-settings", () => { setToolbarExpanded(false); setReportOpen(false); setSettingsOpen(true); }],
+      ["open-boss-report", () => { setToolbarExpanded(false); setSettingsOpen(false); setReportOpen(true); }],
       ["tauri://move", refreshMonitor],
       ["tauri://scale-change", refreshMonitor],
     ] as const) {
@@ -388,7 +404,10 @@ export default function App() {
   }
 
   return <main ref={app} style={{ "--grid-cols": String(grid.cols), "--canvas-width": `${Math.round(deskCanvasSize(dock).width * renderedScale)}px`, "--compact-height": `${compactWindowSize(renderedScale, cats.length, dock, layoutRows).height}px` } as CSSProperties} className={`boss-app dock-${dock}${layoutRows === "multi" && cats.length >= 3 ? " rows-multi" : ""}${settingsOpen || reportOpen ? " panel-open" : ""}`}>
-    <div className="desk-shell" ref={desk} onContextMenu={(event) => { event.preventDefault(); setReportOpen(false); setSettingsOpen((current) => !current); }} onPointerDown={(event) => {
+    <div className="desk-shell" ref={desk} onMouseEnter={cancelToolbarCollapse} onMouseLeave={() => {
+      cancelToolbarCollapse();
+      if (toolbarExpanded) toolbarCollapseTimer.current = window.setTimeout(() => { toolbarCollapseTimer.current = undefined; setToolbarExpanded(false); }, 320);
+    }} onContextMenu={(event) => { event.preventDefault(); setToolbarExpanded(false); setReportOpen(false); setSettingsOpen((current) => !current); }} onPointerDown={(event) => {
       if (event.button !== 0 || (event.target as Element).closest(".cat-canvas-wrap, button") || !isTauri()) return;
       shellDrag.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
       event.currentTarget.setPointerCapture(event.pointerId);
@@ -400,11 +419,12 @@ export default function App() {
       if (!(event.buttons & 1)) return;
       void getCurrentWindow().startDragging().then(settleDockAfterDrag).catch((error: unknown) => notify(`${t.windowFailed}: ${String(error)}`));
     }} onPointerUp={() => { shellDrag.current = null; }} onPointerCancel={() => { shellDrag.current = null; }} onLostPointerCapture={() => { shellDrag.current = null; }}>
-      <nav className="mini-toolbar" aria-label={t.controls}>
-        <button aria-label={t.settings} aria-pressed={settingsOpen} onClick={() => { setReportOpen(false); setSettingsOpen(!settingsOpen); }} title={t.settings}>⚙</button>
-        <button aria-label={t.report} aria-pressed={reportOpen} onClick={() => { setSettingsOpen(false); setReportOpen(!reportOpen); }} title={t.reportTitle}>📊</button>
+      <nav className={`mini-toolbar${toolbarExpanded ? " is-expanded" : ""}`} aria-label={t.controls}>
+        {toolbarExpanded && <button type="button" aria-label={t.settings} aria-pressed={settingsOpen} onClick={() => { setToolbarExpanded(false); setReportOpen(false); setSettingsOpen(!settingsOpen); }} title={t.settings}>⚙</button>}
+        {toolbarExpanded && <button type="button" aria-label={t.report} aria-pressed={reportOpen} onClick={() => { setToolbarExpanded(false); setSettingsOpen(false); setReportOpen(!reportOpen); }} title={t.reportTitle}>📊</button>}
+        <button type="button" className="mini-toolbar-trigger" aria-label={t.controls} aria-expanded={toolbarExpanded} title={t.controls} onClick={() => { cancelToolbarCollapse(); setToolbarExpanded(!toolbarExpanded); }}>{toolbarExpanded ? "×" : "⚙"}</button>
       </nav>
-      <CatStage language={language} live scale={renderedScale} dock={dock} cats={visualCats} reactions={reactions} onPet={petSession} idleDetail={live.sessions.length > 0 ? cats[0].session.detail : undefined} activeId={active.session.id} settingsOpen={settingsOpen} onDragEnd={settleDockAfterDrag} onSelect={setActiveId} onOpenSettings={(id) => { setActiveId(id); setReportOpen(false); setSettingsOpen(true); }} onFocusSession={(session) => void focusSession(session)} />
+      <CatStage language={language} live scale={renderedScale} dock={dock} cats={visualCats} reactions={reactions} onPet={petSession} idleDetail={live.sessions.length > 0 ? cats[0].session.detail : undefined} activeId={active.session.id} settingsOpen={settingsOpen} onDragEnd={settleDockAfterDrag} onSelect={setActiveId} onOpenSettings={(id) => { setToolbarExpanded(false); setActiveId(id); setReportOpen(false); setSettingsOpen(true); }} onFocusSession={(session) => void focusSession(session)} />
     </div>
     {settingsOpen && <SettingsPanel language={language} scale={scale} dock={dock} onDock={updateDock} character={active.character} skin={active.skin} defaultSkin={skin} knownAgents={knownAgents} cats={cats} activeId={active.session.id} onSelect={setActiveId} sound={sound} pinned={alwaysOnTop} windowBusy={windowBusy} hookInfo={live.info} liveError={live.error}
       onScale={(value) => { setWheelScaling(false); if (scaleDragging) startScaleDrag(); setScale(clampScale(value)); }} onScaleDragStart={startScaleDrag} onScaleDragEnd={endScaleDrag} onCharacter={updateCharacter} onSkin={updateSkin} onKnownAgents={setKnownAgents} onToggleHidden={toggleHidden} onlineAgentKeys={live.sessions.map(getAgentKey)} onlineAgentCounts={onlineAgentCounts} mergeSameAgent={mergeSameAgent} onMergeSameAgent={setMergeSameAgent} maxCats={maxCats} onMaxCats={setMaxCats} layoutRows={layoutRows} onLayoutRows={setLayoutRows} activeOnly={activeOnly} onActiveOnly={setActiveOnly} onDeleteCustomCharacter={(id) => { setCharacter((current) => current === id ? "overtime-cat" : current); setKnownAgents((current) => fallbackCustomReferences(current, id)); }}

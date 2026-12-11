@@ -56,9 +56,18 @@ function render() {
 function settings(tree: ReturnType<typeof App>) {
   return tree.props.children[1].props;
 }
+function toolbar(tree: ReturnType<typeof App>) { return tree.props.children[0].props.children[0].props; }
+function toolbarButtons(tree: ReturnType<typeof App>) {
+  const children = toolbar(tree).children;
+  return (Array.isArray(children) ? children : [children]).filter(Boolean);
+}
+function expandToolbar(tree = render()) {
+  toolbarButtons(tree).at(-1)!.props.onClick();
+  return render();
+}
 function openSettings() {
-  const tree = render();
-  tree.props.children[0].props.children[0].props.children[0].props.onClick();
+  const tree = expandToolbar();
+  toolbarButtons(tree)[0].props.onClick();
   return render();
 }
 function moveWindow() {
@@ -95,6 +104,63 @@ afterEach(() => {
   hooks.slots.forEach((slot) => slot?.cleanup?.());
   hooks.slots = []; hooks.pending = [];
   vi.clearAllMocks(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers();
+});
+
+describe("compact toolbar", () => {
+  it("starts with one controls trigger and expands settings and report only on click", () => {
+    let tree = render();
+    expect(toolbarButtons(tree)).toHaveLength(1);
+    expect(toolbarButtons(tree)[0].props).toMatchObject({ type: "button", className: "mini-toolbar-trigger", "aria-expanded": false, children: "⚙" });
+    expect(tree.props.children[1]).toBe(false);
+    expect(tree.props.children[2]).toBe(false);
+    tree.props.children[0].props.onMouseEnter(); tree = render();
+    expect(toolbarButtons(tree)).toHaveLength(1);
+    const collapsedDeps = vi.mocked(useInteractiveRegions).mock.lastCall![2];
+    tree = expandToolbar(tree);
+    expect(toolbar(tree).className).toBe("mini-toolbar is-expanded");
+    expect(toolbarButtons(tree).map((button) => button.props.children)).toEqual(["⚙", "📊", "×"]);
+    expect(toolbarButtons(tree)[2].props["aria-expanded"]).toBe(true);
+    expect(vi.mocked(useInteractiveRegions).mock.lastCall![2]).not.toEqual(collapsedDeps);
+    toolbarButtons(tree)[2].props.onClick(); tree = render();
+    expect(toolbarButtons(tree)).toHaveLength(1);
+  });
+  it.each(["settings", "report"])("opens %s exclusively and collapses the capsule", (panel) => {
+    let tree = expandToolbar();
+    toolbarButtons(tree)[panel === "settings" ? 0 : 1].props.onClick(); tree = render();
+    expect(Boolean(tree.props.children[1])).toBe(panel === "settings");
+    expect(Boolean(tree.props.children[2])).toBe(panel === "report");
+    expect(toolbarButtons(tree)).toHaveLength(1);
+    expect(toolbar(tree).className).toBe("mini-toolbar");
+    // Switch directly from the open panel to the other panel.
+    tree = expandToolbar(tree);
+    toolbarButtons(tree)[panel === "settings" ? 1 : 0].props.onClick(); tree = render();
+    expect(Boolean(tree.props.children[1])).toBe(panel === "report");
+    expect(Boolean(tree.props.children[2])).toBe(panel === "settings");
+    expect(toolbarButtons(tree)).toHaveLength(1);
+  });
+  it("collapses after 320ms outside the desk and cancels collapse on re-entry", () => {
+    let tree = expandToolbar();
+    tree.props.children[0].props.onMouseLeave();
+    vi.advanceTimersByTime(319); tree = render();
+    expect(toolbarButtons(tree)).toHaveLength(3);
+    tree.props.children[0].props.onMouseEnter();
+    vi.advanceTimersByTime(1); tree = render();
+    expect(toolbarButtons(tree)).toHaveLength(3);
+    tree.props.children[0].props.onMouseLeave();
+    vi.advanceTimersByTime(320); tree = render();
+    expect(toolbarButtons(tree)).toHaveLength(1);
+  });
+  it("collapses on Escape without closing an open settings panel", () => {
+    const addListener = vi.spyOn(window, "addEventListener");
+    let tree = expandToolbar(openSettings());
+    // Panel Escape handlers stop bubbling, so the toolbar must listen in capture.
+    expect(addListener).toHaveBeenCalledWith("keydown", expect.any(Function), true);
+    window.dispatchEvent(Object.assign(new Event("keydown"), { key: "Enter" })); tree = render();
+    expect(toolbarButtons(tree)).toHaveLength(3);
+    window.dispatchEvent(Object.assign(new Event("keydown"), { key: "Escape" })); tree = render();
+    expect(toolbarButtons(tree)).toHaveLength(1);
+    expect(tree.props.children[1]).toBeTruthy();
+  });
 });
 
 describe("steady scale controls", () => {
@@ -180,12 +246,12 @@ describe("steady scale controls", () => {
   });
   it("passes layout, waiting-session and toast changes to interactive region measurement", () => {
     let tree = openSettings();
-    expect(useInteractiveRegions).toHaveBeenLastCalledWith(tree.props.ref, "free", [1, 1, true, false, false, '[["bosscat-idle",false]]', "single", 8, false]);
+    expect(useInteractiveRegions).toHaveBeenLastCalledWith(tree.props.ref, "free", [1, 1, true, false, false, false, '[["bosscat-idle",false]]', "single", 8, false]);
     hooks.sessions = [createCat("approval", "codex", "waiting").session];
     tree = render();
     settings(tree).onNotify("Updated");
     tree = render();
-    expect(useInteractiveRegions).toHaveBeenLastCalledWith(tree.props.ref, "free", [1, 1, true, false, true, '[["approval",true]]', "single", 8, false]);
+    expect(useInteractiveRegions).toHaveBeenLastCalledWith(tree.props.ref, "free", [1, 1, true, false, false, true, '[["approval",true]]', "single", 8, false]);
   });
   it.each(DOCK_MODES.filter((dock) => dock !== "free"))("snaps %s immediately and opens Settings inward", (dock) => {
     let tree = openSettings();
@@ -315,7 +381,7 @@ describe("steady scale controls", () => {
       surface.dispatchEvent(Object.assign(new Event("wheel", { cancelable: true }), { ctrlKey: true, deltaY: 10, deltaMode: 0 }));
       tree = render();
     }
-    if (interaction === "report") { tree.props.children[0].props.children[0].props.children[1].props.onClick(); tree = render(); }
+    if (interaction === "report") { tree = expandToolbar(tree); toolbarButtons(tree)[1].props.onClick(); tree = render(); }
     vi.mocked(invoke).mockClear();
     await tree.props.children[0].props.children[1].props.onDragEnd();
     expect(invoke).not.toHaveBeenCalledWith("detect_dock_edge");
@@ -702,7 +768,8 @@ describe("companion interactions and desktop preferences", () => {
   });
   it.each(["settings", "report"])("closes the %s panel on a tray ghost event and shows the recovery toast", async (panel) => {
     let tree = render(); await Promise.resolve();
-    tree.props.children[0].props.children[0].props.children[panel === "settings" ? 0 : 1].props.onClick();
+    tree = expandToolbar(tree);
+    toolbarButtons(tree)[panel === "settings" ? 0 : 1].props.onClick();
     tree = render();
     emit("ghost-mode-changed", true); tree = render();
     expect(tree.props.children[1]).toBe(false); expect(tree.props.children[2]).toBe(false);
@@ -810,7 +877,8 @@ describe("eight-desk layouts and activity filters", () => {
   it("keeps boss report crews capped at four when eight pets are on the desk", () => {
     hooks.sessions = Array.from({ length: 8 }, (_, i) => createCat(String(i), "codex", "coding").session);
     let tree = render();
-    tree.props.children[0].props.children[0].props.children[1].props.onClick(); tree = render();
+    tree = expandToolbar(tree);
+    toolbarButtons(tree)[1].props.onClick(); tree = render();
     expect(tree.props.children[2].props.crew).toHaveLength(4);
   });
 });

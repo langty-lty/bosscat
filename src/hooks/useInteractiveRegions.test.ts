@@ -11,7 +11,7 @@ vi.mock("@tauri-apps/api/core", () => ({ isTauri: vi.fn(() => true), invoke: vi.
 function element(selector: string, rect: InteractiveRegion) {
   const attributes = new Map<string, string>();
   return Object.assign(new EventTarget(), {
-    rect, hovered: false, focused: false,
+    rect, hovered: false, focused: false, expanded: false,
     setAttribute: (name: string, value: string) => attributes.set(name, value),
     getAttribute: (name: string) => attributes.get(name) ?? null,
     removeAttribute: (name: string) => attributes.delete(name),
@@ -19,6 +19,7 @@ function element(selector: string, rect: InteractiveRegion) {
     matches(selectors: string) {
       if (selectors === ":hover") return this.hovered;
       if (selectors === ":focus-within") return this.focused;
+      if (selectors === ".is-expanded") return this.expanded;
       return selectors.split(/,\s*/).includes(selector);
     },
   });
@@ -86,10 +87,10 @@ describe("interactive region collection", () => {
     expect(contains(138, 23)).toBe(true);
     expect(contains(20, 25)).toBe(false);
   });
-  it("bridges a toolbar offset horizontally from the only cat", () => {
+  it("envelops diagonal approaches when the toolbar is separated on both axes", () => {
     const { root } = fixture(element(".cat-canvas-wrap", canvasRect), element(".mini-toolbar", { x: 220, y: 0, width: 60, height: 15 }));
     const regions = collectInteractiveRegions(root, "free", true);
-    expect(regions).toContainEqual({ x: 26, y: -8, width: 262, height: 43 });
+    expect(regions).toContainEqual({ x: 26, y: -8, width: 262, height: 128 });
   });
   it.each([2, 3, 4])("bridges the right toolbar to the rightmost of %s first-row cats", (count) => {
     const { root } = fixture(
@@ -110,31 +111,75 @@ describe("interactive region collection", () => {
     );
     expect(collectInteractiveRegions(root, "right", true).at(-1)).toEqual({ x: -4, y: -8, width: 214, height: 37 });
   });
-  it("chooses only the first row even if a lower canvas has more horizontal overlap", () => {
+  it("chooses the closest canvas across all rows regardless of DOM order", () => {
     const { root } = fixture(
       element(".cat-canvas-wrap", { ...canvasRect, x: 410, y: 220 }),
       element(".cat-canvas-wrap", canvasRect),
       element(".cat-canvas-wrap", { ...canvasRect, x: 210 }),
-      element(".mini-toolbar", { x: 420, y: 0, width: 60, height: 15 }),
+      element(".mini-toolbar", { x: 420, y: 230, width: 60, height: 15 }),
     );
-    expect(collectInteractiveRegions(root, "free", true).at(-1)).toEqual({ x: 226, y: -8, width: 262, height: 43 });
+    expect(collectInteractiveRegions(root, "free", true).at(-1)).toEqual({ x: 412, y: 222, width: 182, height: 98 });
   });
-  it("prefers maximum horizontal overlap, then nearest centers when overlaps tie", () => {
+  it("uses Euclidean edge distance instead of horizontal overlap or center distance", () => {
     const toolbar = element(".mini-toolbar", { x: 150, y: 0, width: 80, height: 15 });
     const { root } = fixture(
-      element(".cat-canvas-wrap", { ...canvasRect, x: 160, width: 40 }),
-      element(".cat-canvas-wrap", { ...canvasRect, width: 500 }),
+      element(".cat-canvas-wrap", { ...canvasRect, x: 160, width: 40, y: 50 }),
+      element(".cat-canvas-wrap", { ...canvasRect, width: 500, y: 80 }),
       toolbar,
     );
-    // The wider canvas has more overlap, even though its center is farther from the toolbar.
-    expect(collectInteractiveRegions(root, "free", true).at(-1)).toEqual({ x: 50, y: -8, width: 420, height: 43 });
+    // The narrow canvas is vertically closer, though the wider canvas overlaps more.
+    expect(collectInteractiveRegions(root, "free", true).at(-1)).toEqual({ x: 142, y: -8, width: 96, height: 73 });
     toolbar.rect = { x: 420, y: 0, width: 60, height: 15 };
     const tied = fixture(
       element(".cat-canvas-wrap", canvasRect),
       element(".cat-canvas-wrap", { ...canvasRect, x: 210 }),
       toolbar,
     );
-    expect(collectInteractiveRegions(tied.root, "free", true).at(-1)).toEqual({ x: 226, y: -8, width: 262, height: 43 });
+    expect(collectInteractiveRegions(tied.root, "free", true).at(-1)).toEqual({ x: 226, y: -8, width: 262, height: 128 });
+  });
+  it.each([
+    { x: 810, y: 80, width: 22, height: 22 },
+    { x: 809, y: 30, width: 26, height: 72 },
+  ])("bridges all horizontal approaches to the right outside toolbar $width×$height", (toolbar) => {
+    const { root } = fixture(
+      ...[10, 210, 410, 610].map((x) => element(".cat-canvas-wrap", { ...canvasRect, x })),
+      element(".mini-toolbar", toolbar),
+    );
+    const regions = collectInteractiveRegions(root, "free", true);
+    for (const y of [34, 77, 120]) {
+      for (let step = 0; step <= 20; step++) {
+        const progress = step / 20;
+        const x = 794 + (toolbar.x - 794) * progress;
+        const pathY = y + (toolbar.y + toolbar.height / 2 - y) * progress;
+        expect(regions.some((rect) => x >= rect.x && x <= rect.x + rect.width && pathY >= rect.y && pathY <= rect.y + rect.height)).toBe(true);
+      }
+    }
+    // The bridge stays beside the nearest cat instead of spanning the entire lineup.
+    expect(regions.at(-1)!.x).toBe(793);
+  });
+  it.each([
+    { x: 28, y: 80, width: 22, height: 22 },
+    { x: 27, y: 30, width: 26, height: 72 },
+  ])("mirrors the horizontal bridge for the left outside toolbar in right dock ($width×$height)", (toolbar) => {
+    const { root } = fixture(
+      element(".cat-canvas-wrap", { ...canvasRect, x: 50 }),
+      element(".mini-toolbar", toolbar),
+    );
+    const regions = collectInteractiveRegions(root, "right", true);
+    for (const y of [28, 70, 112]) {
+      for (let step = 0; step <= 20; step++) {
+        const progress = step / 20;
+        const x = 94 + (toolbar.x + toolbar.width - 94) * progress;
+        const pathY = y + (toolbar.y + toolbar.height / 2 - y) * progress;
+        expect(regions.some((rect) => x >= rect.x && x <= rect.x + rect.width && pathY >= rect.y && pathY <= rect.y + rect.height)).toBe(true);
+      }
+    }
+    expect(regions.at(-1)!.x + regions.at(-1)!.width).toBe(95);
+  });
+  it("bridges a toolbar below the canvas", () => {
+    const { root } = fixture(element(".cat-canvas-wrap", canvasRect), element(".mini-toolbar", { x: 80, y: 140, width: 22, height: 22 }));
+    const regions = collectInteractiveRegions(root, "free", true);
+    expect(regions.at(-1)).toEqual({ x: 26, y: 119, width: 168, height: 51 });
   });
   it.each(["free", "right"] as const)("keeps diagonal paths to the %s corner toolbar interactive with and without vertical overlap", (dock) => {
     const canvas = { ...canvasRect, x: dock === "right" ? 10 : 610 };
@@ -264,6 +309,24 @@ describe("interactive region reporting", () => {
     vi.advanceTimersByTime(1);
     expect(invoke).toHaveBeenCalledTimes(3);
     expect(shell.getAttribute("data-toolbar-hovered")).toBeNull();
+    expect(vi.mocked(invoke).mock.lastCall?.[1]).toEqual({ regions: collectInteractiveRegions(root, "free", false) });
+  });
+  it("immediately reports the expanded capsule on a dependency change even without hover or focus", () => {
+    const toolbar = element(".mini-toolbar", { x: 220, y: 80, width: 22, height: 22 });
+    const { root, shell } = fixture(element(".cat-canvas-wrap", canvasRect), toolbar);
+    mount(root);
+    expect(vi.mocked(invoke).mock.lastCall?.[1]).toEqual({ regions: collectInteractiveRegions(root, "free", false) });
+    toolbar.expanded = true;
+    toolbar.rect = { x: 219, y: 30, width: 26, height: 72 };
+    cleanups.pop()!();
+    mount(root, "free", [true]);
+    expect(vi.mocked(invoke).mock.lastCall?.[1]).toEqual({ regions: collectInteractiveRegions(root, "free", true) });
+    shell.dispatchEvent(new Event("mouseleave"));
+    vi.advanceTimersByTime(320);
+    expect(vi.mocked(invoke).mock.lastCall?.[1]).toEqual({ regions: collectInteractiveRegions(root, "free", true) });
+    toolbar.expanded = false;
+    cleanups.pop()!();
+    mount(root, "free", [false]);
     expect(vi.mocked(invoke).mock.lastCall?.[1]).toEqual({ regions: collectInteractiveRegions(root, "free", false) });
   });
   it("cancels pending collapse on re-entry and starts a fresh grace period on the next leave", () => {

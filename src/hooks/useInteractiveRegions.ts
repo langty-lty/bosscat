@@ -28,17 +28,32 @@ export function collectInteractiveRegions(root: ParentNode, dock: DockMode, tool
   const toolbar = toolbarVisible ? root.querySelector(".mini-toolbar")?.getBoundingClientRect() : undefined;
   if (toolbar && toolbar.width > 0 && toolbar.height > 0) {
     add(toolbar, 8);
-    const firstRowY = Math.min(...canvases.map((rect) => rect.y));
-    const overlap = (rect: InteractiveRegion) => Math.max(0, Math.min(rect.x + rect.width, toolbar.x + toolbar.width) - Math.max(rect.x, toolbar.x));
-    const distance = (rect: InteractiveRegion) => Math.abs(rect.x + rect.width / 2 - toolbar.x - toolbar.width / 2);
-    const nearestCanvas = canvases.filter((rect) => rect.y <= firstRowY + 1)
-      .sort((a, b) => overlap(b) - overlap(a) || distance(a) - distance(b))[0];
+    const distance = (rect: InteractiveRegion) => Math.hypot(
+      Math.max(0, rect.x - toolbar.x - toolbar.width, toolbar.x - rect.x - rect.width),
+      Math.max(0, rect.y - toolbar.y - toolbar.height, toolbar.y - rect.y - rect.height),
+    );
+    const nearestCanvas = canvases.reduce<InteractiveRegion | undefined>((nearest, rect) => !nearest || distance(rect) < distance(nearest) ? rect : nearest, undefined);
     if (nearestCanvas) {
-      // Keep diagonal paths from the nearest first-row cat to every toolbar edge interactive,
-      // including when the toolbar and canvas overlap vertically in an edge dock.
-      const x = Math.min(toolbar.x - 8, nearestCanvas.x);
-      const y = Math.min(toolbar.y - 8, nearestCanvas.y);
-      add({ x, y, width: Math.max(toolbar.x + toolbar.width + 8, nearestCanvas.x + nearestCanvas.width) - x, height: Math.max(toolbar.y + toolbar.height + 8, nearestCanvas.y + 1) - y });
+      const canvasRight = nearestCanvas.x + nearestCanvas.width;
+      const canvasBottom = nearestCanvas.y + nearestCanvas.height;
+      const toolbarRight = toolbar.x + toolbar.width;
+      const toolbarBottom = toolbar.y + toolbar.height;
+      const separatedX = toolbar.x >= canvasRight || toolbarRight <= nearestCanvas.x;
+      const separatedY = toolbar.y >= canvasBottom || toolbarBottom <= nearestCanvas.y;
+      let x = Math.min(toolbar.x - 8, nearestCanvas.x);
+      let y = Math.min(toolbar.y - 8, nearestCanvas.y);
+      let right = Math.max(toolbarRight + 8, canvasRight);
+      let bottom = Math.max(toolbarBottom + 8, canvasBottom);
+      // Join only the facing edge for a single-axis gap. Keep the full envelope
+      // for diagonal approaches; overlap the canvas by 1px to survive rounding.
+      if (separatedX && !separatedY) {
+        if (toolbar.x >= canvasRight) x = Math.min(toolbar.x - 8, canvasRight - 1);
+        else right = Math.max(toolbarRight + 8, nearestCanvas.x + 1);
+      } else if (separatedY && !separatedX) {
+        if (toolbar.y >= canvasBottom) y = Math.min(toolbar.y - 8, canvasBottom - 1);
+        else bottom = Math.max(toolbarBottom + 8, nearestCanvas.y + 1);
+      }
+      add({ x, y, width: right - x, height: bottom - y });
     }
   }
   return regions;
@@ -65,7 +80,7 @@ export function useInteractiveRegions(rootRef: RefObject<HTMLElement | null>, do
     };
     const measure = () => {
       if (disposed) return;
-      const regions = collectInteractiveRegions(root, dock, hovered || toolbar?.matches(":focus-within") === true);
+      const regions = collectInteractiveRegions(root, dock, hovered || toolbar?.matches(":focus-within") === true || toolbar?.matches(".is-expanded") === true);
       const signature = JSON.stringify(regions);
       if (signature === lastSent.current) return;
       lastSent.current = signature;
