@@ -45,7 +45,11 @@ export function saveCustomCharacter(input: Omit<CustomCharacter, "id" | "created
 }
 
 export function fallbackCustomReferences(registry: KnownAgentRegistry, id: CharacterId): KnownAgentRegistry {
-  return Object.fromEntries(Object.entries(registry).map(([key, agent]) => [key, agent.character === id ? { ...agent, character: "overtime-cat" as const } : agent]));
+  return Object.fromEntries(Object.entries(registry).map(([key, agent]) => [key, {
+    ...agent,
+    character: agent.character === id ? "overtime-cat" : agent.character,
+    ...(agent.slots ? { slots: Object.fromEntries(Object.entries(agent.slots).map(([slot, appearance]) => [slot, appearance.character === id ? { ...appearance, character: "overtime-cat" as const } : appearance])) } : {}),
+  }]));
 }
 
 export function deleteCustomCharacter(id: CharacterId) {
@@ -63,7 +67,7 @@ export function deleteCustomCharacter(id: CharacterId) {
       const registry = JSON.parse(raw);
       if (!registry || typeof registry !== "object" || Array.isArray(registry)) continue;
       localStorage.setItem(key, JSON.stringify(Object.fromEntries(Object.entries(registry).map(([key, value]) =>
-        [key, value === id ? "overtime-cat" : value && typeof value === "object" && (value as { character?: string }).character === id ? { ...value, character: "overtime-cat" } : value]))));
+        [key, value === id ? "overtime-cat" : value && typeof value === "object" ? fallbackCustomReferences({ [key]: value } as KnownAgentRegistry, id)[key] : value]))));
     } catch { /* Invalid legacy preferences are ignored by the preference loader. */ }
   }
   if (removed) for (const url of [removed.idleImage, removed.codingImage, removed.codingAltImage, removed.alertImage]) {

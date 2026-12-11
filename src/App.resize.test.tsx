@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { currentMonitor, getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
-import { compactWindowSize } from "./preferences";
+import { compactWindowSize, removeSlotAppearance, screenFitScale, setSlotAppearance } from "./preferences";
 import { DOCK_MODES } from "./types/agent";
 import { createCat } from "./demo/scenarios";
 import App from "./App";
@@ -39,14 +39,15 @@ vi.mock("./hooks/useLiveSessions", () => ({ useLiveSessions: () => ({ sessions: 
 vi.mock("./hooks/useInteractiveRegions", () => ({ useInteractiveRegions: vi.fn() }));
 
 let surface: EventTarget;
+let drawer: { scrollHeight: number } | null;
 let observerCallback: () => void;
 const observe = vi.fn();
 function render() {
   hooks.index = 0;
   const tree = App();
-  tree.props.ref.current = { querySelector: () => null, querySelectorAll: (selector: string) => {
+  tree.props.ref.current = { querySelector: () => drawer, querySelectorAll: (selector: string) => {
     expect(selector).toBe(".settings-panel, .boss-report");
-    return [];
+    return drawer ? [drawer] : [];
   } };
   tree.props.children[0].props.ref.current = surface;
   hooks.pending.splice(0).forEach((effect) => effect());
@@ -64,6 +65,9 @@ function moveWindow() {
   vi.mocked(listen).mock.calls.filter(([event]) => event === "tauri://move").at(-1)![1]({} as never);
 }
 function stage(tree: ReturnType<typeof App>) { return tree.props.children[0].props.children[1].props; }
+function shellPointer(overrides: Record<string, unknown> = {}) {
+  return { button: 0, buttons: 1, pointerId: 1, clientX: 100, clientY: 100, target: { closest: vi.fn(() => null) }, currentTarget: { setPointerCapture: vi.fn(), releasePointerCapture: vi.fn() }, ...overrides };
+}
 function emit(event: string, payload: unknown) {
   const callback = vi.mocked(listen).mock.calls.filter(([name]) => name === event).at(-1)![1];
   callback({ payload } as never);
@@ -73,6 +77,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.mocked(isTauri).mockReturnValue(true);
   hooks.sessions = [];
+  drawer = null;
   vi.mocked(currentMonitor).mockResolvedValue(null);
   surface = new EventTarget();
   const windowEvents = new EventTarget();
@@ -93,14 +98,94 @@ afterEach(() => {
 });
 
 describe("steady scale controls", () => {
+  it("persists merging, shows the busiest session, passes raw online counts and resizes the crew", () => {
+    hooks.sessions = [createCat("b", "codex", "waiting").session, createCat("a", "codex", "coding").session, createCat("dsh", "dsh").session];
+    let tree = openSettings();
+    expect(settings(tree).mergeSameAgent).toBe(false);
+    expect(settings(tree).onlineAgentCounts).toEqual({ codex: 2, dsh: 1 });
+    expect(stage(tree).cats).toHaveLength(3);
+    vi.mocked(invoke).mockClear();
+    settings(tree).onMergeSameAgent(true); tree = render();
+    expect(stage(tree).cats.map((cat: any) => cat.session.id)).toEqual(["b", "dsh"]);
+    expect(stage(tree).cats[0]).toMatchObject({ agentSlot: 1, session: { name: "Codex" } });
+    expect(settings(tree).onlineAgentCounts).toEqual({ codex: 2, dsh: 1 });
+    expect(localStorage.setItem).toHaveBeenCalledWith("bosscat.mergeSameAgent", "true");
+    expect(invoke).toHaveBeenCalledWith("set_window_size", compactWindowSize(1, 2));
+    settings(tree).onMergeSameAgent(false); tree = render();
+    expect(stage(tree).cats.map((cat: any) => cat.session.name)).toEqual(["Codex 2", "Codex 1", "Dsh"]);
+    expect(localStorage.setItem).toHaveBeenCalledWith("bosscat.mergeSameAgent", "false");
+  });
+  it("loads persisted merging and slot appearances and restores separate pets when disabled", () => {
+    const stored = new Map<string, string>([
+      ["bosscat.mergeSameAgent", "true"], ["bosscat.palette", "calico"],
+      ["bosscat.knownAgents", JSON.stringify({ codex: { key: "codex", name: "Codex", character: "lobster", lastSeen: 1, slots: { "2": { character: "whale", skin: "sakura" } } } })],
+    ]);
+    vi.stubGlobal("localStorage", { getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => stored.set(key, value), removeItem: (key: string) => stored.delete(key) });
+    hooks.sessions = [createCat("b", "codex", "waiting").session, createCat("a", "codex", "coding").session];
+    let tree = openSettings();
+    expect(settings(tree).mergeSameAgent).toBe(true);
+    expect(stage(tree).cats).toHaveLength(1);
+    expect(stage(tree).cats[0]).toMatchObject({ character: "lobster", skin: "calico", session: { id: "b", name: "Codex" } });
+    settings(tree).onMergeSameAgent(false); tree = render();
+    expect(stage(tree).cats).toMatchObject([{ character: "whale", skin: "sakura", agentSlot: 2 }, { character: "lobster", skin: "calico", agentSlot: 1 }]);
+    expect(JSON.parse(stored.get("bosscat.knownAgents")!).codex.slots["2"]).toEqual({ character: "whale", skin: "sakura" });
+  });
+  it("edits the selected Codex slot independently, keeps raw agent names and preserves slots across merging", () => {
+    hooks.sessions = [createCat("b", "codex", "waiting").session, createCat("a", "codex", "coding").session];
+    let tree = openSettings();
+    settings(tree).onSelect("a"); tree = render();
+    settings(tree).onCharacter("lobster"); tree = render();
+    settings(tree).onSkin("calico"); tree = render();
+    settings(tree).onSelect("b"); tree = render();
+    settings(tree).onCharacter("whale"); tree = render();
+    settings(tree).onSkin("sakura"); tree = render();
+    expect(settings(tree).knownAgents.codex).toMatchObject({ name: "Codex", character: "lobster", skin: "calico", slots: { "2": { character: "whale", skin: "sakura" } } });
+    expect(settings(tree).defaultSkin).toBe("tuxedo");
+    expect(stage(tree).cats).toMatchObject([{ agentSlot: 2, character: "whale", skin: "sakura" }, { agentSlot: 1, character: "lobster", skin: "calico" }]);
+    hooks.sessions = [...hooks.sessions].reverse(); tree = render();
+    expect(settings(tree).activeId).toBe("b"); expect(settings(tree).character).toBe("whale"); expect(settings(tree).skin).toBe("sakura");
+    settings(tree).onMergeSameAgent(true); tree = render();
+    expect(stage(tree).cats).toHaveLength(1);
+    expect(stage(tree).cats[0]).toMatchObject({ agentSlot: 1, character: "lobster", skin: "calico" });
+    settings(tree).onMergeSameAgent(false); tree = render();
+    expect(settings(tree).character).toBe("whale");
+    expect(localStorage.setItem).toHaveBeenCalledWith("bosscat.knownAgents", expect.stringContaining('"2":{"character":"whale","skin":"sakura"}'));
+  });
+  it("applies AI-page slot configuration immediately and resets only that slot", () => {
+    hooks.sessions = [createCat("a", "codex").session, createCat("b", "codex").session];
+    let tree = openSettings();
+    const info = { key: "codex", name: "Codex" };
+    const next = setSlotAppearance(settings(tree).knownAgents, info, 2, { character: "whale", skin: "sakura" });
+    settings(tree).onKnownAgents(next); tree = render();
+    expect(stage(tree).cats).toMatchObject([{ character: "milk-dragon", skin: "tuxedo" }, { character: "whale", skin: "sakura" }]);
+    settings(tree).onKnownAgents(removeSlotAppearance(settings(tree).knownAgents, "codex", 2)); tree = render();
+    expect(stage(tree).cats).toMatchObject([{ character: "milk-dragon", skin: "tuxedo" }, { character: "milk-dragon", skin: "tuxedo" }]);
+    expect(Object.hasOwn(settings(tree).knownAgents.codex, "slots")).toBe(false);
+  });
+  it("keeps custom AI identities and raw names when editing and hiding numbered sessions", () => {
+    hooks.sessions = ["a", "b"].map((id) => ({ ...createCat(id, "custom").session, name: "MyCI" }));
+    let tree = openSettings();
+    settings(tree).onSelect("b"); tree = render();
+    settings(tree).onCharacter("lobster"); tree = render();
+    settings(tree).onSkin("sakura"); tree = render();
+    expect(Object.keys(settings(tree).knownAgents)).toEqual(["myci"]);
+    expect(settings(tree).knownAgents.myci).toMatchObject({ name: "MyCI", slots: { "2": { character: "lobster", skin: "sakura" } } });
+    expect(stage(tree).cats[1]).toMatchObject({ agentKey: "myci", skin: "sakura" });
+    settings(tree).onToggleHidden("myci"); tree = render();
+    expect(settings(tree).activeId).toBe("bosscat-idle");
+    expect(stage(tree).cats[0].session.id).toBe("bosscat-idle");
+    expect(settings(tree).onlineAgentCounts).toEqual({ myci: 2 });
+    settings(tree).onToggleHidden("myci"); tree = render();
+    expect(stage(tree).cats[1]).toMatchObject({ agentSlot: 2, skin: "sakura", character: "lobster" });
+  });
   it("passes layout, waiting-session and toast changes to interactive region measurement", () => {
     let tree = openSettings();
-    expect(useInteractiveRegions).toHaveBeenLastCalledWith(tree.props.ref, "free", [1, 1, true, false, false, '[["bosscat-idle",false]]']);
+    expect(useInteractiveRegions).toHaveBeenLastCalledWith(tree.props.ref, "free", [1, 1, true, false, false, '[["bosscat-idle",false]]', "single", 8, false]);
     hooks.sessions = [createCat("approval", "codex", "waiting").session];
     tree = render();
     settings(tree).onNotify("Updated");
     tree = render();
-    expect(useInteractiveRegions).toHaveBeenLastCalledWith(tree.props.ref, "free", [1, 1, true, false, true, '[["approval",true]]']);
+    expect(useInteractiveRegions).toHaveBeenLastCalledWith(tree.props.ref, "free", [1, 1, true, false, true, '[["approval",true]]', "single", 8, false]);
   });
   it.each(DOCK_MODES.filter((dock) => dock !== "free"))("snaps %s immediately and opens Settings inward", (dock) => {
     let tree = openSettings();
@@ -110,7 +195,7 @@ describe("steady scale controls", () => {
     const compact = compactWindowSize(1, 1, dock);
     const side = dock === "left" || dock === "right";
     expect(tree.props.className).toContain(`dock-${dock}`);
-    expect(invoke).toHaveBeenCalledWith("snap_window_to_edge", { dock, width: side ? compact.width + 372 : Math.max(360, compact.width), height: compact.height });
+    expect(invoke).toHaveBeenCalledWith("snap_window_to_edge", { dock, width: side ? compact.width + 420 : Math.max(408, compact.width), height: compact.height });
     expect(localStorage.setItem).toHaveBeenCalledWith("bosscat.dock", dock);
     settings(tree).onClose(); render();
     expect(invoke).toHaveBeenLastCalledWith("set_window_size", { ...compact, dock });
@@ -122,7 +207,7 @@ describe("steady scale controls", () => {
     settings(tree).onDock("right");
     expect(invoke).toHaveBeenCalledExactlyOnceWith("snap_window_to_edge", expect.objectContaining({ dock: "right" }));
     settings(tree).onDock("free"); tree = render();
-    expect(invoke).toHaveBeenLastCalledWith("snap_window_to_edge", { dock: "free", width: 360, height: 374 });
+    expect(invoke).toHaveBeenLastCalledWith("snap_window_to_edge", { dock: "free", width: 408, height: 374 });
     expect(settings(tree).dock).toBe("free");
   });
   it("debounces magnetic dragging, ignores programmatic moves, and snaps with Settings open", async () => {
@@ -140,7 +225,7 @@ describe("steady scale controls", () => {
     await Promise.resolve();
     expect(invoke).toHaveBeenCalledWith("detect_dock_edge");
     const compact = compactWindowSize(1, 1, "right");
-    expect(invoke).toHaveBeenCalledWith("snap_window_to_edge", { dock: "right", width: compact.width + 372, height: compact.height });
+    expect(invoke).toHaveBeenCalledWith("snap_window_to_edge", { dock: "right", width: compact.width + 420, height: compact.height });
   });
   it("pulls an already right-docked window flush again after moving it off the edge", async () => {
     vi.mocked(invoke).mockImplementation(async (command) => command === "detect_dock_edge" ? "right" : undefined);
@@ -162,7 +247,12 @@ describe("steady scale controls", () => {
     vi.mocked(invoke).mockImplementation(async (command) => command === "detect_dock_edge" ? "right" : undefined);
     let tree = render(); await Promise.resolve(); vi.advanceTimersByTime(900);
     const desk = tree.props.children[0];
-    if (surface === "shell") desk.props.onPointerDown({ button: 0, target: { closest: () => null } });
+    if (surface === "shell") {
+      const pointer = shellPointer();
+      desk.props.onPointerDown(pointer);
+      expect(startDragging).not.toHaveBeenCalled();
+      desk.props.onPointerMove({ ...pointer, clientX: 106 });
+    }
     else {
       // CatDeskCanvas calls this forwarded callback when its native drag resolves.
       void startDragging().then(desk.props.children[1].props.onDragEnd);
@@ -173,6 +263,49 @@ describe("steady scale controls", () => {
     expect(invoke).toHaveBeenCalledWith("detect_dock_edge");
     expect(tree.props.className).toContain("dock-right");
     expect(invoke).toHaveBeenCalledWith("snap_window_to_edge", expect.objectContaining({ dock: "right" }));
+  });
+  it("starts one shell drag only beyond 5px for the captured pointer", () => {
+    const startDragging = vi.fn().mockResolvedValue(undefined);
+    vi.mocked(getCurrentWindow).mockReturnValue({ startDragging } as unknown as ReturnType<typeof getCurrentWindow>);
+    const shell = render().props.children[0].props;
+    const pointer = shellPointer();
+    shell.onPointerDown(pointer);
+    expect(pointer.currentTarget.setPointerCapture).toHaveBeenCalledExactlyOnceWith(1);
+    shell.onPointerMove({ ...pointer, clientX: 103, clientY: 104 }); // Exactly 5px.
+    shell.onPointerMove({ ...pointer, pointerId: 2, clientX: 120 });
+    expect(startDragging).not.toHaveBeenCalled();
+    shell.onPointerMove({ ...pointer, clientX: 104, clientY: 104 });
+    shell.onPointerMove({ ...pointer, clientX: 120 });
+    expect(startDragging).toHaveBeenCalledOnce();
+    expect(pointer.currentTarget.releasePointerCapture).toHaveBeenCalledExactlyOnceWith(1);
+  });
+  it.each(["onPointerUp", "onPointerCancel", "onLostPointerCapture"])("cancels a pending shell drag on %s", (event) => {
+    const shell = render().props.children[0].props;
+    const pointer = shellPointer();
+    shell.onPointerDown(pointer);
+    shell[event](pointer);
+    shell.onPointerMove({ ...pointer, clientX: 120 });
+    expect(getCurrentWindow).not.toHaveBeenCalled();
+  });
+  it.each([".cat-canvas-wrap", ".desk-settings-hit", "button", "secondary button", "browser"])("ignores shell dragging from %s", (target) => {
+    if (target === "browser") vi.mocked(isTauri).mockReturnValue(false);
+    const shell = render().props.children[0].props;
+    const pointer = shellPointer({
+      button: target === "secondary button" ? 2 : 0,
+      target: { closest: (selector: string) => selector.includes(target) ? {} : null },
+    });
+    shell.onPointerDown(pointer);
+    shell.onPointerMove({ ...pointer, clientX: 120 });
+    expect(pointer.currentTarget.setPointerCapture).not.toHaveBeenCalled();
+    expect(getCurrentWindow).not.toHaveBeenCalled();
+  });
+  it("does not start a shell drag if the primary button is no longer held", () => {
+    const shell = render().props.children[0].props;
+    const pointer = shellPointer();
+    shell.onPointerDown(pointer);
+    shell.onPointerMove({ ...pointer, clientX: 120, buttons: 0 });
+    shell.onPointerMove({ ...pointer, clientX: 130 });
+    expect(getCurrentWindow).not.toHaveBeenCalled();
   });
   it.each(["slider", "wheel", "report"])("skips magnetic dragging during %s interaction", async (interaction) => {
     let tree = openSettings();
@@ -267,7 +400,37 @@ describe("steady scale controls", () => {
     let tree = openSettings(); settings(tree).onScale(1.6); render(); await Promise.resolve(); tree = render();
     const rendered = tree.props.children[0].props.children[1].props.scale;
     expect(settings(tree).scale).toBe(1.6);
-    expect(compactWindowSize(rendered, 1).height).toBeLessThanOrEqual(348);
+    expect(compactWindowSize(rendered, 1).height).toBeLessThanOrEqual(268);
+  });
+  it.each(["free", "top", "bottom"] as const)("reserves a usable measured drawer in %s mode on short monitors", async (dock) => {
+    for (const height of [400, 540]) {
+      vi.mocked(currentMonitor).mockResolvedValue({ workArea: { size: { width: 960, height } }, scaleFactor: 1 } as Awaited<ReturnType<typeof currentMonitor>>);
+      let tree = openSettings();
+      settings(tree).onDock(dock); settings(tree).onScale(1.6); render();
+      emit("tauri://scale-change", undefined); await Promise.resolve();
+      const reserved = Math.min(260, height * 0.55) + 12;
+      drawer = { scrollHeight: reserved - 14 };
+      tree = render(); observerCallback();
+      const expectedScale = screenFitScale(1.6, 1, 960, height - reserved, dock);
+      expect(stage(tree).scale).toBe(expectedScale);
+      expect(settings(tree).scale).toBe(1.6);
+      const compact = compactWindowSize(expectedScale, 1, dock);
+      expect(compact.height).toBeLessThanOrEqual(height - reserved);
+      expect(vi.mocked(invoke).mock.lastCall?.[1]).toMatchObject({ width: Math.max(408, compact.width), height: compact.height + reserved });
+      expect(compact.height + reserved).toBeLessThanOrEqual(height);
+      settings(tree).onClose(); drawer = null; render();
+      expect(stage(render()).scale).toBe(screenFitScale(1.6, 1, 960, height, dock));
+    }
+  });
+  it.each(["left", "right"] as const)("keeps the drawer beside the pets in %s mode without reserving vertical space", async (dock) => {
+    vi.mocked(currentMonitor).mockResolvedValue({ workArea: { size: { width: 960, height: 540 } }, scaleFactor: 1 } as Awaited<ReturnType<typeof currentMonitor>>);
+    let tree = openSettings();
+    settings(tree).onDock(dock); settings(tree).onScale(1.6); render(); await Promise.resolve();
+    drawer = { scrollHeight: 400 };
+    tree = render(); observerCallback();
+    expect(stage(tree).scale).toBe(1.6);
+    const compact = compactWindowSize(1.6, 1, dock);
+    expect(vi.mocked(invoke).mock.lastCall?.[1]).toMatchObject({ width: compact.width + 420, height: Math.max(compact.height, 446) });
   });
   it("grows immediately during dragging, including newly appearing desks", () => {
     let tree = openSettings();
@@ -299,7 +462,7 @@ describe("steady scale controls", () => {
     }
     window.dispatchEvent(new Event(event));
     render();
-    expect(invoke).toHaveBeenCalledExactlyOnceWith("set_window_size", { width: 360, height: 229 });
+    expect(invoke).toHaveBeenCalledExactlyOnceWith("set_window_size", { width: 408, height: 229 });
     observerCallback(); observerCallback();
     expect(invoke).toHaveBeenCalledTimes(1);
   });
@@ -316,7 +479,7 @@ describe("steady scale controls", () => {
     vi.advanceTimersByTime(399); render();
     expect(invoke).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1); render();
-    expect(invoke).toHaveBeenCalledExactlyOnceWith("set_window_size", { width: 360, height: 229 });
+    expect(invoke).toHaveBeenCalledExactlyOnceWith("set_window_size", { width: 408, height: 229 });
   });
   it("targets the second live cat from Settings and persists its provider character", () => {
     hooks.sessions = [createCat("first", "dsh").session, createCat("second", "codex").session];
@@ -339,14 +502,14 @@ describe("steady scale controls", () => {
     expect(settings(tree).activeId).toBe("first");
     expect(tree.props.children[0].props.children[1].props.settingsOpen).toBe(true);
   });
-  it("resizes presets and Ctrl+wheel growth immediately, holding shrink until 160ms idle", () => {
+  it.each(["ctrlKey", "metaKey"])("resizes presets and %s+wheel immediately, holding shrink until 160ms idle", (modifier) => {
     let tree = openSettings();
     vi.mocked(invoke).mockClear();
     settings(tree).onScale(1.3);
     render();
     expect(invoke).toHaveBeenCalledTimes(1);
     vi.mocked(invoke).mockClear();
-    const wheel = (deltaY: number) => surface.dispatchEvent(Object.assign(new Event("wheel", { cancelable: true }), { ctrlKey: true, deltaY, deltaMode: 0 }));
+    const wheel = (deltaY: number) => surface.dispatchEvent(Object.assign(new Event("wheel", { cancelable: true }), { [modifier]: true, deltaY, deltaMode: 0 }));
     wheel(-100); render();
     expect(invoke).toHaveBeenCalledTimes(1);
     vi.mocked(invoke).mockClear();
@@ -357,6 +520,25 @@ describe("steady scale controls", () => {
     expect(invoke).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1); render();
     expect(invoke).toHaveBeenCalledTimes(1);
+  });
+  it.each(["ctrlKey", "metaKey"])("clamps %s+wheel at 35–160% and prevents the browser default", (modifier) => {
+    let tree = openSettings();
+    for (const [deltaY, expected] of [[10000, 0.35], [-10000, 1.6]]) {
+      const event = Object.assign(new Event("wheel", { cancelable: true }), { [modifier]: true, deltaY, deltaMode: 0 });
+      surface.dispatchEvent(event); tree = render();
+      expect(event.defaultPrevented).toBe(true);
+      expect(settings(tree).scale).toBe(expected);
+      expect(localStorage.setItem).toHaveBeenCalledWith("bosscat.scale", String(expected));
+    }
+  });
+  it("leaves ordinary scrolling unchanged", () => {
+    openSettings(); vi.mocked(invoke).mockClear();
+    const event = Object.assign(new Event("wheel", { cancelable: true }), { ctrlKey: false, metaKey: false, deltaY: 100, deltaMode: 0 });
+    surface.dispatchEvent(event);
+    const tree = render();
+    expect(settings(tree).scale).toBe(1);
+    expect(event.defaultPrevented).toBe(false);
+    expect(invoke).not.toHaveBeenCalled();
   });
 });
 
@@ -532,5 +714,79 @@ describe("companion interactions and desktop preferences", () => {
     const tree = openSettings();
     settings(tree).onAutostart(); settings(tree).onGhostMode(); settings(tree).onFollowKeyboard(); render();
     expect(invoke).not.toHaveBeenCalled(); expect(listen).not.toHaveBeenCalled();
+  });
+});
+
+
+describe("eight-desk layouts and activity filters", () => {
+  it.each(DOCK_MODES)("resizes single and multi-row eight-pet layouts immediately in %s mode", (dock) => {
+    hooks.sessions = Array.from({ length: 8 }, (_, index) => createCat(String(index), "codex", "coding").session);
+    let tree = openSettings();
+    settings(tree).onDock(dock); tree = render();
+    const side = dock === "left" || dock === "right";
+    const expectedSize = (mode: "single" | "multi") => {
+      const compact = compactWindowSize(1, 8, dock, mode);
+      return { width: side ? compact.width + 420 : Math.max(compact.width, 408), height: compact.height, ...(dock === "free" ? {} : { dock }) };
+    };
+    expect(stage(tree).cats).toHaveLength(8);
+    expect(settings(tree).maxCats).toBe(8);
+    expect(tree.props.className).not.toContain("rows-multi");
+    expect(tree.props.style["--grid-cols"]).toBe(side ? "1" : "8");
+    vi.mocked(invoke).mockClear();
+    settings(tree).onLayoutRows("multi"); tree = render();
+    expect(tree.props.className).toContain("rows-multi");
+    expect(tree.props.style["--grid-cols"]).toBe(side ? "2" : "4");
+    expect(invoke).toHaveBeenCalledWith("set_window_size", expectedSize("multi"));
+    expect(localStorage.setItem).toHaveBeenCalledWith("bosscat.layoutRows", "multi");
+    expect(vi.mocked(useInteractiveRegions).mock.lastCall?.[2].slice(-3)).toEqual(["multi", 8, false]);
+    settings(tree).onLayoutRows("single"); tree = render();
+    expect(tree.props.className).not.toContain("rows-multi");
+    expect(invoke).toHaveBeenLastCalledWith("set_window_size", expectedSize("single"));
+  });
+  it("switches 4/6/8 limits, persists them and updates measured interactive desks", () => {
+    hooks.sessions = Array.from({ length: 10 }, (_, index) => ({ ...createCat(String(index), "codex", index === 9 ? "waiting" : "coding").session, updatedAt: index }));
+    let tree = openSettings();
+    for (const count of [4, 6, 8]) {
+      settings(tree).onMaxCats(count); tree = render();
+      expect(stage(tree).cats).toHaveLength(count);
+      expect(stage(tree).cats.some((cat: any) => cat.session.id === "9")).toBe(true);
+      expect(settings(tree).maxCats).toBe(count);
+      expect(localStorage.setItem).toHaveBeenCalledWith("bosscat.maxCats", String(count));
+      expect(invoke).toHaveBeenCalledWith("set_window_size", compactWindowSize(1, count));
+      expect(vi.mocked(useInteractiveRegions).mock.lastCall?.[2].slice(-3)).toEqual(["single", count, false]);
+    }
+  });
+  it("persists active-only filtering and restores idle sessions without losing known agents", () => {
+    hooks.sessions = [createCat("idle", "codex", "idle").session, createCat("approval", "claude", "waiting").session, createCat("done", "gemini", "done").session];
+    let tree = openSettings();
+    settings(tree).onActiveOnly(true); tree = render();
+    expect(stage(tree).cats.map((cat: any) => cat.session.id)).toEqual(["approval", "done"]);
+    expect(localStorage.setItem).toHaveBeenCalledWith("bosscat.activeOnly", "true");
+    expect(vi.mocked(useInteractiveRegions).mock.lastCall?.[2].slice(-3)).toEqual(["single", 8, true]);
+    expect(invoke).toHaveBeenCalledWith("set_window_size", compactWindowSize(1, 2));
+    hooks.sessions = [hooks.sessions[0]]; tree = render();
+    expect(stage(tree).cats[0].session.id).toBe("bosscat-idle");
+    expect(settings(tree).knownAgents.codex).toBeDefined();
+    settings(tree).onActiveOnly(false); tree = render();
+    expect(stage(tree).cats[0].session.id).toBe("idle");
+    expect(localStorage.setItem).toHaveBeenCalledWith("bosscat.activeOnly", "false");
+  });
+  it("loads persisted layout, limit and activity preferences together", () => {
+    const stored = new Map([["bosscat.maxCats", "6"], ["bosscat.layoutRows", "multi"], ["bosscat.activeOnly", "true"]]);
+    vi.stubGlobal("localStorage", { getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => stored.set(key, value) });
+    hooks.sessions = Array.from({ length: 8 }, (_, i) => createCat(String(i), "codex", i === 0 ? "idle" : "coding").session);
+    const tree = openSettings();
+    expect(settings(tree)).toMatchObject({ maxCats: 6, layoutRows: "multi", activeOnly: true });
+    expect(stage(tree).cats).toHaveLength(6);
+    expect(stage(tree).cats.every((cat: any) => cat.session.state !== "idle")).toBe(true);
+    expect(tree.props.className).toContain("rows-multi");
+    expect(tree.props.style["--grid-cols"]).toBe("3");
+    expect(invoke).toHaveBeenCalledWith("set_window_size", compactWindowSize(1, 6, "free", "multi"));
+  });
+  it("keeps boss report crews capped at four when eight pets are on the desk", () => {
+    hooks.sessions = Array.from({ length: 8 }, (_, i) => createCat(String(i), "codex", "coding").session);
+    let tree = render();
+    tree.props.children[0].props.children[0].props.children[1].props.onClick(); tree = render();
+    expect(tree.props.children[2].props.crew).toHaveLength(4);
   });
 });

@@ -850,9 +850,29 @@ fn cutoff_ms(now: u64, days: u64) -> Result<u64, String> {
     Ok(timestamp.max(0) as u64)
 }
 
-#[cfg(not(windows))]
+#[cfg(unix)]
 fn cutoff_ms(now: u64, days: u64) -> Result<u64, String> {
-    // shortcut: UTC calendar outside Windows, matching the current daily stats implementation.
+    use crate::state::unix_time;
+    use std::ffi::c_int;
+
+    let mut local = unix_time::local_time(now / 1000).ok_or("Local usage midnight unavailable")?;
+    local.tm_hour = 0;
+    local.tm_min = 0;
+    local.tm_sec = 0;
+    local.tm_isdst = -1;
+    local.tm_mday -= days.saturating_sub(1).min(i32::MAX as u64) as c_int;
+    // Normalize local calendar days with the offset/DST rules for that midnight.
+    let midnight = unsafe { unix_time::mktime(&mut local) };
+    if midnight == -1 {
+        return Err("Local usage midnight unavailable".into());
+    }
+    (midnight.max(0) as u64)
+        .checked_mul(1000)
+        .ok_or_else(|| "Local usage midnight unavailable".into())
+}
+
+#[cfg(not(any(windows, unix)))]
+fn cutoff_ms(now: u64, days: u64) -> Result<u64, String> {
     Ok((now / DAY_MS).saturating_sub(days.saturating_sub(1)) * DAY_MS)
 }
 
@@ -1096,23 +1116,33 @@ mod tests {
     #[test]
     fn transcript_created_at_filters_today_seven_and_thirty_day_ranges() {
         let fixture = Fixture::new();
+        let timestamps = [
+            "2026-12-11T09:26:37Z",
+            "2026-12-08T09:26:37Z",
+            "2026-11-26T09:26:37Z",
+            "2026-11-06T09:26:37Z",
+        ];
         for root in [
             ".gemini/antigravity/brain/conversation",
             ".t3/userdata/profile/brain/conversation",
         ] {
             fixture.write(
                 &format!("{root}/.system_generated/logs/transcript.jsonl"),
-                &[
-                    transcript("2026-12-11T09:26:37Z", 1, "gemini-4-neon-high"),
-                    transcript("2026-12-08T09:26:37Z", 2, "gemini-4-neon-high"),
-                    transcript("2026-11-26T09:26:37Z", 3, "gemini-4-neon-high"),
-                    transcript("2026-11-06T09:26:37Z", 4, "gemini-4-neon-high"),
-                ],
+                &timestamps
+                    .iter()
+                    .enumerate()
+                    .map(|(i, timestamp)| transcript(timestamp, i as u64 + 1, "gemini-4-neon-high"))
+                    .collect::<Vec<_>>(),
             );
         }
         let mut cache = UsageCache::default();
-        for (range, days, requests) in [("today", 1, 2), ("7d", 7, 4), ("30d", 30, 6)] {
+        for (range, days) in [("today", 1), ("7d", 7), ("30d", 30)] {
             let cutoff = cutoff_ms(ms("2026-12-11T12:00:00Z"), days).unwrap();
+            let included = timestamps
+                .iter()
+                .filter(|timestamp| ms(timestamp) >= cutoff)
+                .count() as u64;
+            let requests = 2 * included;
             let report = cache.scan(&fixture.0, range, cutoff);
             assert_eq!(report.range, range);
             assert_eq!(report.request_count, requests, "{range}");
@@ -1396,19 +1426,29 @@ mod tests {
     fn today_seven_and_thirty_day_ranges_filter_event_timestamps() {
         let fixture = Fixture::new();
         let now = ms("2026-12-11T12:00:00Z");
+        let entries = [
+            ("2026-12-11T10:00:00Z", 10, 1),
+            ("2026-12-10T10:00:00Z", 20, 2),
+            ("2026-12-08T10:00:00Z", 30, 3),
+            ("2026-11-26T10:00:00Z", 40, 4),
+            ("2026-11-06T10:00:00Z", 50, 5),
+        ];
         fixture.write(
             ".codex/sessions/a.jsonl",
-            &[
-                codex("2026-12-11T10:00:00Z", 10, 0, 1),
-                codex("2026-12-10T10:00:00Z", 20, 0, 2),
-                codex("2026-12-08T10:00:00Z", 30, 0, 3),
-                codex("2026-11-26T10:00:00Z", 40, 0, 4),
-                codex("2026-11-06T10:00:00Z", 50, 0, 5),
-            ],
+            &entries
+                .iter()
+                .map(|(timestamp, input, output)| codex(timestamp, *input, 0, *output))
+                .collect::<Vec<_>>(),
         );
         let mut cache = UsageCache::default();
-        for (range, days, expected) in [("today", 1, 11), ("7d", 7, 66), ("30d", 30, 110)] {
-            let report = cache.scan(&fixture.0, range, cutoff_ms(now, days).unwrap());
+        for (range, days) in [("today", 1), ("7d", 7), ("30d", 30)] {
+            let cutoff = cutoff_ms(now, days).unwrap();
+            let expected: u64 = entries
+                .iter()
+                .filter(|(timestamp, _, _)| ms(timestamp) >= cutoff)
+                .map(|(_, input, output)| input + output)
+                .sum();
+            let report = cache.scan(&fixture.0, range, cutoff);
             assert_eq!(report.range, range);
             assert_eq!(report.total_tokens, expected, "{range}");
         }
@@ -1423,10 +1463,29 @@ mod tests {
         ] {
             let now = ms(timestamp);
             let today = cutoff_ms(now, 1).unwrap();
-            assert!(today <= now && now - today < DAY_MS);
+            assert!(today <= now && now - today < 25 * 3_600_000);
             for days in [7, 30] {
-                // These dates do not cross a daylight-saving transition.
-                assert_eq!(today - cutoff_ms(now, days).unwrap(), (days - 1) * DAY_MS);
+                // A calendar range may cross an offset change in the local zone.
+                let earlier = cutoff_ms(now, days).unwrap();
+                assert!(earlier < today);
+                assert!((today - earlier).abs_diff((days - 1) * DAY_MS) <= 2 * 3_600_000);
+            }
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn unix_cutoffs_are_local_midnight_and_use_calendar_day_ranges() {
+        let now = crate::state::now_ms();
+        let today = cutoff_ms(now, 1).unwrap();
+        assert!(today <= now && now - today < 25 * 3_600_000);
+        assert_eq!(cutoff_ms(now, 0).unwrap(), today);
+        for days in [1, 7, 30] {
+            let cutoff = cutoff_ms(now, days).unwrap();
+            let local = crate::state::unix_time::local_time(cutoff / 1000).unwrap();
+            assert_eq!((local.tm_hour, local.tm_min, local.tm_sec), (0, 0, 0));
+            if days > 1 {
+                assert!(cutoff < today);
             }
         }
     }

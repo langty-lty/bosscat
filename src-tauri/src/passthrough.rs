@@ -32,7 +32,7 @@ pub fn sanitize_regions(regions: Vec<InteractiveRegion>) -> Vec<InteractiveRegio
         .collect()
 }
 
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "macos", test))]
 pub fn point_in_regions(lx: f64, ly: f64, regions: &[InteractiveRegion]) -> bool {
     lx.is_finite()
         && ly.is_finite()
@@ -44,7 +44,7 @@ pub fn point_in_regions(lx: f64, ly: f64, regions: &[InteractiveRegion]) -> bool
         })
 }
 
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "macos", test))]
 pub fn decide_ignore_cursor(
     ghost_mode: bool,
     regions: &[InteractiveRegion],
@@ -60,14 +60,14 @@ pub fn decide_ignore_cursor(
     }
 }
 
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "macos", test))]
 #[derive(Default)]
 struct PointerHold {
     was_down: bool,
     interactive: bool,
 }
 
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "macos", test))]
 impl PointerHold {
     fn observe(&mut self, down: bool, interactive: bool) -> bool {
         if !down {
@@ -80,6 +80,23 @@ impl PointerHold {
     }
 }
 
+#[cfg(any(target_os = "macos", test))]
+fn local_cursor_from_logical_point(
+    cursor_x: f64,
+    cursor_y: f64,
+    win_x_px: i32,
+    win_y_px: i32,
+    scale: f64,
+) -> Option<(f64, f64)> {
+    if !cursor_x.is_finite() || !cursor_y.is_finite() || !scale.is_finite() || scale <= 0.0 {
+        return None;
+    }
+    // Quartz already reports logical points; only the window origin needs scaling.
+    let lx = cursor_x - f64::from(win_x_px) / scale;
+    let ly = cursor_y - f64::from(win_y_px) / scale;
+    (lx.is_finite() && ly.is_finite()).then_some((lx, ly))
+}
+
 pub fn spawn(
     window: WebviewWindow,
     ghost_mode: Arc<AtomicBool>,
@@ -89,7 +106,9 @@ pub fn spawn(
     thread::spawn(move || {
         #[cfg(windows)]
         windows::run(window, ghost_mode, regions, stop);
-        #[cfg(not(windows))]
+        #[cfg(target_os = "macos")]
+        macos::run(window, ghost_mode, regions, stop);
+        #[cfg(not(any(windows, target_os = "macos")))]
         {
             let _ = (window, ghost_mode, regions);
             while !stop.load(Ordering::Relaxed) {
@@ -172,7 +191,7 @@ mod windows {
     ) {
         let monitor = Arc::new(Mutex::new(Monitor::default()));
         while !stop.load(Ordering::Relaxed) {
-            thread::sleep(Duration::from_millis(25));
+            thread::sleep(Duration::from_millis(16));
             let Ok(mut current) = monitor.lock() else {
                 break;
             };
@@ -207,6 +226,136 @@ mod windows {
     }
 }
 
+#[cfg(target_os = "macos")]
+mod macos {
+    use super::*;
+    use std::ffi::c_void;
+    use tauri::Manager;
+
+    const COMBINED_SESSION_STATE: i32 = 0;
+    const LEFT_MOUSE_BUTTON: u32 = 0;
+    const RIGHT_MOUSE_BUTTON: u32 = 1;
+    const POLL_INTERVAL: Duration = Duration::from_millis(16);
+
+    #[repr(C)]
+    struct CGPoint {
+        x: f64,
+        y: f64,
+    }
+
+    #[link(name = "CoreGraphics", kind = "framework")]
+    extern "C" {
+        fn CGEventCreate(source: *const c_void) -> *mut c_void;
+        fn CGEventGetLocation(event: *const c_void) -> CGPoint;
+        fn CGEventSourceButtonState(state_id: i32, button: u32) -> bool;
+    }
+
+    #[link(name = "CoreFoundation", kind = "framework")]
+    extern "C" {
+        fn CFRelease(cf: *const c_void);
+    }
+
+    #[derive(Default)]
+    struct Monitor {
+        pending: bool,
+        pointer: PointerHold,
+    }
+
+    fn update(
+        window: &WebviewWindow,
+        ghost_mode: &AtomicBool,
+        regions: &Mutex<Vec<InteractiveRegion>>,
+        pointer: &mut PointerHold,
+    ) {
+        if !window.is_visible().unwrap_or(false) {
+            *pointer = PointerHold::default();
+            return;
+        }
+        // A null source selects the session's default event source.
+        let event = unsafe { CGEventCreate(std::ptr::null()) };
+        if event.is_null() {
+            // Keep the last applied mode and retry; there is no owned event to release.
+            return;
+        }
+        // Read the owned event and release it before any fallible window operation.
+        let cursor = unsafe {
+            let cursor = CGEventGetLocation(event);
+            CFRelease(event);
+            cursor
+        };
+        let (Ok(origin), Ok(scale)) = (window.outer_position(), window.scale_factor()) else {
+            return;
+        };
+        let Some((lx, ly)) =
+            local_cursor_from_logical_point(cursor.x, cursor.y, origin.x, origin.y, scale)
+        else {
+            return;
+        };
+        let Ok(regions) = regions.lock() else {
+            return;
+        };
+        let cursor_in_region = point_in_regions(lx, ly, &regions);
+        let ghost_mode = ghost_mode.load(Ordering::Relaxed);
+        let state = window.state::<crate::AppState>();
+        let last_applied = state.cursor_events_ignored.load(Ordering::Relaxed);
+        // Session button state survives focus changes. PointerHold latches the
+        // initial interactive press until release, even after leaving a region.
+        let down = unsafe {
+            CGEventSourceButtonState(COMBINED_SESSION_STATE, LEFT_MOUSE_BUTTON)
+                || CGEventSourceButtonState(COMBINED_SESSION_STATE, RIGHT_MOUSE_BUTTON)
+        };
+        let holding = pointer.observe(down, cursor_in_region && !ghost_mode && !last_applied);
+        let next_ignore = decide_ignore_cursor(ghost_mode, &regions, cursor_in_region, holding);
+        if next_ignore != last_applied && window.set_ignore_cursor_events(next_ignore).is_ok() {
+            state
+                .cursor_events_ignored
+                .store(next_ignore, Ordering::Relaxed);
+        }
+    }
+
+    pub fn run(
+        window: WebviewWindow,
+        ghost_mode: Arc<AtomicBool>,
+        regions: Arc<Mutex<Vec<InteractiveRegion>>>,
+        stop: Arc<AtomicBool>,
+    ) {
+        let monitor = Arc::new(Mutex::new(Monitor::default()));
+        while !stop.load(Ordering::Relaxed) {
+            thread::sleep(POLL_INTERVAL);
+            let Ok(mut current) = monitor.lock() else {
+                break;
+            };
+            if current.pending {
+                continue;
+            }
+            current.pending = true;
+            drop(current);
+            let (window, ghost_mode, regions, stop, monitor) = (
+                window.clone(),
+                ghost_mode.clone(),
+                regions.clone(),
+                stop.clone(),
+                monitor.clone(),
+            );
+            // Keep one queued sample and let shutdown finish without waiting for the UI thread.
+            let target = window.clone();
+            if window
+                .run_on_main_thread(move || {
+                    if let Ok(mut current) = monitor.lock() {
+                        if !stop.load(Ordering::Relaxed) {
+                            update(&target, &ghost_mode, &regions, &mut current.pointer);
+                        }
+                        current.pending = false;
+                    }
+                })
+                .is_err()
+            {
+                break;
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -218,6 +367,64 @@ mod tests {
             width: 30.0,
             height: 40.0,
         }
+    }
+
+    #[test]
+    fn logical_cursor_uses_unscaled_points_at_scale_one() {
+        assert_eq!(
+            local_cursor_from_logical_point(125.5, 240.25, 100, 200, 1.0),
+            Some((25.5, 40.25))
+        );
+    }
+
+    #[test]
+    fn logical_cursor_scales_only_the_window_origin_at_scale_two() {
+        assert_eq!(
+            local_cursor_from_logical_point(125.5, 240.25, 200, 400, 2.0),
+            Some((25.5, 40.25))
+        );
+        assert_eq!(
+            local_cursor_from_logical_point(125.5, 240.25, 201, 401, 2.0),
+            Some((25.0, 39.75))
+        );
+    }
+
+    #[test]
+    fn logical_cursor_handles_negative_secondary_monitor_origins() {
+        for (win_x, win_y, scale) in [(-1920, -1080, 1.0), (-3840, -2160, 2.0)] {
+            assert_eq!(
+                local_cursor_from_logical_point(-1894.5, -1039.75, win_x, win_y, scale),
+                Some((25.5, 40.25))
+            );
+        }
+    }
+
+    #[test]
+    fn logical_cursor_rejects_invalid_scales() {
+        for scale in [0.0, -1.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            assert_eq!(
+                local_cursor_from_logical_point(125.5, 240.25, 100, 200, scale),
+                None
+            );
+        }
+    }
+
+    #[test]
+    fn logical_cursor_rejects_non_finite_points_and_conversion_overflow() {
+        for invalid in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            assert_eq!(
+                local_cursor_from_logical_point(invalid, 240.25, 100, 200, 1.0),
+                None
+            );
+            assert_eq!(
+                local_cursor_from_logical_point(125.5, invalid, 100, 200, 1.0),
+                None
+            );
+        }
+        assert_eq!(
+            local_cursor_from_logical_point(0.0, 0.0, i32::MAX, 0, f64::MIN_POSITIVE),
+            None
+        );
     }
 
     #[test]

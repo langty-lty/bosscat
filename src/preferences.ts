@@ -1,8 +1,41 @@
 import { providerHash, SKIN_IDS } from "./cat/skins";
-import { DOCK_MODES, type DockMode, getProviderName, normalizeProvider, type AgentSession, type CatSkinId, type CharacterId, type DetectedAgent, type KnownAgent } from "./types/agent";
+import { DOCK_MODES, type DockMode, getProviderName, normalizeProvider, type AgentSession, type AgentSlotAppearance, type CatSkinId, type CharacterId, type DetectedAgent, type KnownAgent } from "./types/agent";
 import { isAvailableCharacter, isCustomCharacterId } from "./cat/customCharacters";
 
 export type KnownAgentRegistry = Record<string, KnownAgent>;
+export const MAX_DESK_CATS = 8;
+export const MAX_CATS_OPTIONS = [4, 6, 8] as const;
+export type MaxCats = typeof MAX_CATS_OPTIONS[number];
+export const LAYOUT_ROW_MODES = ["single", "multi"] as const;
+export type LayoutRows = typeof LAYOUT_ROW_MODES[number];
+
+export function getInitialMaxCats(): MaxCats {
+  try {
+    const saved = Number(localStorage.getItem("bosscat.maxCats"));
+    if (MAX_CATS_OPTIONS.includes(saved as MaxCats)) return saved as MaxCats;
+  } catch { /* Storage may be disabled. */ }
+  return 8;
+}
+
+export function persistMaxCats(maxCats: MaxCats) {
+  try { localStorage.setItem("bosscat.maxCats", String(maxCats)); } catch { /* Keep this preference for the session. */ }
+}
+
+export function getInitialLayoutRows(): LayoutRows {
+  try { return localStorage.getItem("bosscat.layoutRows") === "multi" ? "multi" : "single"; } catch { return "single"; }
+}
+
+export function persistLayoutRows(mode: LayoutRows) {
+  try { localStorage.setItem("bosscat.layoutRows", mode); } catch { /* Keep this preference for the session. */ }
+}
+
+export function getInitialActiveOnly(): boolean {
+  try { return localStorage.getItem("bosscat.activeOnly") === "true"; } catch { return false; }
+}
+
+export function persistActiveOnly(enabled: boolean) {
+  try { localStorage.setItem("bosscat.activeOnly", String(enabled)); } catch { /* Keep this preference for the session. */ }
+}
 
 export function defaultCharacterForProvider(provider: string): CharacterId {
   const defaults: Record<string, CharacterId> = {
@@ -45,8 +78,57 @@ export function sessionAgent(session: AgentSession) {
   return { key, name: session.name.trim() || getProviderName(key), lastSeen: session.updatedAt };
 }
 
+export function getSlotAppearance(registry: KnownAgentRegistry, key: string, slot = 1): AgentSlotAppearance {
+  const agent = Object.hasOwn(registry, key) ? registry[key] : undefined;
+  const appearance = slot >= 2 ? agent?.slots?.[String(slot)] : undefined;
+  return { character: appearance?.character ?? agent?.character ?? defaultCharacterForProvider(key), skin: appearance?.skin ?? agent?.skin };
+}
+
+export function setSlotAppearance(registry: KnownAgentRegistry, agentInfo: DetectedAgent & { lastSeen?: number }, slot: number, patch: Partial<AgentSlotAppearance>): KnownAgentRegistry {
+  const next = mergeKnownAgents(registry, [agentInfo]);
+  const key = normalizeProvider(agentInfo.key);
+  const agent = next[key];
+  if (slot <= 1) next[key] = { ...agent, ...patch };
+  else if (Number.isInteger(slot) && slot <= MAX_DESK_CATS) next[key] = { ...agent, slots: { ...agent.slots, [String(slot)]: { character: agent.character, ...agent.slots?.[String(slot)], ...patch } } };
+  return next;
+}
+
+export function removeSlotAppearance(registry: KnownAgentRegistry, key: string, slot: number): KnownAgentRegistry {
+  if (!Number.isInteger(slot) || slot < 2 || slot > MAX_DESK_CATS || !Object.hasOwn(registry, key) || !Object.hasOwn(registry[key].slots ?? {}, String(slot))) return registry;
+  const slots = { ...registry[key].slots };
+  delete slots[String(slot)];
+  const agent: KnownAgent = { ...registry[key], slots };
+  if (!Object.keys(slots).length) delete agent.slots;
+  return { ...registry, [key]: agent };
+}
+
+function validatedSlots(value: unknown): KnownAgent["slots"] {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const slots: Record<string, AgentSlotAppearance> = {};
+  for (const [key, entry] of Object.entries(value)) {
+    const slot = Number(key);
+    if (!Number.isInteger(slot) || slot < 2 || slot > MAX_DESK_CATS || String(slot) !== key || !entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+    const candidate = entry as AgentSlotAppearance;
+    let character = candidate.character;
+    if (!isAvailableCharacter(character)) {
+      if (!isCustomCharacterId(character)) continue;
+      character = "overtime-cat";
+    }
+    slots[key] = { character, ...(SKIN_IDS.includes(candidate.skin as CatSkinId) ? { skin: candidate.skin } : {}) };
+  }
+  return Object.keys(slots).length ? slots : undefined;
+}
+
+export function getInitialMergeSameAgent(): boolean {
+  try { return localStorage.getItem("bosscat.mergeSameAgent") === "true"; } catch { return false; }
+}
+
+export function persistMergeSameAgent(enabled: boolean) {
+  try { localStorage.setItem("bosscat.mergeSameAgent", String(enabled)); } catch { /* Keep this preference for the session. */ }
+}
+
 export function clampScale(value: number) {
-  return Number.isFinite(value) ? Math.min(1.6, Math.max(0.5, value)) : 1;
+  return Number.isFinite(value) ? Math.min(1.6, Math.max(0.35, value)) : 1;
 }
 
 export function getInitialScale() {
@@ -78,6 +160,8 @@ export function getInitialKnownAgents(): KnownAgentRegistry {
       result[key].character = character;
       result[key].hidden = Boolean(entry?.hidden);
       if (SKIN_IDS.includes(entry?.skin as CatSkinId)) result[key].skin = entry.skin;
+      const slots = validatedSlots(entry?.slots);
+      if (slots) result[key].slots = slots;
     }
     return result;
   } catch { return {}; }
@@ -85,7 +169,11 @@ export function getInitialKnownAgents(): KnownAgentRegistry {
 
 export function persistKnownAgents(registry: KnownAgentRegistry) {
   try {
-    localStorage.setItem("bosscat.knownAgents", JSON.stringify(Object.fromEntries(Object.entries(registry).map(([key, entry]) => [key, { ...entry, hidden: Boolean(entry.hidden) }]))));
+    localStorage.setItem("bosscat.knownAgents", JSON.stringify(Object.fromEntries(Object.entries(registry).map(([key, entry]) => {
+      const { slots, ...agent } = entry;
+      const valid = validatedSlots(slots);
+      return [key, { ...agent, hidden: Boolean(entry.hidden), ...(valid ? { slots: valid } : {}) }];
+    }))));
     localStorage.removeItem("bosscat.providerCharacters");
   } catch { /* Keep casting in this session when storage is unavailable. */ }
 }
@@ -130,25 +218,30 @@ export function deskCanvasSize(dock: DockMode) {
   return { width: 300, height: 280 };
 }
 
-export function compactWindowSize(scale: number, count: number, dock: DockMode = "free") {
+export function deskGridDimensions(count: number, dock: DockMode = "free", layoutRows: LayoutRows = "single"): { cols: number; rows: number } {
+  const desks = Math.max(1, Math.min(MAX_DESK_CATS, count));
+  const side = dock === "left" || dock === "right";
+  if (layoutRows === "single" || desks <= 2) return side ? { cols: 1, rows: desks } : { cols: desks, rows: 1 };
+  return side ? { cols: 2, rows: Math.ceil(desks / 2) } : { cols: Math.ceil(desks / 2), rows: 2 };
+}
+
+export function compactWindowSize(scale: number, count: number, dock: DockMode = "free", layoutRows: LayoutRows = "single") {
   // The fitted scale may be below the slider minimum on small monitors.
   const size = Number.isFinite(scale) ? Math.min(1.6, Math.max(0, scale)) : 1;
   const canvas = deskCanvasSize(dock);
-  const desks = Math.max(1, Math.min(4, count));
+  const { cols, rows } = deskGridDimensions(count, dock, layoutRows);
   const width = Math.round(canvas.width * size);
   const height = Math.ceil(Math.round(canvas.height * size) + 10 * size);
-  const side = dock === "left" || dock === "right";
-  return { width: width * (side ? 1 : desks) + 52, height: height * (side ? desks : 1) + 84 };
+  return { width: width * cols + 52, height: height * rows + 84 };
 }
 
-export function screenFitScale(scale: number, count: number, workAreaWidth: number, workAreaHeight = Infinity, dock: DockMode = "free") {
+export function screenFitScale(scale: number, count: number, workAreaWidth: number, workAreaHeight = Infinity, dock: DockMode = "free", layoutRows: LayoutRows = "single") {
   const requested = clampScale(scale);
-  const fits = (size: number) => { const compact = compactWindowSize(size, count, dock); return compact.width <= workAreaWidth && compact.height <= workAreaHeight; };
+  const fits = (size: number) => { const compact = compactWindowSize(size, count, dock, layoutRows); return compact.width <= workAreaWidth && compact.height <= workAreaHeight; };
   if (fits(requested)) return requested;
   const canvas = deskCanvasSize(dock);
-  const desks = Math.max(1, Math.min(4, count));
-  const side = dock === "left" || dock === "right";
-  const widthFit = Math.floor((workAreaWidth - 52) / (side ? 1 : desks)) / canvas.width;
+  const { cols } = deskGridDimensions(count, dock, layoutRows);
+  const widthFit = Math.floor((workAreaWidth - 52) / cols) / canvas.width;
   let fitted = Math.max(0, Math.min(requested, widthFit));
   if (fits(fitted)) return fitted;
   let low = 0;

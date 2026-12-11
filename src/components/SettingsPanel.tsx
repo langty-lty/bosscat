@@ -3,13 +3,16 @@ import { SKIN_IDS } from "../cat/skins";
 import { getCharacterSkin } from "../cat/characters";
 import { DOCK_MODES, type DockMode, MASCOT_CHARACTER_IDS, AI_GIRL_CHARACTER_IDS, normalizeProvider, type CatSkinId, type CharacterId, type HookConnectionInfo } from "../types/agent";
 import { translations, type Language } from "../i18n";
-import { getAgentKey, mergeKnownAgents, type KnownAgentRegistry } from "../preferences";
+import { getAgentKey, getSlotAppearance, LAYOUT_ROW_MODES, MAX_CATS_OPTIONS, MAX_DESK_CATS, mergeKnownAgents, removeSlotAppearance, setSlotAppearance, type KnownAgentRegistry, type LayoutRows, type MaxCats } from "../preferences";
 import type { DemoCat } from "../demo/scenarios";
 import { characterPalettes, deleteCustomCharacter, fallbackCustomReferences, getCustomCharacters, isCustomCharacterId, MAX_CUSTOM_CHARACTERS, prepareCustomPngDataUrl, saveCustomCharacter } from "../cat/customCharacters";
 
 interface Props {
   cats?: DemoCat[]; activeId?: string; onSelect?: (id: string) => void;
-  language: Language; scale: number; dock?: DockMode; onDock?: (dock: DockMode) => void; character: CharacterId; skin: CatSkinId; knownAgents: KnownAgentRegistry; onlineAgentKeys?: string[];
+  mergeSameAgent?: boolean; onMergeSameAgent?: (enabled: boolean) => void; onlineAgentCounts?: Record<string, number>;
+  activeOnly?: boolean; onActiveOnly?: (enabled: boolean) => void;
+  maxCats?: MaxCats; onMaxCats?: (maxCats: MaxCats) => void; layoutRows?: LayoutRows; onLayoutRows?: (mode: LayoutRows) => void;
+  language: Language; scale: number; dock?: DockMode; onDock?: (dock: DockMode) => void; character: CharacterId; skin: CatSkinId; defaultSkin?: CatSkinId; knownAgents: KnownAgentRegistry; onlineAgentKeys?: string[];
   sound: boolean; pinned: boolean; windowBusy: boolean; hookInfo?: HookConnectionInfo; liveError: string;
   banterEnabled?: boolean; followKeyboard?: boolean; autostart?: boolean; ghostMode?: boolean;
   onBanter?: () => void; onFollowKeyboard?: () => void; onAutostart?: () => void; onGhostMode?: () => void;
@@ -35,11 +38,12 @@ export function SettingsPanel(props: Props) {
   const [uploads, setUploads] = useState<Partial<Record<"idleImage" | "codingImage" | "codingAltImage" | "alertImage", File>>>({});
   const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState("");
-  const online = new Set(props.onlineAgentKeys ?? []);
+  const online = new Set([...(props.onlineAgentKeys ?? []), ...Object.keys(props.onlineAgentCounts ?? {}).filter((key) => props.onlineAgentCounts![key] > 0)]);
   const agents = Object.values(props.knownAgents).sort((a, b) => Number(online.has(b.key)) - Number(online.has(a.key)) || a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
   const hiddenCount = agents.filter((agent) => agent.hidden).length;
+  const slotOptions = Array.from({ length: Math.min(MAX_DESK_CATS, props.maxCats ?? MAX_DESK_CATS) - 1 }, (_, index) => index + 2);
   const active = props.cats?.find((cat) => cat.session.id === props.activeId) ?? props.cats?.[0];
-  const activeKey = active ? getAgentKey(active.session) : "";
+  const activeKey = active ? active.agentKey ?? getAgentKey(active.session) : "";
   const canHideActive = active?.session.id !== "bosscat-idle" && online.has(activeKey);
   const panel = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -100,21 +104,48 @@ export function SettingsPanel(props: Props) {
     </section>}
     {tab === "layout" && <section className="settings-section">
       <div className="setting-row"><label htmlFor="pet-scale">{zh ? "尺寸" : "Size"}</label><output htmlFor="pet-scale">{Math.round(props.scale * 100)}%</output></div>
-      <div className="size-presets">{[[0.75, zh ? "小" : "Small"], [1, zh ? "中" : "Medium"], [1.3, zh ? "大" : "Large"]].map(([scale, label]) => <button key={scale} aria-pressed={Math.abs(props.scale - Number(scale)) < 0.005} onClick={() => props.onScale(Number(scale))}>{label} <span>{Number(scale) * 100}%</span></button>)}</div>
-      <input id="pet-scale" className="scale-slider" aria-label={zh ? "尺寸" : "Size"} type="range" min="50" max="160" value={Math.round(props.scale * 100)} onPointerDown={props.onScaleDragStart} onPointerUp={props.onScaleDragEnd} onPointerCancel={props.onScaleDragEnd} onLostPointerCapture={props.onScaleDragEnd} onMouseUp={props.onScaleDragEnd} onBlur={props.onScaleDragEnd} onChange={(event) => props.onScale(Number(event.target.value) / 100)} />
+      <div className="size-presets">{[[0.55, zh ? "迷你" : "Mini"], [0.75, zh ? "小" : "Small"], [1, zh ? "中" : "Medium"], [1.3, zh ? "大" : "Large"]].map(([scale, label]) => <button key={scale} aria-pressed={Math.abs(props.scale - Number(scale)) < 0.005} onClick={() => props.onScale(Number(scale))}>{label} <span>{Number(scale) * 100}%</span></button>)}</div>
+      <input id="pet-scale" className="scale-slider" aria-label={zh ? "尺寸" : "Size"} type="range" min="35" max="160" value={Math.round(props.scale * 100)} onPointerDown={props.onScaleDragStart} onPointerUp={props.onScaleDragEnd} onPointerCancel={props.onScaleDragEnd} onLostPointerCapture={props.onScaleDragEnd} onMouseUp={props.onScaleDragEnd} onBlur={props.onScaleDragEnd} onChange={(event) => props.onScale(Number(event.target.value) / 100)} />
       <div className="dock-control"><label>{zh ? "停靠位置" : "Dock"}</label><div className="dock-pills" role="group" aria-label={zh ? "停靠位置" : "Dock"}>{DOCK_MODES.map((mode, i) => <button key={mode} aria-pressed={(props.dock ?? "free") === mode} onClick={() => props.onDock?.(mode)}>{(zh ? ["自由", "贴底", "贴顶", "贴左", "贴右"] : ["Free", "Bottom", "Top", "Left", "Right"])[i]}</button>)}</div></div>
+      <div className="layout-options">
+        <div><label>{t.layoutRows}</label><div className="layout-row-pills" role="group" aria-label={t.layoutRows}>{LAYOUT_ROW_MODES.map((mode) => <button key={mode} aria-pressed={(props.layoutRows ?? "single") === mode} onClick={() => props.onLayoutRows?.(mode)}>{t.rowModes[mode]}</button>)}</div></div>
+        <div><label>{t.maxCats}</label><div className="max-cats-pills" role="group" aria-label={t.maxCats}>{MAX_CATS_OPTIONS.map((count) => <button key={count} aria-pressed={(props.maxCats ?? MAX_DESK_CATS) === count} onClick={() => props.onMaxCats?.(count)}>{count}{zh ? " 只" : ""}</button>)}</div></div>
+      </div>
     </section>}
     {tab === "ais" && <section className="settings-section">
       <h3>{zh ? "已识别的 AI" : "Recognized AIs"} ({agents.length})</h3>
-        <div className="provider-cast">{agents.map((agent) => <div className={`recognized-agent${agent.hidden ? " is-hidden" : ""}`} key={agent.key}>
+      <div className="ai-filter-switches">
+        <button className="merge-agent-switch" role="switch" aria-checked={Boolean(props.mergeSameAgent)} title={t.mergeSameAgentTitle} onClick={() => props.onMergeSameAgent?.(!props.mergeSameAgent)}>{t.mergeSameAgent}<span aria-hidden="true">{props.mergeSameAgent ? "●" : "○"}</span></button>
+        <button className="active-only-switch" role="switch" aria-checked={Boolean(props.activeOnly)} title={t.activeOnlyTitle} onClick={() => props.onActiveOnly?.(!props.activeOnly)}>{t.activeOnly}<span aria-hidden="true">{props.activeOnly ? "●" : "○"}</span></button>
+      </div>
+        <div className="provider-cast">{agents.map((agent) => {
+          const slots = slotOptions.filter((slot) => Object.hasOwn(agent.slots ?? {}, String(slot)) || (props.onlineAgentCounts?.[agent.key] ?? 0) >= slot);
+          const nextSlot = slotOptions.find((slot) => !Object.hasOwn(agent.slots ?? {}, String(slot)));
+          return <div className={`recognized-agent${agent.hidden ? " is-hidden" : ""}`} key={agent.key}>
           <div className="recognized-controls"><span className="recognized-name">{online.has(agent.key) && <span className="online-dot" aria-label={zh ? "在线" : "Online"} />}{agent.name}</span>
             <div className="recognized-appearance"><select aria-label={agent.name} value={agent.character} onChange={(event) => props.onKnownAgents({ ...props.knownAgents, [agent.key]: { ...agent, character: event.target.value as CharacterId } })}>{groups.map(([key, label, ids]) => <optgroup key={key} label={label}>{ids.map((id) => <option key={id} value={id}>{t.characters[id]}</option>)}</optgroup>)}{customCharacters.length > 0 && <optgroup label="自定义 / Custom">{customCharacters.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</optgroup>}</select>
               <button className="agent-visibility" aria-pressed={Boolean(agent.hidden)} aria-label={`${agent.hidden ? t.restoreAI : t.hideAI} ${agent.name}`} title={agent.hidden ? t.restoreAITitle : t.hideAITitle} onClick={() => props.onToggleHidden(agent.key)}>{agent.hidden ? t.hiddenAI : <span aria-hidden="true">👁</span>}</button>
             </div>
-            <span className="agent-palettes" role="group" aria-label={`${agent.name} ${t.palette}`}>{SKIN_IDS.map((id) => <button key={id} aria-label={`${agent.name}: ${characterPalettes(agent.character, props.language)[id]}`} aria-pressed={(agent.skin ?? props.skin) === id} style={{ background: getCharacterSkin(agent.character, id).fur }} onClick={() => props.onKnownAgents({ ...props.knownAgents, [agent.key]: { ...agent, skin: id } })} />)}</span>
+            <span className="agent-palettes" role="group" aria-label={`${agent.name} ${t.palette}`}>{SKIN_IDS.map((id) => <button key={id} aria-label={`${agent.name}: ${characterPalettes(agent.character, props.language)[id]}`} aria-pressed={(agent.skin ?? props.defaultSkin ?? props.skin) === id} style={{ background: getCharacterSkin(agent.character, id).fur }} onClick={() => props.onKnownAgents({ ...props.knownAgents, [agent.key]: { ...agent, skin: id } })} />)}</span>
           </div>
           {!online.has(agent.key) && <button className="forget-agent" aria-label={zh ? `忘记 ${agent.name}` : `Forget ${agent.name}`} onClick={() => { const next = { ...props.knownAgents }; delete next[agent.key]; props.onKnownAgents(next); }}>×</button>}
-        </div>)}</div>
+          {!props.mergeSameAgent && <div className="agent-slot-rows">
+            {slots.map((slot) => {
+              const appearance = getSlotAppearance(props.knownAgents, agent.key, slot);
+              const name = `${agent.name} ${slot}`;
+              const saved = Object.hasOwn(agent.slots ?? {}, String(slot));
+              return <div className="agent-slot-row" key={slot}>
+                <span className="recognized-name" title={name}>{name}</span>
+                <div className="recognized-appearance"><select aria-label={name} value={appearance.character} onChange={(event) => props.onKnownAgents(setSlotAppearance(props.knownAgents, agent, slot, { character: event.target.value as CharacterId }))}>{groups.map(([key, label, ids]) => <optgroup key={key} label={label}>{ids.map((id) => <option key={id} value={id}>{t.characters[id]}</option>)}</optgroup>)}{customCharacters.length > 0 && <optgroup label="自定义 / Custom">{customCharacters.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</optgroup>}</select>
+                  {saved && <button className="remove-agent-slot" aria-label={t.removeAgentSlot.replace("{name}", name)} title={t.removeAgentSlot.replace("{name}", name)} onClick={() => props.onKnownAgents(removeSlotAppearance(props.knownAgents, agent.key, slot))}>×</button>}
+                </div>
+                <span className="agent-palettes" role="group" aria-label={`${name} ${t.palette}`}>{SKIN_IDS.map((id) => <button key={id} aria-label={`${name}: ${characterPalettes(appearance.character, props.language)[id]}`} aria-pressed={(appearance.skin ?? props.defaultSkin ?? props.skin) === id} style={{ background: getCharacterSkin(appearance.character, id).fur }} onClick={() => props.onKnownAgents(setSlotAppearance(props.knownAgents, agent, slot, { skin: id }))} />)}</span>
+              </div>;
+            })}
+            {nextSlot && <button className="add-agent-slot" aria-label={t.addAgentSlot.replace("{name}", `${agent.name} ${nextSlot}`)} onClick={() => props.onKnownAgents(setSlotAppearance(props.knownAgents, agent, nextSlot, {}))}>{t.addAgentSlotButton}</button>}
+          </div>}
+        </div>;
+        })}</div>
         <form className="add-agent" onSubmit={(event) => { event.preventDefault(); if (!newAgent.trim() || !/[a-z0-9_-]/i.test(newAgent)) return; props.onKnownAgents(mergeKnownAgents(props.knownAgents, [{ key: normalizeProvider(newAgent), name: newAgent }])); setNewAgent(""); }}>
           <input aria-label={zh ? "添加 AI" : "Add AI"} placeholder="WorkBuddy / DSH" maxLength={96} value={newAgent} onChange={(event) => setNewAgent(event.target.value)} /><button type="submit" aria-label={zh ? "添加 AI" : "Add AI"}>+</button>
         </form>
@@ -136,9 +167,10 @@ export function SettingsPanel(props: Props) {
           <code>{props.hookInfo.eventUrl}</code>
           <div className="connect-actions">
             <button onClick={() => void copy(props.hookInfo!.claudeHookSnippet, t.copyClaude)}>{t.copyClaude}</button>
+            {props.hookInfo.codexNotifySnippet?.trim() && <button onClick={() => void copy(props.hookInfo!.codexNotifySnippet!, t.copyCodexNotify)}>{t.copyCodexNotify}</button>}
             <button onClick={() => void copy(props.hookInfo!.powershellTestCommand, t.copyPowerShell)}>{t.copyPowerShell}</button>
             <button onClick={() => void copy(props.hookInfo!.curlTestCommand, t.copyCurl)}>{t.copyCurl}</button>
-          </div><p>{t.hookHelp}</p><details><summary>{t.viewCommands}</summary><pre>{props.hookInfo.claudeHookSnippet}{"\n\n"}{props.hookInfo.powershellTestCommand}{"\n\n"}{props.hookInfo.curlTestCommand}</pre></details>
+          </div><p>{t.hookHelp}</p><details><summary>{t.viewCommands}</summary><pre>{[props.hookInfo.claudeHookSnippet, props.hookInfo.codexNotifySnippet?.trim() ? props.hookInfo.codexNotifySnippet : undefined, props.hookInfo.powershellTestCommand, props.hookInfo.curlTestCommand].filter(Boolean).join("\n\n")}</pre></details>
         </> : <p>{props.hookInfo ? t.serverUnavailable : t.openDesktop}</p>}
       </details>
     </section>}

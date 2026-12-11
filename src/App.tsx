@@ -17,6 +17,7 @@ import { liveCats } from "./hooks/liveCats";
 import { getInitialLanguage, persistLanguage, translations } from "./i18n";
 import { clampScale, compactWindowSize, deskCanvasSize, getInitialDock, persistDock, getInitialPalette, getInitialKnownAgents, getInitialScale, persistPalette, persistKnownAgents, persistScale, screenFitScale, getAgentKey, isAgentHidden, mergeKnownAgents, sessionAgent, setAgentHidden } from "./preferences";
 import { getInitialBanterEnabled, persistBanterEnabled, getInitialFollowKeyboard, persistFollowKeyboard } from "./preferences";
+import { getInitialMergeSameAgent, persistMergeSameAgent, getSlotAppearance, setSlotAppearance, deskGridDimensions, getInitialMaxCats, persistMaxCats, getInitialLayoutRows, persistLayoutRows, getInitialActiveOnly, persistActiveOnly } from "./preferences";
 
 export default function App() {
   const [language, setLanguage] = useState(getInitialLanguage);
@@ -27,6 +28,10 @@ export default function App() {
   const [dock, setDock] = useState(getInitialDock);
   const [banterEnabled, setBanterEnabled] = useState(getInitialBanterEnabled);
   const [followKeyboard, setFollowKeyboard] = useState(getInitialFollowKeyboard);
+  const [mergeSameAgent, setMergeSameAgent] = useState(getInitialMergeSameAgent);
+  const [maxCats, setMaxCats] = useState(getInitialMaxCats);
+  const [layoutRows, setLayoutRows] = useState(getInitialLayoutRows);
+  const [activeOnly, setActiveOnly] = useState(getInitialActiveOnly);
   const [lastUserTyping, setLastUserTyping] = useState<{ intensity: number; at: number } | null>(null);
   const [autostart, setAutostart] = useState(false);
   const [ghostMode, setGhostMode] = useState(false);
@@ -57,6 +62,10 @@ export default function App() {
   useEffect(() => persistDock(dock), [dock]);
   useEffect(() => persistBanterEnabled(banterEnabled), [banterEnabled]);
   useEffect(() => persistFollowKeyboard(followKeyboard), [followKeyboard]);
+  useEffect(() => persistMergeSameAgent(mergeSameAgent), [mergeSameAgent]);
+  useEffect(() => persistMaxCats(maxCats), [maxCats]);
+  useEffect(() => persistLayoutRows(layoutRows), [layoutRows]);
+  useEffect(() => persistActiveOnly(activeOnly), [activeOnly]);
   useEffect(() => persistKnownAgents(knownAgents), [knownAgents]);
   const live = useLiveSessions();
   useEffect(() => { setKnownAgents((current) => mergeKnownAgents(current, live.sessions.map(sessionAgent))); }, [live.sessions]);
@@ -68,24 +77,31 @@ export default function App() {
     }).catch(() => { /* Live discovery still works if installed-tool discovery is unavailable. */ });
     return () => { disposed = true; };
   }, []);
-  const cats = liveCats(live.sessions, live.info?.port, language, character, knownAgents).map((cat) => {
-    const key = getAgentKey(cat.session);
-    const savedSkin = Object.hasOwn(knownAgents, key) ? knownAgents[key].skin : undefined;
+  const cats = liveCats(live.sessions, live.info?.port, language, character, knownAgents, {}, { mergeSameAgent, activeOnly, maxCats }).map((cat) => {
+    const key = cat.agentKey ?? getAgentKey(cat.session);
+    const savedSkin = getSlotAppearance(knownAgents, key, cat.agentSlot ?? 1).skin;
     return { ...cat, skin: savedSkin ?? skin };
   });
+  const onlineAgentCounts: Record<string, number> = Object.create(null);
+  for (const session of live.sessions) {
+    const key = getAgentKey(session);
+    onlineAgentCounts[key] = (onlineAgentCounts[key] ?? 0) + 1;
+  }
   const [activeId, setActiveId] = useState("bosscat-idle");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const sideDock = dock === "left" || dock === "right";
   // Leave a usable scrolling drawer when a large pet nearly fills a short monitor.
-  const panelSpace = (settingsOpen || reportOpen) && !sideDock ? Math.min(180, workAreaHeight / 2) + 12 : 0;
-  const renderedScale = screenFitScale(scale, cats.length, workAreaWidth, workAreaHeight - panelSpace, dock);
+  const panelSpace = (settingsOpen || reportOpen) && !sideDock ? Math.min(260, workAreaHeight * 0.55) + 12 : 0;
+  const renderedScale = screenFitScale(scale, cats.length, workAreaWidth, workAreaHeight - panelSpace, dock, layoutRows);
+  const grid = deskGridDimensions(cats.length, dock, layoutRows);
   const [alwaysOnTop, setAlwaysOnTop] = useState(true);
   const [windowBusy, setWindowBusy] = useState(false);
   const [sound, setSound] = useState(false);
   const [toast, setToast] = useState("");
   const app = useRef<HTMLElement>(null);
   const desk = useRef<HTMLDivElement>(null);
+  const shellDrag = useRef<{ pointerId: number; x: number; y: number } | null>(null);
   const previousStates = useRef(new Map<string, AgentSession["state"]>());
   const notify = useCallback((message: string) => setToast(message), []);
   const active = cats.find((cat) => cat.session.id === activeId) || cats[0];
@@ -95,7 +111,7 @@ export default function App() {
     : cats;
   const banterKey = JSON.stringify(cats.map(({ session, character }) => [session.id, session.state, character]));
   const waitingKey = JSON.stringify(cats.map(({ session }) => [session.id, session.state === "waiting"]));
-  useInteractiveRegions(app, dock, [cats.length, renderedScale, settingsOpen, reportOpen, Boolean(toast), waitingKey]);
+  useInteractiveRegions(app, dock, [cats.length, renderedScale, settingsOpen, reportOpen, Boolean(toast), waitingKey, layoutRows, maxCats, activeOnly]);
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -186,7 +202,7 @@ export default function App() {
     const element = desk.current;
     let timer = 0;
     const resize = (event: WheelEvent) => {
-      if (!event.ctrlKey) return;
+      if (!event.ctrlKey && !event.metaKey) return;
       event.preventDefault();
       setWheelScaling(true);
       window.clearTimeout(timer);
@@ -240,11 +256,11 @@ export default function App() {
       if (edge !== dock) setDock(edge);
       else if (edge !== "free") {
         ignoreMoveUntil.current = Date.now() + 650;
-        const size = lastSentSize.current ?? compactWindowSize(renderedScale, cats.length, dock);
+        const size = lastSentSize.current ?? compactWindowSize(renderedScale, cats.length, dock, layoutRows);
         await invoke("snap_window_to_edge", { ...size, dock: edge });
       }
     } catch (error) { notify(`${t.windowFailed}: ${String(error)}`); }
-  }, [dock, reportOpen, scaleDragging, wheelScaling, renderedScale, cats.length, notify, t]);
+  }, [dock, reportOpen, scaleDragging, wheelScaling, renderedScale, cats.length, layoutRows, notify, t]);
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -260,9 +276,9 @@ export default function App() {
   useEffect(() => {
     if (!isTauri()) return;
     const resize = () => {
-      const compact = compactWindowSize(renderedScale, cats.length, dock);
+      const compact = compactWindowSize(renderedScale, cats.length, dock, layoutRows);
       const drawer = app.current?.querySelector<HTMLElement>(".settings-panel, .boss-report");
-      const drawerWidth = reportOpen ? 860 : settingsOpen ? 360 : 0;
+      const drawerWidth = reportOpen ? 860 : settingsOpen ? 408 : 0;
       const side = dock === "left" || dock === "right";
       const drawerHeight = drawer ? drawer.scrollHeight + 2 : 0;
       let width = side ? compact.width + (drawerWidth ? drawerWidth + 12 : 0) : Math.max(compact.width, drawerWidth);
@@ -287,15 +303,18 @@ export default function App() {
     app.current?.querySelectorAll(".settings-panel, .boss-report").forEach((element) => observer.observe(element));
     resize();
     return () => observer.disconnect();
-  }, [dock, renderedScale, scaleDragging, wheelScaling, cats.length, settingsOpen, reportOpen, notify, t]);
+  }, [dock, renderedScale, scaleDragging, wheelScaling, cats.length, layoutRows, settingsOpen, reportOpen, notify, t]);
+
+  function activeAgentInfo() {
+    const original = live.sessions.find((session) => session.id === active.session.id);
+    if (original) return sessionAgent(original);
+    const key = active.agentKey ?? getAgentKey(active.session);
+    return { key, name: knownAgents[key]?.name ?? active.session.name, lastSeen: active.session.updatedAt };
+  }
 
   function updateSkin(skin: CatSkinId) {
     if (active.session.id !== "bosscat-idle") {
-      setKnownAgents((current) => {
-        const next = mergeKnownAgents(current, [sessionAgent(active.session)]);
-        next[getAgentKey(active.session)].skin = skin;
-        return next;
-      });
+      setKnownAgents((current) => setSlotAppearance(current, activeAgentInfo(), active.agentSlot ?? 1, { skin }));
     } else setSkin(skin);
   }
 
@@ -303,8 +322,8 @@ export default function App() {
     if (!Object.hasOwn(knownAgents, key)) return;
     const hidden = !isAgentHidden(knownAgents, key);
     setKnownAgents((current) => setAgentHidden(current, key, hidden));
-    if (hidden && getAgentKey(active.session) === key) {
-      setActiveId(cats.find((cat) => getAgentKey(cat.session) !== key)?.session.id ?? "bosscat-idle");
+    if (hidden && (active.agentKey ?? getAgentKey(active.session)) === key) {
+      setActiveId(cats.find((cat) => (cat.agentKey ?? getAgentKey(cat.session)) !== key)?.session.id ?? "bosscat-idle");
     }
     notify((hidden ? t.agentHidden : t.agentRestored).replace("{name}", knownAgents[key].name));
   }
@@ -312,11 +331,7 @@ export default function App() {
   function updateCharacter(character: CharacterId) {
     setCharacter(character);
     if (active.session.id !== "bosscat-idle") {
-      setKnownAgents((current) => {
-        const next = mergeKnownAgents(current, [sessionAgent(active.session)]);
-        next[getAgentKey(active.session)].character = character;
-        return next;
-      });
+      setKnownAgents((current) => setSlotAppearance(current, activeAgentInfo(), active.agentSlot ?? 1, { character }));
     }
   }
 
@@ -324,7 +339,7 @@ export default function App() {
     if (next !== dock) { setDock(next); return; }
     if (!isTauri()) return;
     ignoreMoveUntil.current = Date.now() + 650;
-    const size = lastSentSize.current ?? compactWindowSize(renderedScale, cats.length, dock);
+    const size = lastSentSize.current ?? compactWindowSize(renderedScale, cats.length, dock, layoutRows);
     void invoke("snap_window_to_edge", { ...size, dock }).catch((error: unknown) => notify(`${t.windowFailed}: ${String(error)}`));
   }
 
@@ -372,19 +387,27 @@ export default function App() {
     finally { setWindowBusy(false); }
   }
 
-  return <main ref={app} style={{ "--canvas-width": `${Math.round(deskCanvasSize(dock).width * renderedScale)}px`, "--compact-height": `${compactWindowSize(renderedScale, cats.length, dock).height}px` } as CSSProperties} className={`boss-app dock-${dock}${settingsOpen || reportOpen ? " panel-open" : ""}`}>
+  return <main ref={app} style={{ "--grid-cols": String(grid.cols), "--canvas-width": `${Math.round(deskCanvasSize(dock).width * renderedScale)}px`, "--compact-height": `${compactWindowSize(renderedScale, cats.length, dock, layoutRows).height}px` } as CSSProperties} className={`boss-app dock-${dock}${layoutRows === "multi" && cats.length >= 3 ? " rows-multi" : ""}${settingsOpen || reportOpen ? " panel-open" : ""}`}>
     <div className="desk-shell" ref={desk} onContextMenu={(event) => { event.preventDefault(); setReportOpen(false); setSettingsOpen((current) => !current); }} onPointerDown={(event) => {
-      if (event.button !== 0 || (event.target as Element).closest(".cat-canvas-wrap, button") || !isTauri()) return;
+      if (event.button !== 0 || (event.target as Element).closest(".cat-canvas-wrap, .desk-settings-hit, button") || !isTauri()) return;
+      shellDrag.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }} onPointerMove={(event) => {
+      const start = shellDrag.current;
+      if (!start || event.pointerId !== start.pointerId || Math.hypot(event.clientX - start.x, event.clientY - start.y) <= 5) return;
+      shellDrag.current = null;
+      event.currentTarget.releasePointerCapture(event.pointerId);
+      if (!(event.buttons & 1)) return;
       void getCurrentWindow().startDragging().then(settleDockAfterDrag).catch((error: unknown) => notify(`${t.windowFailed}: ${String(error)}`));
-    }}>
+    }} onPointerUp={() => { shellDrag.current = null; }} onPointerCancel={() => { shellDrag.current = null; }} onLostPointerCapture={() => { shellDrag.current = null; }}>
       <nav className="mini-toolbar" aria-label={t.controls}>
         <button aria-label={t.settings} aria-pressed={settingsOpen} onClick={() => { setReportOpen(false); setSettingsOpen(!settingsOpen); }} title={t.settings}>⚙</button>
         <button aria-label={t.report} aria-pressed={reportOpen} onClick={() => { setSettingsOpen(false); setReportOpen(!reportOpen); }} title={t.reportTitle}>📊</button>
       </nav>
       <CatStage language={language} live scale={renderedScale} dock={dock} cats={visualCats} reactions={reactions} onPet={petSession} idleDetail={live.sessions.length > 0 ? cats[0].session.detail : undefined} activeId={active.session.id} settingsOpen={settingsOpen} onDragEnd={settleDockAfterDrag} onSelect={setActiveId} onOpenSettings={(id) => { setActiveId(id); setReportOpen(false); setSettingsOpen(true); }} onFocusSession={(session) => void focusSession(session)} />
     </div>
-    {settingsOpen && <SettingsPanel language={language} scale={scale} dock={dock} onDock={updateDock} character={active.character} skin={active.skin} knownAgents={knownAgents} cats={cats} activeId={active.session.id} onSelect={setActiveId} sound={sound} pinned={alwaysOnTop} windowBusy={windowBusy} hookInfo={live.info} liveError={live.error}
-      onScale={(value) => { setWheelScaling(false); if (scaleDragging) startScaleDrag(); setScale(clampScale(value)); }} onScaleDragStart={startScaleDrag} onScaleDragEnd={endScaleDrag} onCharacter={updateCharacter} onSkin={updateSkin} onKnownAgents={setKnownAgents} onToggleHidden={toggleHidden} onlineAgentKeys={live.sessions.map(getAgentKey)} onDeleteCustomCharacter={(id) => { setCharacter((current) => current === id ? "overtime-cat" : current); setKnownAgents((current) => fallbackCustomReferences(current, id)); }}
+    {settingsOpen && <SettingsPanel language={language} scale={scale} dock={dock} onDock={updateDock} character={active.character} skin={active.skin} defaultSkin={skin} knownAgents={knownAgents} cats={cats} activeId={active.session.id} onSelect={setActiveId} sound={sound} pinned={alwaysOnTop} windowBusy={windowBusy} hookInfo={live.info} liveError={live.error}
+      onScale={(value) => { setWheelScaling(false); if (scaleDragging) startScaleDrag(); setScale(clampScale(value)); }} onScaleDragStart={startScaleDrag} onScaleDragEnd={endScaleDrag} onCharacter={updateCharacter} onSkin={updateSkin} onKnownAgents={setKnownAgents} onToggleHidden={toggleHidden} onlineAgentKeys={live.sessions.map(getAgentKey)} onlineAgentCounts={onlineAgentCounts} mergeSameAgent={mergeSameAgent} onMergeSameAgent={setMergeSameAgent} maxCats={maxCats} onMaxCats={setMaxCats} layoutRows={layoutRows} onLayoutRows={setLayoutRows} activeOnly={activeOnly} onActiveOnly={setActiveOnly} onDeleteCustomCharacter={(id) => { setCharacter((current) => current === id ? "overtime-cat" : current); setKnownAgents((current) => fallbackCustomReferences(current, id)); }}
       onSound={() => void toggleSound()} onPin={() => void windowAction("set_always_on_top")} onLanguage={() => setLanguage(language === "zh-CN" ? "en" : "zh-CN")} onReset={() => void windowAction("reset_window_position")}
       banterEnabled={banterEnabled} followKeyboard={followKeyboard} autostart={autostart} ghostMode={ghostMode} onBanter={() => setBanterEnabled(!banterEnabled)} onFollowKeyboard={() => setFollowKeyboard(!followKeyboard)} onAutostart={() => void toggleDesktopPreference("set_autostart", !autostart)} onGhostMode={() => void toggleDesktopPreference("set_ghost_mode", !ghostMode)}
       onClose={() => setSettingsOpen(false)} onNotify={notify} />}

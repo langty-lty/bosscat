@@ -271,6 +271,9 @@ fn sources(home: &Path, appdata: Option<&Path>, local: Option<&Path>) -> Vec<Wat
     .collect();
     for source in &mut sources {
         match source.provider {
+            "dsh" => source
+                .roots
+                .push(home.join(".dsh/storages/session_projcache/sessions")),
             "gemini" => source
                 .roots
                 .push(home.join(".t3/userdata/providers/antigravity")),
@@ -279,12 +282,26 @@ fn sources(home: &Path, appdata: Option<&Path>, local: Option<&Path>) -> Vec<Wat
                     source.roots.push(base.join("WorkBuddy"));
                 }
             }
-            "cursor" => {
+            "cursor" | "windsurf" | "trae" | "kiro" => {
                 if let Some(base) = appdata {
-                    source.roots.push(base.join("Cursor/User/workspaceStorage"));
+                    source
+                        .roots
+                        .push(base.join(format!("{}/User/workspaceStorage", source.name)));
                 }
             }
             "opencode" => source.roots.push(home.join(".local/share/opencode")),
+            _ => (),
+        }
+        #[cfg(target_os = "macos")]
+        match source.provider {
+            "workbuddy" => source.roots.extend([
+                home.join("Library/Application Support/WorkBuddy"),
+                home.join("Library/Logs/WorkBuddy"),
+            ]),
+            "cursor" | "windsurf" | "trae" | "kiro" => source.roots.push(home.join(format!(
+                "Library/Application Support/{}/User/workspaceStorage",
+                source.name
+            ))),
             _ => (),
         }
     }
@@ -362,6 +379,17 @@ fn recent_files(
             if extension != "jsonl"
                 && !(activity
                     && (extension == "zstd"
+                        || (extension == "json"
+                            && path.parent().is_some_and(|parent| {
+                                let mut components = parent.components().rev();
+                                ["sessions", "session_projcache", "storages", ".dsh"]
+                                    .iter()
+                                    .all(|name| {
+                                        components
+                                            .next()
+                                            .is_some_and(|component| component.as_os_str() == *name)
+                                    })
+                            }))
                         || extension == "db-wal"
                         || extension == "sqlite-wal"
                         || extension == "log"
@@ -406,6 +434,10 @@ fn scan_source(
                 };
                 root.file_name()
                     .is_some_and(|name| name.eq_ignore_ascii_case("workspaceStorage"))
+                    || (cfg!(target_os = "macos")
+                        && source.provider == "workbuddy"
+                        && (root.ends_with("Library/Application Support/WorkBuddy")
+                            || root.ends_with("Library/Logs/WorkBuddy")))
                     || relative.parent().is_some_and(|parent| {
                         parent.components().any(|component| {
                             let name = component.as_os_str().to_string_lossy().to_ascii_lowercase();
@@ -579,6 +611,84 @@ mod tests {
     }
 
     #[test]
+    fn appdata_discovers_and_scans_all_editor_workspace_storage_roots() {
+        let home = std::env::temp_dir().join(format!("bosscat-appdata-editors-{}", now_ms()));
+        let appdata = home.join("roaming");
+        for (provider, name) in [
+            ("cursor", "Cursor"),
+            ("windsurf", "Windsurf"),
+            ("trae", "Trae"),
+            ("kiro", "Kiro"),
+        ] {
+            let root = appdata.join(name).join("User").join("workspaceStorage");
+            fs::create_dir_all(&root).unwrap();
+            let sources = sources(&home, Some(&appdata), None);
+            let source = sources.iter().find(|s| s.provider == provider).unwrap();
+            assert!(source.roots.contains(&root), "{provider}");
+            assert_eq!(
+                detected_agents(&sources),
+                [DetectedAgent {
+                    key: provider.into(),
+                    name: name.into(),
+                }]
+            );
+            for relative in [
+                PathBuf::from("activity.log"),
+                PathBuf::from("workspace").join("state.db-wal"),
+            ] {
+                let path = root.join(relative);
+                fs::create_dir_all(path.parent().unwrap()).unwrap();
+                fs::write(&path, b"\xff\x00PRIVATE_UNREADABLE_CONTENT").unwrap();
+                let mut cursors = HashMap::new();
+                let now = now_ms();
+                let events = scan_source(source, now, &mut cursors);
+                assert_eq!(events.len(), 1, "{provider}: {path:?}");
+                assert_eq!(events[0].0.provider, provider);
+                assert_eq!(events[0].0.state, "coding");
+                assert!(!format!("{events:?}").contains("PRIVATE"));
+                assert!(scan_source(source, now + 1, &mut cursors).is_empty());
+                fs::remove_file(path).unwrap();
+            }
+            fs::remove_dir_all(root).unwrap();
+        }
+        fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn dsh_projection_json_requires_exact_parent_components() {
+        let home = std::env::temp_dir().join(format!("bosscat-dsh-components-{}", now_ms()));
+        let projection_root = home
+            .join(".dsh")
+            .join("storages")
+            .join("session_projcache")
+            .join("sessions");
+        let valid = projection_root.join("session.json");
+        for path in [
+            valid.clone(),
+            projection_root.join("nested").join("session.json"),
+            home.join(".dsh")
+                .join("storages")
+                .join("session_projcache")
+                .join("sessions-old")
+                .join("session.json"),
+            home.join("other")
+                .join("storages")
+                .join("session_projcache")
+                .join("sessions")
+                .join("session.json"),
+        ] {
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, b"PRIVATE_JSON").unwrap();
+        }
+        let mut files = Vec::new();
+        let mut budget = 8192;
+        recent_files(&home, 10, now_ms(), true, &mut files, &mut budget);
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0].0, valid);
+        fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
     fn gemini_discovery_ignores_the_host_and_merges_both_antigravity_roots() {
         let home = std::env::temp_dir().join(format!("bosscat-gemini-discovery-{}", now_ms()));
         fs::create_dir_all(home.join(".t3")).unwrap();
@@ -600,6 +710,62 @@ mod tests {
         }
         assert_eq!(detected_agents(&sources(&home, None, None)).len(), 1);
         assert!(home.starts_with(std::env::temp_dir()));
+        fs::remove_dir_all(home).unwrap();
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_discovers_and_scans_application_support_and_log_roots() {
+        let home = std::env::temp_dir().join(format!("bosscat-macos-roots-{}", now_ms()));
+        for (provider, relative) in [
+            (
+                "cursor",
+                "Library/Application Support/Cursor/User/workspaceStorage",
+            ),
+            ("workbuddy", "Library/Application Support/WorkBuddy"),
+            ("workbuddy", "Library/Logs/WorkBuddy"),
+            (
+                "windsurf",
+                "Library/Application Support/Windsurf/User/workspaceStorage",
+            ),
+            (
+                "trae",
+                "Library/Application Support/Trae/User/workspaceStorage",
+            ),
+            (
+                "kiro",
+                "Library/Application Support/Kiro/User/workspaceStorage",
+            ),
+        ] {
+            let root = home.join(relative);
+            fs::create_dir_all(&root).unwrap();
+            // Direct log files must work, including WorkBuddy's separate Logs root.
+            fs::write(root.join("activity.log"), b"PRIVATE CONTENT").unwrap();
+            let sources = sources(&home, None, None);
+            let source = sources.iter().find(|s| s.provider == provider).unwrap();
+            assert!(source.roots.contains(&root));
+            assert_eq!(
+                detected_agents(&sources),
+                [DetectedAgent {
+                    key: provider.into(),
+                    name: source.name.into(),
+                }]
+            );
+            assert!(get_detected_agents(&home).iter().any(|a| a.key == provider));
+            let mut cursors = HashMap::new();
+            let now = now_ms();
+            let events = scan_source(source, now, &mut cursors);
+            assert_eq!(events.len(), 1, "{relative}");
+            assert_eq!(events[0].0.provider, provider);
+            assert_eq!(events[0].0.state, "coding");
+            assert!(!format!("{events:?}").contains("PRIVATE"));
+            assert!(scan_source(source, now + 1, &mut cursors).is_empty());
+            fs::write(root.join("secrets.log"), b"PRIVATE CONTENT").unwrap();
+            fs::remove_file(root.join("activity.log")).unwrap();
+            assert!(scan_source(source, now_ms(), &mut cursors).is_empty());
+            fs::remove_dir_all(&root).unwrap();
+        }
+        assert!(detected_agents(&sources(&home, None, None)).is_empty());
         fs::remove_dir_all(home).unwrap();
     }
 
@@ -732,6 +898,123 @@ mod tests {
     }
 
     #[test]
+    fn dsh_projection_cache_is_discovered_and_tracks_metadata_without_reading() {
+        let home = std::env::temp_dir().join(format!("bosscat-dsh-projection-{}", now_ms()));
+        let root = home.join(".dsh/storages/session_projcache/sessions");
+        fs::create_dir_all(&root).unwrap();
+        let path = root.join("session-background.json");
+        fs::write(&path, b"\xff\x00PRIVATE_UNREADABLE_CONTENT").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o000)).unwrap();
+        }
+        #[cfg(windows)]
+        let locked = {
+            use std::os::windows::fs::OpenOptionsExt;
+            fs::OpenOptions::new()
+                .write(true)
+                .share_mode(0)
+                .open(&path)
+                .unwrap()
+        };
+        let sources = sources(&home, None, None);
+        let source = sources
+            .iter()
+            .find(|source| source.provider == "dsh")
+            .unwrap();
+        let detected = detected_agents(&sources);
+        let mut cursors = HashMap::new();
+        let now = now_ms();
+        let events = scan_source(source, now, &mut cursors);
+        let unchanged = scan_source(source, now + 1, &mut cursors);
+        // Metadata changes must be visible even when the size and contents are unchanged.
+        let modified = now - 5_000;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+        }
+        #[cfg(windows)]
+        drop(locked);
+        File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_times(
+                fs::FileTimes::new().set_modified(UNIX_EPOCH + Duration::from_millis(modified)),
+            )
+            .unwrap();
+        let updated = scan_source(source, now + 1, &mut cursors);
+        let settled = scan_source(source, now + 30_000, &mut cursors);
+        fs::remove_dir_all(home).unwrap();
+        assert_eq!(
+            detected,
+            [DetectedAgent {
+                key: "dsh".into(),
+                name: "DSH".into()
+            }]
+        );
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].0.id, "dsh-activity");
+        assert_eq!(events[0].0.state, "coding");
+        assert_eq!(events[0].0.window_hint.as_deref(), Some("DSH"));
+        assert!(!format!("{events:?}").contains("PRIVATE"));
+        assert!(unchanged.is_empty());
+        assert_eq!(updated.len(), 1);
+        assert_eq!(updated[0].0.state, "coding");
+        assert_eq!(settled[0].0.state, "idle");
+        assert_eq!(cursors.len(), 1);
+        assert!(cursors.values().all(|cursor| cursor.offset == 0));
+    }
+
+    #[test]
+    fn dsh_projection_json_does_not_enable_unrelated_json_or_duplicate_activity() {
+        let home = std::env::temp_dir().join(format!("bosscat-dsh-json-scope-{}", now_ms()));
+        for relative in [
+            ".dsh/sessions/session-unrelated.json",
+            ".dsh/storages/session_projcache/sessions/secrets.json",
+            ".workbuddy/sessions/session-unrelated.json",
+            ".cursor/session_projcache/sessions/session-unrelated.json",
+        ] {
+            let path = home.join(relative);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, b"PRIVATE_JSON").unwrap();
+        }
+        let sources = sources(&home, None, None);
+        for provider in ["dsh", "workbuddy", "cursor"] {
+            let source = sources
+                .iter()
+                .find(|source| source.provider == provider)
+                .unwrap();
+            assert!(
+                scan_source(source, now_ms(), &mut HashMap::new()).is_empty(),
+                "{provider}"
+            );
+        }
+        let source = sources
+            .iter()
+            .find(|source| source.provider == "dsh")
+            .unwrap();
+        let projection = home.join(".dsh/storages/session_projcache/sessions/session-active.json");
+        fs::write(&projection, b"PRIVATE_JSON").unwrap();
+        let compressed = home.join(".dsh/sessions/session.v4.jsonl.zstd");
+        fs::write(&compressed, b"PRIVATE_COMPRESSED").unwrap();
+        let mut cursors = HashMap::new();
+        let events = scan_source(source, now_ms(), &mut cursors);
+        fs::remove_file(compressed).unwrap();
+        let _ = scan_source(source, now_ms(), &mut cursors);
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].0.id, "dsh-activity");
+        assert_eq!(cursors.len(), 1);
+        assert_eq!(
+            cursors.values().next().unwrap().path.as_ref(),
+            Some(&projection)
+        );
+        fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
     fn workbuddy_combines_roots_and_wal_activity_but_ignores_unrelated_files() {
         let home = std::env::temp_dir().join(format!("bosscat-workbuddy-{}", now_ms()));
         let appdata = home.join("roaming");
@@ -756,7 +1039,10 @@ mod tests {
         assert_eq!(events[0].0.name.as_deref(), Some("WorkBuddy"));
         assert_eq!(cursors.len(), 1);
         for root in &source.roots {
-            fs::remove_file(root.join("sessions/activity.db-wal")).unwrap();
+            let activity = root.join("sessions/activity.db-wal");
+            if activity.is_file() {
+                fs::remove_file(activity).unwrap();
+            }
         }
         assert!(scan_source(&source, now_ms(), &mut cursors).is_empty());
         fs::remove_dir_all(home).unwrap();

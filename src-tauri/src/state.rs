@@ -7,6 +7,9 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+// Leave room for eight desks after the frontend filters or merges candidates.
+pub const MAX_LISTED_SESSIONS: usize = 16;
+
 pub fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -84,6 +87,7 @@ pub struct HookConnectionInfo {
     pub claude_hook_url: String,
     pub codex_hook_url: String,
     pub claude_hook_snippet: String,
+    pub codex_notify_snippet: String,
     pub powershell_test_command: String,
     pub curl_test_command: String,
 }
@@ -159,6 +163,50 @@ fn priority(state: &str) -> u8 {
     }
 }
 
+#[cfg(unix)]
+pub(crate) mod unix_time {
+    use std::{
+        ffi::{c_char, c_int, c_long},
+        mem::MaybeUninit,
+    };
+
+    // Full Darwin/glibc/musl layout, including the fields after tm_isdst.
+    // On supported 64-bit macOS/Linux targets, time_t is a signed C long.
+    #[repr(C)]
+    pub(crate) struct Tm {
+        pub(crate) tm_sec: c_int,
+        pub(crate) tm_min: c_int,
+        pub(crate) tm_hour: c_int,
+        pub(crate) tm_mday: c_int,
+        pub(crate) tm_mon: c_int,
+        pub(crate) tm_year: c_int,
+        pub(crate) tm_wday: c_int,
+        pub(crate) tm_yday: c_int,
+        pub(crate) tm_isdst: c_int,
+        pub(crate) tm_gmtoff: c_long,
+        pub(crate) tm_zone: *const c_char,
+    }
+
+    #[link(name = "c")]
+    extern "C" {
+        fn localtime_r(time: *const c_long, result: *mut Tm) -> *mut Tm;
+        pub(crate) fn mktime(time: *mut Tm) -> c_long;
+    }
+
+    pub(crate) fn local_time(seconds: u64) -> Option<Tm> {
+        let seconds = c_long::try_from(seconds).ok()?;
+        let mut result = MaybeUninit::<Tm>::uninit();
+        // localtime_r initializes the entire struct only on success.
+        unsafe {
+            if localtime_r(&seconds, result.as_mut_ptr()).is_null() {
+                None
+            } else {
+                Some(result.assume_init())
+            }
+        }
+    }
+}
+
 fn today() -> String {
     #[cfg(windows)]
     {
@@ -184,21 +232,42 @@ fn today() -> String {
         }
         format!("{:04}-{:02}-{:02}", t.year, t.month, t.day)
     }
-    #[cfg(not(windows))]
+    #[cfg(unix)]
     {
-        // shortcut: UTC day outside Windows; use a local calendar library when shipping other platforms.
-        let z = (now_ms() / 86_400_000) as i64 + 719468;
-        let era = z / 146097;
-        let doe = z - era * 146097;
-        let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
-        let mut y = yoe + era * 400;
-        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-        let mp = (5 * doy + 2) / 153;
-        let d = doy - (153 * mp + 2) / 5 + 1;
-        let m = mp + if mp < 10 { 3 } else { -9 };
-        y += i64::from(m <= 2);
-        format!("{y:04}-{m:02}-{d:02}")
+        let seconds = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+        unix_time::local_time(seconds)
+            .map(|tm| {
+                format!(
+                    "{:04}-{:02}-{:02}",
+                    tm.tm_year + 1900,
+                    tm.tm_mon + 1,
+                    tm.tm_mday
+                )
+            })
+            .unwrap_or_else(utc_today)
     }
+    #[cfg(not(any(windows, unix)))]
+    {
+        utc_today()
+    }
+}
+
+#[cfg(not(windows))]
+fn utc_today() -> String {
+    let z = (now_ms() / 86_400_000) as i64 + 719468;
+    let era = z / 146097;
+    let doe = z - era * 146097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let mut y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = mp + if mp < 10 { 3 } else { -9 };
+    y += i64::from(m <= 2);
+    format!("{y:04}-{m:02}-{d:02}")
 }
 
 impl SessionHub {
@@ -449,6 +518,9 @@ impl SessionHub {
         self.save(false);
     }
     pub fn list(&self) -> Vec<AgentSession> {
+        self.list_with_limit(MAX_LISTED_SESSIONS)
+    }
+    pub fn list_with_limit(&self, limit: usize) -> Vec<AgentSession> {
         let now = self.last_tick;
         let all_idle = self.sessions.values().all(|t| t.session.state == "idle");
         let idle_limit = if all_idle { 90_000 } else { 45_000 };
@@ -469,7 +541,7 @@ impl SessionHub {
                 .then(b.updated_at.cmp(&a.updated_at))
                 .then(a.id.cmp(&b.id))
         });
-        list.truncate(4);
+        list.truncate(limit);
         list.sort_by(|a, b| a.provider.cmp(&b.provider).then(a.id.cmp(&b.id)));
         list
     }
@@ -518,6 +590,54 @@ impl SessionHub {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hook_connection_info_defaults_to_an_empty_codex_notify_snippet() {
+        let info = HookConnectionInfo::default();
+        assert!(info.codex_notify_snippet.is_empty());
+        assert_eq!(
+            serde_json::to_value(info).unwrap()["codexNotifySnippet"],
+            ""
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn today_uses_the_local_calendar_and_iso_date_format() {
+        let local_date = || {
+            let tm = unix_time::local_time(now_ms() / 1000).unwrap();
+            format!(
+                "{:04}-{:02}-{:02}",
+                tm.tm_year + 1900,
+                tm.tm_mon + 1,
+                tm.tm_mday
+            )
+        };
+        let before = local_date();
+        let date = today();
+        let after = local_date();
+        assert!(date == before || date == after);
+        assert_eq!(date.len(), 10);
+        assert!(date.bytes().enumerate().all(|(i, b)| {
+            if i == 4 || i == 7 {
+                b == b'-'
+            } else {
+                b.is_ascii_digit()
+            }
+        }));
+    }
+
+    #[cfg(all(unix, target_pointer_width = "64"))]
+    #[test]
+    fn unix_tm_layout_includes_timezone_fields() {
+        use std::mem::{align_of, offset_of, size_of};
+        use unix_time::Tm;
+
+        assert_eq!(size_of::<Tm>(), 56);
+        assert_eq!(align_of::<Tm>(), 8);
+        assert_eq!(offset_of!(Tm, tm_gmtoff), 40);
+        assert_eq!(offset_of!(Tm, tm_zone), 48);
+    }
 
     fn open_codex() -> Vec<OpenAgent> {
         vec![OpenAgent {
@@ -875,28 +995,43 @@ mod tests {
     fn desk_seats_stay_stable_when_timestamps_and_states_change() {
         let path = std::env::temp_dir().join(format!("bosscat-stable-seats-{}.json", now_ms()));
         let mut hub = SessionHub::new(path.clone());
-        for (id, now) in [("a", 1000), ("b", 2000), ("c", 3000)] {
+        for index in 0..MAX_LISTED_SESSIONS {
             hub.update(
                 IncomingEvent {
-                    id: id.into(),
-                    provider: "codex".into(),
+                    id: format!("session-{index:02}"),
+                    provider: if index % 2 == 0 { "claude" } else { "codex" }.into(),
                     state: "coding".into(),
                     ..Default::default()
                 },
                 Source::Hook,
-                now,
+                1000 + index as u64 * 100,
             )
             .unwrap();
         }
-        assert_eq!(
-            hub.list().iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
-            ["a", "b", "c"]
-        );
-        for (id, state, now) in [("a", "coding", 4000), ("c", "waiting", 5000)] {
+        let keys = |sessions: Vec<AgentSession>| {
+            sessions
+                .into_iter()
+                .map(|session| (session.provider, session.id))
+                .collect::<Vec<_>>()
+        };
+        let expected: Vec<_> = ["claude", "codex"]
+            .into_iter()
+            .enumerate()
+            .flat_map(|(parity, provider)| {
+                (parity..MAX_LISTED_SESSIONS)
+                    .step_by(2)
+                    .map(move |index| (provider.to_string(), format!("session-{index:02}")))
+            })
+            .collect();
+        assert_eq!(keys(hub.list()), expected);
+        for (id, provider, state, now) in [
+            ("session-00", "claude", "coding", 4000),
+            ("session-01", "codex", "waiting", 5000),
+        ] {
             hub.update(
                 IncomingEvent {
                     id: id.into(),
-                    provider: "codex".into(),
+                    provider: provider.into(),
                     state: state.into(),
                     ..Default::default()
                 },
@@ -904,49 +1039,100 @@ mod tests {
                 now,
             )
             .unwrap();
-            assert_eq!(
-                hub.list().iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
-                ["a", "b", "c"]
-            );
+            assert_eq!(keys(hub.list()), expected);
         }
         let _ = fs::remove_file(path);
     }
 
     #[test]
     fn desk_selection_still_prefers_recent_sessions_before_assigning_seats() {
-        let path = std::env::temp_dir().join(format!("bosscat-seat-selection-{}.json", now_ms()));
-        let mut hub = SessionHub::new(path.clone());
-        for (id, now) in [
-            ("a", 1000),
-            ("b", 2000),
-            ("c", 3000),
-            ("d", 4000),
-            ("e", 5000),
-            ("a", 6000),
-        ] {
+        for limit in [4, 8, MAX_LISTED_SESSIONS] {
+            let path = std::env::temp_dir()
+                .join(format!("bosscat-seat-selection-{limit}-{}.json", now_ms()));
+            let mut hub = SessionHub::new(path.clone());
+            for index in 0..=limit {
+                hub.update(
+                    IncomingEvent {
+                        id: format!("session-{index:02}"),
+                        provider: "codex".into(),
+                        state: "coding".into(),
+                        ..Default::default()
+                    },
+                    Source::Hook,
+                    1000 + index as u64 * 100,
+                )
+                .unwrap();
+            }
+            let ids = |sessions: Vec<AgentSession>| {
+                sessions.into_iter().map(|s| s.id).collect::<Vec<_>>()
+            };
+            let mut expected: Vec<_> = (1..=limit)
+                .map(|index| format!("session-{index:02}"))
+                .collect();
+            assert_eq!(ids(hub.list_with_limit(limit)), expected);
+            assert_eq!(hub.list().len(), MAX_LISTED_SESSIONS.min(limit + 1));
+            assert_eq!(hub.list(), hub.list_with_limit(MAX_LISTED_SESSIONS));
+            assert!(hub.list_with_limit(0).is_empty());
+            assert_eq!(hub.list_with_limit(limit + 1).len(), limit + 1);
             hub.update(
                 IncomingEvent {
-                    id: id.into(),
+                    id: "session-00".into(),
                     provider: "codex".into(),
                     state: "coding".into(),
                     ..Default::default()
                 },
                 Source::Hook,
-                now,
+                3000,
             )
             .unwrap();
-            if now >= 5000 {
-                assert_eq!(
-                    hub.list().iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
-                    if now == 5000 {
-                        ["b", "c", "d", "e"]
-                    } else {
-                        ["a", "c", "d", "e"]
-                    }
-                );
-            }
+            expected.remove(0);
+            expected.insert(0, "session-00".into());
+            assert_eq!(ids(hub.list_with_limit(limit)), expected);
+            let _ = fs::remove_file(path);
         }
-        let _ = fs::remove_file(path);
+    }
+
+    #[test]
+    fn desk_selection_preserves_urgent_sessions_at_every_limit() {
+        for limit in [4, 8, MAX_LISTED_SESSIONS] {
+            let path = std::env::temp_dir()
+                .join(format!("bosscat-seat-priority-{limit}-{}.json", now_ms()));
+            let mut hub = SessionHub::new(path.clone());
+            for (id, state) in [("waiting", "waiting"), ("error", "error")] {
+                hub.update(
+                    IncomingEvent {
+                        id: id.into(),
+                        provider: "codex".into(),
+                        state: state.into(),
+                        ..Default::default()
+                    },
+                    Source::Hook,
+                    1000,
+                )
+                .unwrap();
+            }
+            // Insert in reverse order with tied timestamps to exercise the ID tie-breaker.
+            for index in (0..limit).rev() {
+                hub.update(
+                    IncomingEvent {
+                        id: format!("coding-{index:02}"),
+                        provider: "codex".into(),
+                        state: "coding".into(),
+                        ..Default::default()
+                    },
+                    Source::Hook,
+                    2000,
+                )
+                .unwrap();
+            }
+            let list = hub.list_with_limit(limit);
+            let expected: Vec<_> = (0..limit - 2)
+                .map(|index| format!("coding-{index:02}"))
+                .chain(["error".into(), "waiting".into()])
+                .collect();
+            assert_eq!(list.into_iter().map(|s| s.id).collect::<Vec<_>>(), expected);
+            let _ = fs::remove_file(path);
+        }
     }
 
     #[test]
@@ -973,8 +1159,37 @@ mod tests {
             )
             .unwrap();
         }
+        for index in 0..MAX_LISTED_SESSIONS - 4 {
+            hub.update(
+                IncomingEvent {
+                    id: format!("idle-{index:02}"),
+                    provider: "codex".into(),
+                    state: "idle".into(),
+                    ..Default::default()
+                },
+                Source::Hook,
+                1000,
+            )
+            .unwrap();
+        }
+        let listed = hub.list();
+        assert_eq!(listed.len(), MAX_LISTED_SESSIONS);
         assert_eq!(
-            hub.list().iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
+            listed
+                .iter()
+                .take(5)
+                .map(|s| s.id.as_str())
+                .collect::<Vec<_>>(),
+            ["a", "b", "c", "d", "e"]
+        );
+        assert!(!listed
+            .iter()
+            .any(|s| { s.id == format!("idle-{:02}", MAX_LISTED_SESSIONS - 5) }));
+        assert_eq!(
+            hub.list_with_limit(4)
+                .iter()
+                .map(|s| s.id.as_str())
+                .collect::<Vec<_>>(),
             ["a", "b", "c", "d"]
         );
         hub.update(

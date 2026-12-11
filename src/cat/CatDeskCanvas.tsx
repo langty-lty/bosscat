@@ -17,6 +17,7 @@ export function CatDeskCanvas({ session, skin, character, language, scale = 1, d
   const { width: canvasWidth, height: canvasHeight } = deskCanvasSize(dock);
   const alert = dockAlertRect(dock);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const cancelPendingDrag = useRef<(() => void) | undefined>(undefined);
   const current = useRef({ session, skin, character, language, scale, dock, pettedUntil, banterText });
   current.current = { session, skin, character, language, scale, dock, pettedUntil, banterText };
 
@@ -50,10 +51,29 @@ export function CatDeskCanvas({ session, skin, character, language, scale = 1, d
     return () => cancelAnimationFrame(frame);
   }, []);
 
+  useEffect(() => () => cancelPendingDrag.current?.(), []);
+
   return (
     <div className="cat-canvas-wrap" style={{ width: Math.round(canvasWidth * scale), height: Math.round(canvasHeight * scale) }} onPointerDown={(event) => {
       if (event.button !== 0 || (event.target as Element).closest(".alert-hit, .session-pill") || !isTauri()) return;
-      void getCurrentWindow().startDragging().then(onDragEnd).catch(console.error);
+      cancelPendingDrag.current?.();
+      const { clientX: startX, clientY: startY, pointerId } = event;
+      const cleanup = () => {
+        window.removeEventListener("pointermove", move);
+        window.removeEventListener("pointerup", finish);
+        window.removeEventListener("pointercancel", finish);
+        cancelPendingDrag.current = undefined;
+      };
+      const finish = (endEvent: PointerEvent) => { if (endEvent.pointerId === pointerId) cleanup(); };
+      const move = (moveEvent: PointerEvent) => {
+        if (moveEvent.pointerId !== pointerId || Math.hypot(moveEvent.clientX - startX, moveEvent.clientY - startY) < 5) return;
+        cleanup();
+        void getCurrentWindow().startDragging().then(onDragEnd).catch(console.error);
+      };
+      cancelPendingDrag.current = cleanup;
+      window.addEventListener("pointermove", move);
+      window.addEventListener("pointerup", finish);
+      window.addEventListener("pointercancel", finish);
     }} onDoubleClick={(event) => {
       if ((event.target as Element).closest(".alert-hit, .session-pill")) return;
       onPet?.(session);

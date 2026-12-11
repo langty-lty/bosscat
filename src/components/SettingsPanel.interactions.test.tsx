@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SettingsPanel } from "./SettingsPanel";
 import { createCat } from "../demo/scenarios";
-import { getInitialKnownAgents, mergeKnownAgents, setAgentHidden } from "../preferences";
-import { CHARACTER_IDS, DOCK_MODES } from "../types/agent";
+import { getInitialKnownAgents, getSlotAppearance, mergeKnownAgents, setAgentHidden, setSlotAppearance, type KnownAgentRegistry } from "../preferences";
+import { liveCats } from "../hooks/liveCats";
+import { CHARACTER_IDS, DOCK_MODES, type CharacterId, type CatSkinId } from "../types/agent";
 import { translations } from "../i18n";
 import * as custom from "../cat/customCharacters";
 
@@ -48,6 +49,102 @@ function panel(overrides: Partial<Parameters<typeof SettingsPanel>[0]> = {}, tab
 }
 
 describe("compact settings pages", () => {
+  it.each(["en", "zh-CN"] as const)("toggles one pet per AI without discarding saved slot appearances in %s", (language) => {
+    const known = setSlotAppearance(recognized, { key: "dsh", name: "DSH" }, 2, { character: "lobster", skin: "sakura" });
+    const onMergeSameAgent = vi.fn();
+    const { props, render } = panel({ language, knownAgents: known, mergeSameAgent: false, onMergeSameAgent }, "ais");
+    let toggle = byClass(render(), "merge-agent-switch");
+    expect(toggle.props.role).toBe("switch"); expect(toggle.props["aria-checked"]).toBe(false);
+    expect(toggle.props.title).toBe(translations[language].mergeSameAgentTitle);
+    expect(byLabel(render(), "DSH 2")).toBeDefined();
+    toggle.props.onClick(); expect(onMergeSameAgent).toHaveBeenLastCalledWith(true);
+    props.mergeSameAgent = true;
+    toggle = byClass(render(), "merge-agent-switch");
+    expect(toggle.props["aria-checked"]).toBe(true);
+    expect(byLabel(render(), "DSH 2")).toBeUndefined();
+    expect(byClass(render(), "add-agent-slot")).toBeUndefined();
+    expect(props.knownAgents.dsh.slots).toEqual(known.dsh.slots);
+    toggle.props.onClick(); expect(onMergeSameAgent).toHaveBeenLastCalledWith(false);
+    props.mergeSameAgent = false;
+    expect(byLabel(render(), "DSH 2").props.value).toBe("lobster");
+  });
+  it("preconfigures, edits and removes offline slots 2–4, preserving main and sibling appearances", () => {
+    customStorage();
+    const entry = custom.saveCustomCharacter({ name: "My cat", idleImage: "data:image/png;base64,YQ==" });
+    const { props, render } = panel({ onlineAgentKeys: [], mergeSameAgent: false, maxCats: 4 }, "ais");
+    vi.mocked(props.onKnownAgents).mockImplementation((next: KnownAgentRegistry) => { props.knownAgents = next; });
+    const t = translations.en;
+    const add = (slot: number) => byLabel(render(), t.addAgentSlot.replace("{name}", `DSH ${slot}`)).props.onClick();
+    add(2);
+    expect(byLabel(render(), "DSH 2").props.value).toBe("whale");
+    const options = nodes(byLabel(render(), "DSH 2")).filter((node) => node.type === "option").map((node) => node.props.value);
+    expect(options).toEqual([...CHARACTER_IDS, entry.id]);
+    byLabel(render(), "DSH 2").props.onChange({ target: { value: entry.id } });
+    byLabel(render(), "DSH 2: Sakura").props.onClick();
+    expect(props.knownAgents.dsh.slots?.["2"]).toEqual({ character: entry.id, skin: "sakura" });
+    expect(props.knownAgents.dsh.character).toBe("whale"); expect(props.knownAgents.dsh.skin).toBeUndefined();
+    add(3); add(4);
+    expect(Object.keys(props.knownAgents.dsh.slots!)).toEqual(["2", "3", "4"]);
+    expect(byLabel(render(), t.addAgentSlot.replace("{name}", "DSH 5"))).toBeUndefined();
+    expect(nodes(render()).filter((node) => node.props?.className === "add-agent-slot")).toHaveLength(1); // WorkBuddy still has room.
+    byLabel(render(), t.removeAgentSlot.replace("{name}", "DSH 2")).props.onClick();
+    expect(byLabel(render(), "DSH 2")).toBeUndefined();
+    expect(Object.keys(props.knownAgents.dsh.slots!)).toEqual(["3", "4"]);
+    expect(byLabel(render(), t.addAgentSlot.replace("{name}", "DSH 2"))).toBeDefined();
+    for (const slot of [3, 4]) byLabel(render(), t.removeAgentSlot.replace("{name}", `DSH ${slot}`)).props.onClick();
+    expect(Object.hasOwn(props.knownAgents.dsh, "slots")).toBe(false);
+  });
+  it("automatically offers up to eight online slots and resets a saved online slot to inheritance", () => {
+    const known = setSlotAppearance(recognized, { key: "dsh", name: "DSH" }, 1, { skin: "calico" });
+    const { props, render } = panel({ knownAgents: known, onlineAgentCounts: { dsh: 8 } }, "ais");
+    vi.mocked(props.onKnownAgents).mockImplementation((next: KnownAgentRegistry) => { props.knownAgents = next; });
+    for (const slot of [2, 3, 4, 5, 6, 7, 8]) expect(byLabel(render(), `DSH ${slot}`).props.value).toBe("whale");
+    expect(byLabel(render(), "DSH 9")).toBeUndefined();
+    expect(byLabel(render(), translations.en.removeAgentSlot.replace("{name}", "DSH 2"))).toBeUndefined();
+    byLabel(render(), "DSH 2").props.onChange({ target: { value: "lobster" } });
+    byLabel(render(), "DSH 2: Sakura Coral").props.onClick();
+    expect(byLabel(render(), "DSH 2: Sakura Coral").props["aria-pressed"]).toBe(true);
+    byLabel(render(), translations.en.removeAgentSlot.replace("{name}", "DSH 2")).props.onClick();
+    expect(byLabel(render(), "DSH 2").props.value).toBe("whale");
+    expect(byLabel(render(), `DSH 2: ${translations.en.palettes.whale.calico}`).props["aria-pressed"]).toBe(true);
+    expect(props.knownAgents.dsh.slots).toBeUndefined();
+  });
+  it("shows the global default palette for unconfigured slots even while a different slot is selected", () => {
+    const known = setSlotAppearance(recognized, { key: "dsh", name: "DSH" }, 2, { character: "whale", skin: "sakura" });
+    const { tree } = panel({ knownAgents: known, onlineAgentCounts: { dsh: 3 }, skin: "sakura", defaultSkin: "tuxedo" }, "ais");
+    expect(byLabel(tree, `DSH: ${translations.en.palettes.whale.tuxedo}`).props["aria-pressed"]).toBe(true);
+    expect(byLabel(tree, `DSH 2: ${translations.en.palettes.whale.sakura}`).props["aria-pressed"]).toBe(true);
+    expect(byLabel(tree, `DSH 3: ${translations.en.palettes.whale.tuxedo}`).props["aria-pressed"]).toBe(true);
+  });
+  it("switches Codex 1 and Codex 2 on the cast page and edits each selected appearance", () => {
+    let known = mergeKnownAgents({}, [{ key: "codex", name: "Codex" }]);
+    const sessions = ["a", "b"].map((id) => createCat(id, "codex").session);
+    const { props, render } = panel({ knownAgents: known, onlineAgentKeys: ["codex"], cats: liveCats(sessions), activeId: "a", character: "milk-dragon" });
+    const refresh = () => {
+      props.knownAgents = known; props.cats = liveCats(sessions, undefined, "en", "overtime-cat", known);
+      const cat = props.cats.find((cat) => cat.session.id === props.activeId)!;
+      props.character = cat.character; props.skin = cat.skin;
+    };
+    vi.mocked(props.onSelect).mockImplementation((id: string) => { props.activeId = id; refresh(); });
+    vi.mocked(props.onCharacter).mockImplementation((character: CharacterId) => { known = setSlotAppearance(known, known.codex, props.activeId === "a" ? 1 : 2, { character }); refresh(); });
+    vi.mocked(props.onSkin).mockImplementation((skin: CatSkinId) => { known = setSlotAppearance(known, known.codex, props.activeId === "a" ? 1 : 2, { skin }); refresh(); });
+    const select = (id: string) => nodes(byClass(render(), "target-switcher")).find((node) => node.type === "button" && node.props.title === `Codex ${id === "a" ? 1 : 2}`)!.props.onClick();
+    select("a");
+    byClass(render(), "character-pills").props.children.find((node: any) => node.key === "lobster").props.onClick();
+    byClass(render(), "palette-dots").props.children[1].props.onClick();
+    select("b");
+    byClass(render(), "character-pills").props.children.find((node: any) => node.key === "doubao").props.onClick();
+    byClass(render(), "palette-dots").props.children[3].props.onClick();
+    expect(getSlotAppearance(known, "codex", 1)).toEqual({ character: "lobster", skin: "calico" });
+    expect(getSlotAppearance(known, "codex", 2)).toEqual({ character: "doubao", skin: "sakura" });
+    select("a"); expect(props.character).toBe("lobster"); expect(props.skin).toBe("calico");
+  });
+  it("hides an entire custom AI from a numbered cast target using its original identity", () => {
+    const sessions = ["a", "b"].map((id) => ({ ...createCat(id, "custom").session, name: "MyCI" }));
+    const { props, tree } = panel({ cats: liveCats(sessions), activeId: "b", onlineAgentKeys: ["myci"] });
+    byLabel(tree, "Hide MyCI 2").props.onClick();
+    expect(props.onToggleHidden).toHaveBeenCalledExactlyOnceWith("myci");
+  });
   function customStorage() {
     const storage = new Map<string, string>();
     vi.stubGlobal("localStorage", { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value) });
@@ -117,17 +214,27 @@ describe("compact settings pages", () => {
     tree.props.onKeyDown({ key: "Escape", stopPropagation: vi.fn() });
     expect(props.onClose).toHaveBeenCalledOnce();
   });
-  it("selects all five dock positions, presets and slider from Layout", () => {
-    const { props, tree } = panel({}, "layout");
+  it.each(["en", "zh-CN"] as const)("selects all five docks and four presets with a 35–160% slider in %s", (language) => {
+    const { props, tree } = panel({ language, scale: 0.55 }, "layout");
     const buttons = byClass(tree, "dock-pills").props.children;
     expect(buttons).toHaveLength(5);
     buttons.forEach((button: any, i: number) => {
       expect(button.props["aria-pressed"]).toBe(DOCK_MODES[i] === "right");
       button.props.onClick(); expect(props.onDock).toHaveBeenLastCalledWith(DOCK_MODES[i]);
     });
-    byClass(tree, "size-presets").props.children.forEach((button: any, i: number) => {
-      button.props.onClick(); expect(props.onScale).toHaveBeenLastCalledWith([0.75, 1, 1.3][i]);
+    const presets = byClass(tree, "size-presets").props.children;
+    expect(presets).toHaveLength(4);
+    presets.forEach((button: any, i: number) => {
+      expect(button.props.children[0]).toBe((language === "zh-CN" ? ["迷你", "小", "中", "大"] : ["Mini", "Small", "Medium", "Large"])[i]);
+      expect(button.props["aria-pressed"]).toBe(i === 0);
+      button.props.onClick(); expect(props.onScale).toHaveBeenLastCalledWith([0.55, 0.75, 1, 1.3][i]);
     });
+    const slider = find(tree, (node) => node.props?.id === "pet-scale").props;
+    expect(slider).toMatchObject({ type: "range", min: "35", max: "160", value: 55 });
+    for (const value of ["35", "160"]) {
+      slider.onChange({ target: { value } });
+      expect(props.onScale).toHaveBeenLastCalledWith(Number(value) / 100);
+    }
   });
   it.each(["onPointerUp", "onPointerCancel", "onLostPointerCapture", "onMouseUp", "onBlur"])("ends scale dragging on %s", (event) => {
     const { props, tree } = panel({}, "layout");
@@ -224,5 +331,90 @@ describe("compact settings pages", () => {
     expect(details[0].props.open).toBeUndefined();
     expect(details[0].props.children[0].props.children).toBe(language === "zh-CN" ? "连接更多 AI (Hooks)" : "Connect more AIs (Hooks)");
     expect(byClass(tree, "preview-button")).toBeUndefined();
+  });
+});
+
+
+describe("layout, activity and Codex Notify controls", () => {
+  it.each(["en", "zh-CN"] as const)("selects both row modes and every desk limit in %s", (language) => {
+    const onLayoutRows = vi.fn(); const onMaxCats = vi.fn();
+    const { props, render } = panel({ language, onLayoutRows, onMaxCats }, "layout");
+    const t = translations[language];
+    expect(byLabel(render(), t.layoutRows)).toBeDefined();
+    expect(byLabel(render(), t.maxCats)).toBeDefined();
+    const rowButtons = () => byClass(render(), "layout-row-pills").props.children;
+    expect(rowButtons().map((button: any) => button.props["aria-pressed"])).toEqual([true, false]);
+    for (const [index, mode] of (["single", "multi"] as const).entries()) {
+      const button = rowButtons()[index];
+      expect(button.props.children).toBe(t.rowModes[mode]);
+      button.props.onClick(); expect(onLayoutRows).toHaveBeenLastCalledWith(mode);
+      props.layoutRows = mode;
+      expect(rowButtons()[index].props["aria-pressed"]).toBe(true);
+    }
+    const counts = [4, 6, 8] as const;
+    for (const [index, count] of counts.entries()) {
+      byClass(render(), "max-cats-pills").props.children[index].props.onClick();
+      expect(onMaxCats).toHaveBeenLastCalledWith(count);
+      props.maxCats = count;
+      expect(byClass(render(), "max-cats-pills").props.children[index].props["aria-pressed"]).toBe(true);
+    }
+  });
+  it.each(["en", "zh-CN"] as const)("toggles active-only next to merging in %s", (language) => {
+    const onActiveOnly = vi.fn();
+    const { props, render } = panel({ language, onActiveOnly }, "ais");
+    const switches = byClass(render(), "ai-filter-switches").props.children;
+    expect(switches.map((button: any) => button.props.role)).toEqual(["switch", "switch"]);
+    let toggle = byClass(render(), "active-only-switch");
+    expect(toggle.props.title).toBe(translations[language].activeOnlyTitle);
+    expect(toggle.props.children[0]).toBe(translations[language].activeOnly);
+    expect(toggle.props["aria-checked"]).toBe(false);
+    toggle.props.onClick(); expect(onActiveOnly).toHaveBeenLastCalledWith(true);
+    props.activeOnly = true;
+    toggle = byClass(render(), "active-only-switch");
+    expect(toggle.props["aria-checked"]).toBe(true);
+    toggle.props.onClick(); expect(onActiveOnly).toHaveBeenLastCalledWith(false);
+  });
+  it.each([4, 6, 8] as const)("preconfigures only slots up to the %i-desk limit and retains higher saved slots", (maxCats) => {
+    const known = setSlotAppearance(recognized, { key: "dsh", name: "DSH" }, 8, { character: "lobster", skin: "sakura" });
+    const { props, render } = panel({ maxCats, knownAgents: known, onlineAgentKeys: [] }, "ais");
+    vi.mocked(props.onKnownAgents).mockImplementation((next: KnownAgentRegistry) => { props.knownAgents = next; });
+    for (let slot = 2; slot <= maxCats; slot++) {
+      if (slot !== 8) byLabel(render(), translations.en.addAgentSlot.replace("{name}", `DSH ${slot}`)).props.onClick();
+      expect(byLabel(render(), `DSH ${slot}`)).toBeDefined();
+    }
+    expect(byLabel(render(), translations.en.addAgentSlot.replace("{name}", `DSH ${maxCats + 1}`))).toBeUndefined();
+    if (maxCats < 8) expect(byLabel(render(), "DSH 8")).toBeUndefined();
+    expect(props.knownAgents.dsh.slots?.["8"]).toEqual({ character: "lobster", skin: "sakura" });
+    props.maxCats = 8;
+    expect(byLabel(render(), "DSH 8").props.value).toBe("lobster");
+  });
+  const info = { port: 19284, running: true, eventUrl: "http://127.0.0.1:19284/events", claudeHookUrl: "/claude", codexHookUrl: "/codex", claudeHookSnippet: "claude hook", powershellTestCommand: "powershell test", curlTestCommand: "curl test", codexNotifySnippet: 'notify = ["bash", "/path with spaces/codex-notify.sh"]\n# local notify' };
+  it.each(["en", "zh-CN"] as const)("copies the exact Codex Notify config and shows it with all commands in %s", async (language) => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    const { props, tree } = panel({ language, hookInfo: info }, "prefs");
+    const t = translations[language];
+    const actions = byClass(tree, "connect-actions").props.children.flat().filter(Boolean);
+    const button = actions.find((node: any) => node.props.children === t.copyCodexNotify)!;
+    button.props.onClick(); await Promise.resolve();
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(info.codexNotifySnippet);
+    expect(props.onNotify).toHaveBeenCalledWith(`${t.copied}: ${t.copyCodexNotify}`);
+    const pre = find(tree, (node) => node.type === "pre");
+    expect(pre.props.children).toBe([info.claudeHookSnippet, info.codexNotifySnippet, info.powershellTestCommand, info.curlTestCommand].join("\n\n"));
+    expect(nodes(tree).filter((node) => node.type === "details").every((node) => node.props.open === undefined)).toBe(true);
+  });
+  it.each([undefined, "", "   "])("omits the Codex Notify action when the backend snippet is %s", (codexNotifySnippet) => {
+    const { tree } = panel({ hookInfo: { ...info, codexNotifySnippet } }, "prefs");
+    const actions = byClass(tree, "connect-actions").props.children.flat().filter(Boolean);
+    expect(actions).toHaveLength(3);
+    expect(actions.some((node: any) => node.props.children === translations.en.copyCodexNotify)).toBe(false);
+  });
+  it("keeps the Notify config available when clipboard access fails", async () => {
+    vi.stubGlobal("navigator", { clipboard: { writeText: vi.fn().mockRejectedValue(Error("blocked")) } });
+    const { props, tree } = panel({ hookInfo: info }, "prefs");
+    const button = nodes(tree).find((node) => node.type === "button" && node.props.children === translations.en.copyCodexNotify)!;
+    button.props.onClick(); await Promise.resolve();
+    expect(props.onNotify).toHaveBeenCalledWith(translations.en.clipboardUnavailable);
+    expect(find(tree, (node) => node.type === "pre").props.children).toContain(info.codexNotifySnippet);
   });
 });

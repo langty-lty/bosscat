@@ -7,14 +7,14 @@ use std::{
     time::Duration,
 };
 
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "macos", test))]
 #[derive(Default)]
 struct TypingIntensityTracker {
     activity: std::collections::VecDeque<(u64, u32)>,
     last_emit: Option<u64>,
 }
 
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "macos", test))]
 impl TypingIntensityTracker {
     fn observe(&mut self, now_ms: u64, edges: u32) -> Option<f64> {
         const WINDOW_MS: u64 = 1500;
@@ -49,6 +49,20 @@ impl TypingIntensityTracker {
     }
 }
 
+#[cfg(any(windows, target_os = "macos", test))]
+#[derive(Clone, serde::Serialize)]
+struct TypingPulse {
+    intensity: f64,
+    timestamp: u64,
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn counter_delta(previous: &mut Option<u32>, current: u32) -> u32 {
+    previous
+        .replace(current)
+        .map_or(0, |last| current.wrapping_sub(last).min(16))
+}
+
 #[cfg(any(windows, test))]
 fn is_activity_key(vk: i32) -> bool {
     (0x08..=0xFE).contains(&vk) && !matches!(vk, 0x10..=0x12 | 0x5B..=0x5C | 0xA0..=0xA5)
@@ -62,7 +76,9 @@ pub fn watch(
     thread::spawn(move || {
         #[cfg(windows)]
         windows::run(app, enabled, stop);
-        #[cfg(not(windows))]
+        #[cfg(target_os = "macos")]
+        macos::run(app, enabled, stop);
+        #[cfg(not(any(windows, target_os = "macos")))]
         {
             let _ = (app, enabled);
             while !stop.load(Ordering::Relaxed) {
@@ -75,19 +91,12 @@ pub fn watch(
 #[cfg(windows)]
 mod windows {
     use super::*;
-    use serde::Serialize;
     use std::time::Instant;
     use tauri::Emitter;
 
     #[link(name = "user32")]
     extern "system" {
         fn GetAsyncKeyState(vk: i32) -> i16;
-    }
-
-    #[derive(Clone, Serialize)]
-    struct TypingPulse {
-        intensity: f64,
-        timestamp: u64,
     }
 
     fn rising_edges(previous: &mut [bool; 256]) -> u32 {
@@ -137,9 +146,99 @@ mod windows {
     }
 }
 
+#[cfg(target_os = "macos")]
+mod macos {
+    use super::*;
+    use std::time::Instant;
+    use tauri::Emitter;
+
+    const COMBINED_SESSION_STATE: i32 = 0;
+    const KEY_DOWN: u32 = 10;
+
+    #[link(name = "CoreGraphics", kind = "framework")]
+    extern "C" {
+        fn CGEventSourceCounterForEventType(state_id: i32, event_type: u32) -> u32;
+    }
+
+    pub fn run(app: tauri::AppHandle, enabled: Arc<AtomicBool>, stop: Arc<AtomicBool>) {
+        let mut previous = None;
+        let mut tracker = TypingIntensityTracker::default();
+        let start = Instant::now();
+        while !stop.load(Ordering::Relaxed) {
+            if !enabled.load(Ordering::Relaxed) {
+                previous = None;
+                tracker = TypingIntensityTracker::default();
+                thread::sleep(Duration::from_millis(120));
+                continue;
+            }
+            // Read only the aggregate key-down count; no key codes or text are captured.
+            let current =
+                unsafe { CGEventSourceCounterForEventType(COMBINED_SESSION_STATE, KEY_DOWN) };
+            let edges = counter_delta(&mut previous, current);
+            if let Some(intensity) = tracker.observe(start.elapsed().as_millis() as u64, edges) {
+                if enabled.load(Ordering::Relaxed) && !stop.load(Ordering::Relaxed) {
+                    let _ = app.emit(
+                        "user-typing-pulse",
+                        TypingPulse {
+                            intensity,
+                            timestamp: crate::state::now_ms(),
+                        },
+                    );
+                }
+            }
+            thread::sleep(Duration::from_millis(35));
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn typing_pulse_serializes_the_shared_event_contract() {
+        let payload = serde_json::to_value(TypingPulse {
+            intensity: 0.75,
+            timestamp: 1234,
+        })
+        .unwrap();
+        assert_eq!(
+            payload,
+            serde_json::json!({ "intensity": 0.75, "timestamp": 1234 })
+        );
+    }
+
+    #[test]
+    fn counter_delta_first_sample_only_establishes_a_baseline() {
+        let mut previous = None;
+        assert_eq!(counter_delta(&mut previous, 100), 0);
+        assert_eq!(previous, Some(100));
+    }
+
+    #[test]
+    fn counter_delta_counts_increments_and_updates_the_baseline() {
+        let mut previous = Some(100);
+        assert_eq!(counter_delta(&mut previous, 105), 5);
+        assert_eq!(previous, Some(105));
+        assert_eq!(counter_delta(&mut previous, 105), 0);
+        assert_eq!(counter_delta(&mut previous, 108), 3);
+        assert_eq!(previous, Some(108));
+    }
+
+    #[test]
+    fn counter_delta_handles_u32_wraparound() {
+        let mut previous = Some(u32::MAX - 2);
+        assert_eq!(counter_delta(&mut previous, 2), 5);
+        assert_eq!(previous, Some(2));
+    }
+
+    #[test]
+    fn counter_delta_caps_large_jumps_without_carrying_them_forward() {
+        let mut previous = Some(100);
+        assert_eq!(counter_delta(&mut previous, 1000), 16);
+        assert_eq!(previous, Some(1000));
+        assert_eq!(counter_delta(&mut previous, 1001), 1);
+    }
 
     #[test]
     fn zero_edges_never_emit_even_after_activity() {

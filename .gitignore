@@ -7,4 +7,11 @@ src-tauri/gen/schemas/
 .env.*
 !.env.example
 *.log
+*.mp4
+*.dmg
+*.exe
+*.msi
+*.deb
+*.rpm
+*.AppImage
 .DS_Store

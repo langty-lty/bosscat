@@ -101,6 +101,14 @@ pub fn codex_event(v: &Value) -> Result<IncomingEvent, String> {
 
 pub fn connection_info(port: u16) -> HookConnectionInfo {
     let base = format!("http://127.0.0.1:{port}");
+    #[cfg(windows)]
+    let codex_notify_snippet = format!(
+        r#"notify = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "C:/path/to/bosscat/scripts/codex-notify.ps1", "-Port", "{port}"]"#
+    );
+    #[cfg(not(windows))]
+    let codex_notify_snippet = format!(
+        r#"notify = ["/bin/bash", "/path/to/bosscat/scripts/codex-notify.sh", "--port", "{port}"]"#
+    );
     let mut hooks = serde_json::Map::new();
     for event in [
         "UserPromptSubmit",
@@ -117,6 +125,7 @@ pub fn connection_info(port: u16) -> HookConnectionInfo {
     HookConnectionInfo {
         port, running: true, event_url: format!("{base}/event"), claude_hook_url: format!("{base}/hooks/claude"), codex_hook_url: format!("{base}/hooks/codex"),
         claude_hook_snippet: serde_json::to_string_pretty(&json!({ "hooks": hooks })).unwrap_or_default(),
+        codex_notify_snippet,
         powershell_test_command: format!("Invoke-RestMethod -Method Post -Uri '{base}/event' -ContentType 'application/json' -Body '{{\"id\":\"hook-test\",\"provider\":\"custom\",\"state\":\"waiting\",\"name\":\"Hook test\"}}'"),
         curl_test_command: format!("curl -X POST {base}/event -H 'Content-Type: application/json' -d '{{\"id\":\"hook-test\",\"provider\":\"custom\",\"state\":\"coding\"}}'"),
     }
@@ -494,10 +503,49 @@ mod tests {
         assert_ne!(actual, port);
         let info = connection_info(actual);
         assert!(info.event_url.ends_with(&format!(":{actual}/event")));
+        assert!(info.codex_notify_snippet.contains(&format!("\"{actual}\"")));
         let config: Value = serde_json::from_str(&info.claude_hook_snippet).unwrap();
         assert_eq!(
             config["hooks"]["PermissionRequest"][0]["hooks"][0]["type"],
             "http"
         );
+    }
+
+    #[test]
+    fn codex_notify_snippets_use_platform_adapter_and_selected_port() {
+        for port in [19283, 19284] {
+            let info = connection_info(port);
+            // These TOML arrays use JSON-compatible strings and quoting.
+            let args: Vec<String> =
+                serde_json::from_str(info.codex_notify_snippet.strip_prefix("notify = ").unwrap())
+                    .unwrap();
+            #[cfg(windows)]
+            assert_eq!(
+                &args[..args.len() - 1],
+                [
+                    "powershell.exe",
+                    "-NoProfile",
+                    "-ExecutionPolicy",
+                    "Bypass",
+                    "-File",
+                    "C:/path/to/bosscat/scripts/codex-notify.ps1",
+                    "-Port",
+                ]
+            );
+            #[cfg(not(windows))]
+            assert_eq!(
+                &args[..args.len() - 1],
+                [
+                    "/bin/bash",
+                    "/path/to/bosscat/scripts/codex-notify.sh",
+                    "--port",
+                ]
+            );
+            assert_eq!(args.last().unwrap(), &port.to_string());
+            assert_eq!(
+                serde_json::to_value(&info).unwrap()["codexNotifySnippet"],
+                info.codex_notify_snippet
+            );
+        }
     }
 }

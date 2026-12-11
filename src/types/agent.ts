@@ -32,7 +32,8 @@ export interface TokenUsageReport {
   models: ModelUsageEntry[]; providers: ProviderUsageEntry[]; quotas: QuotaSnapshot[];
 }
 
-export interface KnownAgent { key: string; name: string; character: CharacterId; skin?: CatSkinId; hidden?: boolean; lastSeen: number }
+export interface AgentSlotAppearance { character: CharacterId; skin?: CatSkinId }
+export interface KnownAgent { key: string; name: string; character: CharacterId; skin?: CatSkinId; slots?: Record<string, AgentSlotAppearance>; hidden?: boolean; lastSeen: number }
 export interface DetectedAgent { key: string; name: string }
 
 export const KNOWN_PROVIDERS: Record<string, string> = {
@@ -85,6 +86,7 @@ export interface HookConnectionInfo {
   eventUrl: string;
   claudeHookUrl: string;
   codexHookUrl: string;
+  codexNotifySnippet?: string;
   claudeHookSnippet: string;
   powershellTestCommand: string;
   curlTestCommand: string;

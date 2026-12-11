@@ -9,8 +9,12 @@ vi.mock("react", () => ({ useEffect: vi.fn(), useRef: () => lastSent }));
 vi.mock("@tauri-apps/api/core", () => ({ isTauri: vi.fn(() => true), invoke: vi.fn().mockResolvedValue(undefined) }));
 
 function element(selector: string, rect: InteractiveRegion) {
+  const attributes = new Map<string, string>();
   return Object.assign(new EventTarget(), {
     rect, hovered: false, focused: false,
+    setAttribute: (name: string, value: string) => attributes.set(name, value),
+    getAttribute: (name: string) => attributes.get(name) ?? null,
+    removeAttribute: (name: string) => attributes.delete(name),
     getBoundingClientRect() { return this.rect; },
     matches(selectors: string) {
       if (selectors === ":hover") return this.hovered;
@@ -51,6 +55,7 @@ describe("interactive region collection", () => {
       element(".cat-canvas-wrap", canvasRect),
       element(".cat-canvas-wrap", { ...canvasRect, x: 210 }),
       element(".session-pill", { x: 30, y: 110, width: 90, height: 20 }),
+      element(".desk-settings-hit", { x: 125, y: 110, width: 20, height: 20 }),
       element(".alert-hit", { x: 140, y: 0, width: 60, height: 25 }),
       element(".settings-panel", { x: 410, y: 10, width: 336, height: 200 }),
       element(".boss-report", { x: 410, y: 220, width: 820, height: 300 }),
@@ -62,19 +67,31 @@ describe("interactive region collection", () => {
       { x: 26, y: 34, width: 168, height: 86 },
       { x: 226, y: 34, width: 168, height: 86 },
       { x: 28, y: 108, width: 94, height: 24 },
+      { x: 121, y: 106, width: 28, height: 28 },
       { x: 138, y: -2, width: 64, height: 29 },
       { x: 410, y: 10, width: 336, height: 200 },
       { x: 410, y: 220, width: 820, height: 300 },
       { x: 20, y: 530, width: 150, height: 30 },
     ]));
-    expect(regions.some((rect) => rect.x === 70 && rect.y === 0 && rect.width === 60 && rect.height === 15)).toBe(toolbarVisible);
+    expect(regions.some((rect) => rect.x === 62 && rect.y === -8 && rect.width === 76 && rect.height === 31)).toBe(toolbarVisible);
   });
-  it("keeps a narrow continuous path from the first character to the visible toolbar", () => {
+  it("covers the full transition band for diagonal approaches to the padded toolbar", () => {
     const { root } = fixture(element(".cat-canvas-wrap", canvasRect), element(".mini-toolbar", { x: 70, y: 0, width: 60, height: 15 }));
     const regions = collectInteractiveRegions(root, "free", true);
     const contains = (x: number, y: number) => regions.some((rect) => x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height);
     for (let y = 1; y <= 34; y++) expect(contains(100, y)).toBe(true);
-    expect(contains(30, 25)).toBe(false);
+    for (let y = 15; y <= 34; y++) {
+      expect(contains(26, y)).toBe(true);
+      expect(contains(194, y)).toBe(true);
+    }
+    expect(contains(62, -8)).toBe(true);
+    expect(contains(138, 23)).toBe(true);
+    expect(contains(20, 25)).toBe(false);
+  });
+  it("bridges a toolbar offset horizontally from the first cat", () => {
+    const { root } = fixture(element(".cat-canvas-wrap", canvasRect), element(".mini-toolbar", { x: 220, y: 0, width: 60, height: 15 }));
+    const regions = collectInteractiveRegions(root, "free", true);
+    expect(regions).toContainEqual({ x: 26, y: 14, width: 262, height: 21 });
   });
   it("filters zero-sized elements before padding and rounds all coordinates to pixels", () => {
     const { root } = fixture(
@@ -102,6 +119,7 @@ function mount(root: HTMLElement, dock: DockMode = "free", deps: unknown[] = [])
   if (typeof cleanup === "function") cleanups.push(cleanup);
 }
 beforeEach(() => {
+  vi.useFakeTimers();
   lastSent.current = null;
   observerCallbacks = [];
   vi.mocked(isTauri).mockReturnValue(true);
@@ -117,6 +135,7 @@ afterEach(() => {
   cleanups.splice(0).forEach((cleanup) => cleanup());
   vi.clearAllMocks();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 describe("interactive region reporting", () => {
@@ -144,7 +163,14 @@ describe("interactive region reporting", () => {
     expect(invoke).toHaveBeenCalledTimes(2);
     expect(vi.mocked(invoke).mock.lastCall).toEqual(["set_interactive_regions", { regions: [{ x: 36, y: 34, width: 168, height: 86 }] }]);
   });
-  it("activates the toolbar on enter, retains it across layout changes and releases it on leave", () => {
+  it("reports and observes each cat's padded nearby settings button", () => {
+    const settings = element(".desk-settings-hit", { x: 100, y: 540, width: 20, height: 20 });
+    const { root } = fixture(settings);
+    mount(root);
+    expect(invoke).toHaveBeenCalledExactlyOnceWith("set_interactive_regions", { regions: [{ x: 96, y: 536, width: 28, height: 28 }] });
+    expect(observe).toHaveBeenCalledWith(settings);
+  });
+  it("retains the toolbar through layout changes and the 320ms hover grace period", () => {
     const toolbar = element(".mini-toolbar", { x: 70, y: 0, width: 60, height: 15 });
     const { root, shell } = fixture(element(".cat-canvas-wrap", canvasRect), toolbar);
     mount(root);
@@ -156,8 +182,32 @@ describe("interactive region reporting", () => {
     expect(invoke).toHaveBeenCalledTimes(2);
     shell.hovered = false;
     shell.dispatchEvent(new Event("mouseleave"));
+    expect(shell.getAttribute("data-toolbar-hovered")).toBe("true");
+    vi.advanceTimersByTime(319);
+    window.dispatchEvent(new Event("resize"));
+    expect(invoke).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(invoke).mock.lastCall?.[1]).toEqual({ regions: collectInteractiveRegions(root, "free", true) });
+    vi.advanceTimersByTime(1);
     expect(invoke).toHaveBeenCalledTimes(3);
+    expect(shell.getAttribute("data-toolbar-hovered")).toBeNull();
     expect(vi.mocked(invoke).mock.lastCall?.[1]).toEqual({ regions: collectInteractiveRegions(root, "free", false) });
+  });
+  it("cancels pending collapse on re-entry and starts a fresh grace period on the next leave", () => {
+    const toolbar = element(".mini-toolbar", { x: 70, y: 0, width: 60, height: 15 });
+    const { root, shell } = fixture(element(".cat-canvas-wrap", canvasRect), toolbar);
+    mount(root);
+    shell.dispatchEvent(new Event("mouseenter"));
+    shell.dispatchEvent(new Event("mouseleave"));
+    vi.advanceTimersByTime(200);
+    shell.dispatchEvent(new Event("mouseenter"));
+    expect(vi.getTimerCount()).toBe(0);
+    vi.advanceTimersByTime(320);
+    expect(invoke).toHaveBeenCalledTimes(2);
+    expect(shell.getAttribute("data-toolbar-hovered")).toBe("true");
+    shell.dispatchEvent(new Event("mouseleave"));
+    vi.advanceTimersByTime(320);
+    expect(invoke).toHaveBeenCalledTimes(3);
+    expect(shell.getAttribute("data-toolbar-hovered")).toBeNull();
   });
   it("keeps a keyboard-focused toolbar interactive and measures its final transition position", () => {
     const toolbar = element(".mini-toolbar", { x: 70, y: 0, width: 60, height: 15 });
@@ -173,17 +223,23 @@ describe("interactive region reporting", () => {
     shell.dispatchEvent(new Event("focusout"));
     expect(vi.mocked(invoke).mock.lastCall?.[1]).toEqual({ regions: collectInteractiveRegions(root, "free", false) });
   });
-  it("disconnects observers and removes resize, hover and transition listeners", () => {
+  it("disconnects observers, clears hover timers and removes resize, hover and transition listeners", () => {
     const toolbar = element(".mini-toolbar", { x: 70, y: 0, width: 60, height: 15 });
     const { root, shell } = fixture(element(".cat-canvas-wrap", canvasRect), toolbar);
     mount(root);
+    shell.dispatchEvent(new Event("mouseenter"));
+    shell.dispatchEvent(new Event("mouseleave"));
+    expect(vi.getTimerCount()).toBe(1);
     cleanups.pop()!();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(shell.getAttribute("data-toolbar-hovered")).toBeNull();
     expect(disconnect).toHaveBeenCalledOnce();
     window.dispatchEvent(new Event("resize"));
     shell.dispatchEvent(new Event("mouseenter"));
     toolbar.dispatchEvent(new Event("transitionend"));
     observerCallbacks[0]();
-    expect(invoke).toHaveBeenCalledOnce();
+    vi.advanceTimersByTime(320);
+    expect(invoke).toHaveBeenCalledTimes(2);
   });
   it("allows a later measurement to retry failed IPC without an unhandled rejection", async () => {
     const { root } = fixture(element(".cat-canvas-wrap", canvasRect));

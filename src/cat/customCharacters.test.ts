@@ -45,6 +45,27 @@ describe("custom character persistence", () => {
     storage.set("bosscat.knownAgents", JSON.stringify(registry));
     expect(getInitialKnownAgents().codex.character).toBe("overtime-cat");
   });
+  it("replaces deleted custom references in all saved and live slots without losing palettes or other slots", () => {
+    const entry = saveCustomCharacter({ name: "Cat", idleImage: png });
+    const other = saveCustomCharacter({ name: "Other", idleImage: png });
+    const registry = { codex: { key: "codex", name: "Codex", character: entry.id, skin: "calico" as const, lastSeen: 10, hidden: true,
+      slots: { "2": { character: entry.id, skin: "sakura" as const }, "3": { character: other.id }, "4": { character: "lobster" as const } } } };
+    const next = fallbackCustomReferences(registry, entry.id);
+    expect(next.codex).toMatchObject({ character: "overtime-cat", skin: "calico", hidden: true, slots: { "2": { character: "overtime-cat", skin: "sakura" }, "3": { character: other.id }, "4": { character: "lobster" } } });
+    expect(registry.codex.slots["2"].character).toBe(entry.id);
+    storage.set("bosscat.knownAgents", JSON.stringify(registry));
+    deleteCustomCharacter(entry.id);
+    expect(JSON.parse(storage.get("bosscat.knownAgents")!)).toEqual(next);
+    expect(getInitialKnownAgents().codex.slots).toEqual(next.codex.slots);
+    expect(getCustomCharacters()).toEqual([other]);
+  });
+  it("falls back slot-only custom references while preserving the main character", () => {
+    const entry = saveCustomCharacter({ name: "Cat", idleImage: png });
+    const registry = { codex: { key: "codex", name: "Codex", character: "whale" as const, lastSeen: 1, slots: { "2": { character: entry.id, skin: "sakura" as const } } } };
+    storage.set("bosscat.knownAgents", JSON.stringify(registry));
+    deleteCustomCharacter(entry.id);
+    expect(getInitialKnownAgents().codex).toMatchObject({ character: "whale", slots: { "2": { character: "overtime-cat", skin: "sakura" } } });
+  });
   it.each([null, {}, "custom:", "custom", "whale", 42])("rejects non-custom ID %s", (id) => expect(isCustomCharacterId(id)).toBe(false));
   it("accepts the custom namespace and returns friendly pet banter", () => {
     expect(isCustomCharacterId("custom:123")).toBe(true);

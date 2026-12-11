@@ -159,6 +159,57 @@ fn apply_ghost_mode(
     Ok(enabled)
 }
 
+fn show_interactive_pet_window(
+    app: &tauri::AppHandle,
+    window: &WebviewWindow,
+) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    if state.ghost_mode.load(Ordering::Relaxed) {
+        apply_ghost_mode(app, window, &state.ghost_mode, false)?;
+    }
+    window.show().map_err(|e| e.to_string())?;
+    window.set_focus().map_err(|e| e.to_string())
+}
+
+#[cfg(target_os = "macos")]
+fn configure_macos_pet_window(window: &WebviewWindow) -> Result<(), String> {
+    use std::ffi::{c_char, c_void};
+
+    #[link(name = "objc")]
+    extern "C" {
+        fn sel_registerName(name: *const c_char) -> *mut c_void;
+        fn objc_msgSend();
+    }
+
+    let ns_window = window.ns_window().map_err(|e| e.to_string())?;
+    if ns_window.is_null() {
+        return Err("Native pet window unavailable".into());
+    }
+    // setup calls this on the main thread while the NSWindow is alive. NSUInteger
+    // is usize on both supported macOS ABIs; neither method uses a struct return.
+    // objc_msgSend must be called through each method's exact, non-variadic type.
+    unsafe {
+        let get_behavior: unsafe extern "C" fn(*mut c_void, *mut c_void) -> usize =
+            std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+        let set_behavior: unsafe extern "C" fn(*mut c_void, *mut c_void, usize) =
+            std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+        let behavior = get_behavior(
+            ns_window,
+            sel_registerName(b"collectionBehavior\0".as_ptr().cast()),
+        );
+        let behavior = behavior
+            | (1 << 0) // NSWindowCollectionBehaviorCanJoinAllSpaces
+            | (1 << 4) // NSWindowCollectionBehaviorStationary
+            | (1 << 8); // NSWindowCollectionBehaviorFullScreenAuxiliary
+        set_behavior(
+            ns_window,
+            sel_registerName(b"setCollectionBehavior:\0".as_ptr().cast()),
+            behavior,
+        );
+    }
+    Ok(())
+}
+
 #[tauri::command]
 fn set_ghost_mode(
     window: WebviewWindow,
@@ -227,6 +278,18 @@ fn set_window_size(
         size.height = size
             .height
             .min(area.size.height as f64 / monitor.scale_factor());
+        let position = window.outer_position().map_err(|e| e.to_string())?;
+        let current_size = window.outer_size().map_err(|e| e.to_string())?;
+        let target_size = size.to_physical::<u32>(monitor.scale_factor());
+        if let Some(position) = position_before_resize(
+            position,
+            current_size,
+            target_size,
+            area,
+            dock.as_deref().unwrap_or("free"),
+        ) {
+            window.set_position(position).map_err(|e| e.to_string())?;
+        }
     }
     window.set_size(size).map_err(|e| e.to_string())?;
     if let Some(monitor) = monitor {
@@ -250,6 +313,23 @@ fn checked_dock(dock: &str) -> Result<(), String> {
         "free" | "bottom" | "top" | "left" | "right" => Ok(()),
         _ => Err("Unknown dock mode".into()),
     }
+}
+
+fn position_before_resize(
+    position: PhysicalPosition<i32>,
+    current_size: tauri::PhysicalSize<u32>,
+    target_size: tauri::PhysicalSize<u32>,
+    area: &tauri::PhysicalRect<i32, u32>,
+    dock: &str,
+) -> Option<PhysicalPosition<i32>> {
+    if target_size.width <= current_size.width && target_size.height <= current_size.height {
+        return None;
+    }
+    let pre_clamped = position_for_dock(position, target_size, area, dock);
+    // If one dimension shrinks while the other grows, the old frame must also
+    // fit here. Finish aligning the shrinking dimension after set_size.
+    let pre_clamped = clamp_window_position(pre_clamped, current_size, area);
+    (pre_clamped != position).then_some(pre_clamped)
 }
 
 fn position_for_dock(
@@ -415,6 +495,8 @@ pub fn run() {
             focus_session_window
         ])
         .setup(|app| {
+            #[cfg(target_os = "macos")]
+            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             let ghost =
                 MenuItem::with_id(app, "ghost", ghost_mode_label(false), true, None::<&str>)?;
             let hub = Arc::new(Mutex::new(state::SessionHub::new(
@@ -464,6 +546,11 @@ pub fn run() {
                 stop.clone(),
             ));
             if let Some(window) = app.get_webview_window("pet") {
+                #[cfg(target_os = "macos")]
+                {
+                    window.set_visible_on_all_workspaces(true)?;
+                    configure_macos_pet_window(&window)?;
+                }
                 workers.push(passthrough::spawn(
                     window,
                     ghost_mode.clone(),
@@ -503,7 +590,7 @@ pub fn run() {
             let quit = MenuItem::with_id(app, "quit", "退出 (Quit)", true, None::<&str>)?;
             let menu =
                 Menu::with_items(app, &[&toggle, &settings, &ghost, &report, &reset, &quit])?;
-            TrayIconBuilder::new()
+            let tray = TrayIconBuilder::new()
                 .icon(
                     app.default_window_icon()
                         .ok_or("Missing application icon")?
@@ -537,13 +624,11 @@ pub fn run() {
                                 }
                             })(),
                             "settings" => (|| {
-                                window.show().map_err(|e| e.to_string())?;
-                                window.set_focus().map_err(|e| e.to_string())?;
+                                show_interactive_pet_window(app, &window)?;
                                 window.emit("open-settings", ()).map_err(|e| e.to_string())
                             })(),
                             "report" => (|| {
-                                window.show().map_err(|e| e.to_string())?;
-                                window.set_focus().map_err(|e| e.to_string())?;
+                                show_interactive_pet_window(app, &window)?;
                                 window
                                     .emit("open-boss-report", ())
                                     .map_err(|e| e.to_string())
@@ -555,13 +640,25 @@ pub fn run() {
                             eprintln!("BossCat tray action failed: {error}");
                         }
                     }
-                })
-                .build(app)?;
+                });
+            #[cfg(target_os = "macos")]
+            // Keep the requested explicit non-template setting on Tauri 2.13.
+            #[allow(deprecated)]
+            let tray = tray.icon_as_template(false);
+            tray.build(app)?;
             Ok(())
         })
         .build(tauri::generate_context!())
         .expect("Failed to build BossCat")
         .run(|app, event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = event {
+                if let Some(window) = app.get_webview_window("pet") {
+                    if let Err(error) = show_interactive_pet_window(app, &window) {
+                        eprintln!("BossCat reopen failed: {error}");
+                    }
+                }
+            }
             if matches!(event, tauri::RunEvent::Exit) {
                 app.state::<AppState>().shutdown();
             }
@@ -572,7 +669,7 @@ pub fn run() {
 mod tests {
     use super::{
         checked_dock, checked_size, clamp_window_position, detect_dock_from_rect,
-        position_for_dock, DOCK_SNAP_THRESHOLD,
+        position_before_resize, position_for_dock, DOCK_SNAP_THRESHOLD,
     };
     use tauri::{PhysicalPosition, PhysicalRect, PhysicalSize};
 
@@ -742,6 +839,115 @@ mod tests {
             PhysicalPosition::new(-1400, 300)
         );
         assert_eq!(clamp(-300, 900, 2200, 1200), area.position);
+    }
+
+    #[test]
+    fn resize_growth_moves_before_expanding_at_right_and_bottom_docks() {
+        let area = PhysicalRect {
+            position: PhysicalPosition::new(0, 30),
+            size: PhysicalSize::new(1920, 1010),
+        };
+        for (dock, position, expected) in [
+            ("right", (1620, 300), (1230, 300)),
+            ("bottom", (800, 760), (800, 440)),
+        ] {
+            assert_eq!(
+                position_before_resize(
+                    PhysicalPosition::new(position.0, position.1),
+                    PhysicalSize::new(300, 280),
+                    PhysicalSize::new(690, 600),
+                    &area,
+                    dock,
+                ),
+                Some(PhysicalPosition::new(expected.0, expected.1)),
+                "{dock}"
+            );
+        }
+    }
+
+    #[test]
+    fn resize_growth_preclamps_free_windows_at_scaled_offset_monitor_corners() {
+        let area = PhysicalRect {
+            position: PhysicalPosition::new(-3840, 60),
+            size: PhysicalSize::new(3840, 2020),
+        };
+        assert_eq!(
+            position_before_resize(
+                PhysicalPosition::new(-600, 1520),
+                PhysicalSize::new(600, 560),
+                checked_size(690.0, 600.0).unwrap().to_physical::<u32>(2.0),
+                &area,
+                "free",
+            ),
+            Some(PhysicalPosition::new(-1380, 880))
+        );
+    }
+
+    #[test]
+    fn resize_shrink_aligns_only_after_the_window_is_smaller() {
+        let area = PhysicalRect {
+            position: PhysicalPosition::new(0, 30),
+            size: PhysicalSize::new(1920, 1010),
+        };
+        let position = PhysicalPosition::new(1230, 440);
+        let target = PhysicalSize::new(300, 280);
+        for (dock, expected) in [("right", (1620, 440)), ("bottom", (1230, 760))] {
+            assert_eq!(
+                position_before_resize(position, PhysicalSize::new(690, 600), target, &area, dock,),
+                None
+            );
+            assert_eq!(
+                position_for_dock(position, target, &area, dock),
+                PhysicalPosition::new(expected.0, expected.1)
+            );
+        }
+    }
+
+    #[test]
+    fn resize_growth_does_not_move_when_the_target_already_fits() {
+        let area = PhysicalRect {
+            position: PhysicalPosition::new(0, 30),
+            size: PhysicalSize::new(1920, 1010),
+        };
+        for dock in ["free", "left", "top"] {
+            assert_eq!(
+                position_before_resize(
+                    PhysicalPosition::new(0, 30),
+                    PhysicalSize::new(300, 280),
+                    PhysicalSize::new(690, 600),
+                    &area,
+                    dock,
+                ),
+                None
+            );
+        }
+    }
+
+    #[test]
+    fn resize_mixed_dimensions_keep_the_old_frame_inside_the_work_area() {
+        let area = PhysicalRect {
+            position: PhysicalPosition::new(0, 30),
+            size: PhysicalSize::new(1920, 1010),
+        };
+        for (dock, current, target, expected, aligned) in [
+            ("right", (690, 280), (300, 600), (1230, 440), (1620, 440)),
+            ("bottom", (300, 600), (690, 280), (1230, 440), (1230, 760)),
+        ] {
+            let position = PhysicalPosition::new(1920 - current.0 as i32, 1040 - current.1 as i32);
+            let target = PhysicalSize::new(target.0, target.1);
+            let before = position_before_resize(
+                position,
+                PhysicalSize::new(current.0, current.1),
+                target,
+                &area,
+                dock,
+            );
+            assert_eq!(before, Some(PhysicalPosition::new(expected.0, expected.1)));
+            assert_eq!(
+                position_for_dock(before.unwrap(), target, &area, dock),
+                PhysicalPosition::new(aligned.0, aligned.1)
+            );
+        }
     }
 
     #[test]

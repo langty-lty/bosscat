@@ -1,7 +1,7 @@
 import type { AgentProvider, AgentSession, AgentState, CatSkinId, CharacterId } from "../types/agent";
 import { clampIntensity } from "../types/agent";
 
-export interface DemoCat { session: AgentSession; skin: CatSkinId; character: CharacterId }
+export interface DemoCat { session: AgentSession; skin: CatSkinId; character: CharacterId; agentSlot?: number; agentKey?: string }
 
 export function createCat(id: string, provider: AgentProvider = "codex", state: AgentState = "idle", intensity = 0.5, character: CharacterId = "cyber-cat"): DemoCat {
   return {

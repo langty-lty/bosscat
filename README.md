@@ -20,7 +20,9 @@ BossCat is a transparent, always-on-top desktop companion for Codex, Claude Code
 
 ![All 14 animated BossCat characters at their desks](docs/assets/characters-showcase.png)
 
-Open **Settings → Cast & palette** for two compact categories: **Mascots & memes (5)** — Overtime Cat, Claude Lobster, Milk Dragon, Doubao and Cyber Cat; **AI girl collection (9)** — Whale Maid (DeepSeek), GPT Girl, Claude Girl, Gemini Girl, Grok Girl, GLM Girl, Qwen Girl, Kimi Girl and ERNIE Girl. All 14 support seven animated states, four palettes, crisp scaling and the Boss Report Card. Codex defaults to Milk Dragon, Claude to Lobster, DSH/T3 to Whale Maid, Gemini to Gemini Girl, and Cursor/WorkBuddy to Overtime Cat. **Recognized AIs** lists locally discovered and previously seen tools, with online indicators, grouped character choices, palettes, offline forgetting, and an **Add AI** field. Each AI remembers its character and palette across sessions on this computer; unknown tools receive stable defaults.
+Open **Settings → Cast** for two compact categories: **Mascots & memes (5)** — Overtime Cat, Claude Lobster, Milk Dragon, Doubao and Cyber Cat; **AI girl collection (9)** — Whale Maid (DeepSeek), GPT Girl, Claude Girl, Gemini Girl, Grok Girl, GLM Girl, Qwen Girl, Kimi Girl and ERNIE Girl. All 14 support seven animated states, four palettes, crisp scaling and the Boss Report Card. Codex defaults to Milk Dragon, Claude to Lobster, DSH/T3 to Whale Maid, Gemini to Gemini Girl, and Cursor/WorkBuddy to Overtime Cat. **Settings → AIs → Recognized AIs** lists locally discovered and previously seen tools, with online indicators, grouped character choices, palettes, hiding/restoring tools, offline forgetting, and an **Add AI** field. Each AI remembers its character and palette across sessions on this computer; unknown tools receive stable defaults.
+
+Your own orange cat deserves a desk too. **Settings → Cast → Custom → Import PNG character** stores up to **8 custom PNG characters** locally. Supply an idle image and optional coding, alternate coding, and alert images; imports preserve aspect ratio and shrink to fit **256 × 256**. Custom characters work on the desk, in per-slot assignments, and in report portraits.
 
 | Cat state | What's happening on the desk |
 | --- | --- |
@@ -32,17 +34,19 @@ Open **Settings → Cast & palette** for two compact categories: **Mascots & mem
 | `error` | Smoke, crossed eyes, and a very relatable moment |
 | `done` | Paws up. Coffee raised. Turn complete. |
 
-- **Multi-character crew.** Up to four visible sessions, prioritized by urgency. Mix any of 14 characters side by side, with four independently selectable palettes each. The classic Cyber Cat also keeps six provider costumes. [Add your own skin in five minutes.](docs/SKINS.md)
+- **Up to eight little desks.** In **Settings → Layout**, choose a cap of **4 / 6 / 8** pets and **Single row / Multi-row**. Multi-row makes two horizontal rows; left/right docking turns them into two vertical columns, roughly halving the crew's height. Mix built-in or custom characters with independent palettes. The classic Cyber Cat also keeps six provider costumes. [Add your own skin in five minutes.](docs/SKINS.md)
+- **The busiest paws get the desk.** **Settings → AIs → One pet per AI** merges concurrent conversations from the same AI, showing approval requests first, then errors, coding/tool work, and thinking. **Active only** hides idle standby apps, keeping thinking, coding, tools, approvals, errors, and just-finished turns visible. With merging off, simultaneous conversations get stable numbered slots such as `Codex 1`, `Codex 2`…; slots **1–8** each remember their own character and palette locally.
 - **Zero-config local watchers.** Codex/Claude Code logs provide metadata-based state and counters. T3, Gemini/Antigravity, DSH, WorkBuddy, Cursor, OpenCode, Windsurf, Trae, Kiro, Kimi and Qwen use recent session/log writes as **estimated activity**, one pet per tool. Any tool can also send precise events through hooks.
-- **One-click window focus.** Click a live cat's name or waiting bubble to restore its matching **Windows** window. Identical terminal titles/tabs can be ambiguous. macOS/Linux native focus is not implemented yet.
-- **Daily Boss Report Card.** A 1200 × 630 PNG in English or Chinese, with your character and palette, boss rank, activity, tools, tokens, alerts, and provider shares. Choose live data or a clearly labeled sample.
-- **Automatic companion.** One working AI means one pet, up to four. No sessions means one calm pet waiting for work. Typing, approval flags, errors, and confetti follow AI activity automatically.
-- **Fits your desk.** Left-drag the character/desk to move it. Right-click for compact Settings. **Ctrl + mouse wheel** or the size slider scales pets crisply from **50% to 160%** (quick sizes: 75%, 100%, 130%). Scale is remembered, and the window shrinks when panels close or finished pets leave.
+- **Native Windows & macOS companionship.** Discover background and minimized work windows, including other Spaces on macOS; click a live cat's name or approval bubble to bring its matching window forward. Autostart uses the Windows registry or a macOS LaunchAgent, and macOS keeps the pet as an auxiliary window over full-screen apps. Identical terminal titles/tabs can be ambiguous; Linux native focus is not implemented yet. macOS may request optional **Accessibility / Input Monitoring** permissions in **System Settings → Privacy & Security** for window activation or global input features; local watchers and hooks work without them.
+- **Daily Boss Report Card + local token analytics.** Export a **1200 × 630** English or Chinese PNG with a multi-character crew portrait, boss rank, activity, tools, tokens, alerts, and provider shares. In the same dialog, explore **today / 7 days / 30 days** of token usage, cache hit rates, model/provider breakdowns, and estimated costs. Choose live data or a clearly labeled sample.
+- **Automatic companion.** Up to eight pets follow AI activity, with optional merging and filtering. No visible sessions leaves one calm default pet waiting for work. Typing, approval flags, errors, and confetti happen automatically. Idle pets can follow your keyboard rhythm: only keypress timing is counted, never what you type.
+- **Fits your desk.** Left-drag the character/desk to move it, with a **5 px drag threshold** to avoid accidental moves. Right-click or use each pet's nearby **⚙** shortcut for Settings. **Ctrl / ⌘ + mouse wheel** or the size slider scales pets crisply from **35% to 160%** (Mini 55% / Small 75% / Medium 100% / Large 130%). Scale is remembered, and the window shrinks when panels close or finished pets leave.
+- **Tiny paws, smooth manners.** Smart region-based mouse passthrough on Windows and macOS checks at about **60 Hz**, sending clicks in empty areas to the window underneath; **Settings → Prefs → Ghost mode** makes the whole window click-through. Restore interaction from the tray/menu bar. Double-click for head pats and banter bubbles; nameplates show a **project-directory badge** and highlight approvals/errors.
 - **Privacy by construction.** Monitoring, stats, and PNG generation happen locally. No telemetry, account, API key, or outbound upload. Sharing a report is your choice.
 
 ![BossCat magnetic edge docking](docs/assets/docking-modes.png)
 
-Drag near any monitor work-area edge to snap, or choose **Settings → Dock → Free / Bottom / Top / Left / Right**. All 14 characters keep their seven live states: full desks at the taskbar, paws draped from the top, or sideways peeking heads with upright clickable approval alerts. Side crews stack vertically; Settings and Report always open inward. Docking is remembered locally, and **Free** detaches the window from the edge.
+Drag near any monitor work-area edge to snap, or choose **Settings → Layout → Dock → Free / Bottom / Top / Left / Right**. All 14 built-in characters keep their seven live states: full desks at the taskbar, paws draped from the top, or sideways peeking heads with upright clickable approval alerts. Side crews use one vertical column in Single row mode or two in Multi-row mode; Settings and Report always open inward. Docking is remembered locally, and **Free** detaches the window from the edge.
 
 ## Quick start
 
@@ -55,7 +59,7 @@ npm run tauri dev
 
 Browser-only UI preview: `npm run dev` (local AI monitoring requires the desktop app).
 
-At rest, only your pets and tiny name/status pills remain. Hover for **⚙ Settings / 📊 Report / 📌 Pin**. Settings contains size, cast, palette, sound, language, pin, and position reset. Sound starts muted. Open **Report → Sample preview** to see a full card before connecting agents.
+At rest, only your pets and tiny name/status pills remain. Hover for **⚙ Settings / 📊 Report / 📌 Pin**, or use the **⚙** beside an individual desk. Settings has four tabs: **Cast / Layout / AIs / Prefs** for characters, sizing/docking/grid, session filters/slot appearances, and sound/language/pin/autostart/keyboard/ghost controls. Sound starts muted. Open **Report → Sample preview** to see a full card before connecting agents.
 
 ### Windows GNU toolchain
 
@@ -70,7 +74,7 @@ Ensure MinGW's `gcc` and `dlltool` are on `PATH`. Use `npm.cmd` if PowerShell bl
 
 ## Connect your agents
 
-Start BossCat and use Codex/Claude Code normally. The watcher polls every 1.2 seconds and ignores logs untouched for two minutes at startup. Codex approval/input requests raise a flag. T3/Gemini each use one estimated activity pet, celebrating after a brief pause and resting when quiet. For explicit approval/error/completion events, open **Settings → Advanced → Connect more AI (Hooks)** and copy settings using the **actual listening port**.
+Start BossCat and use Codex/Claude Code normally. The watcher polls every 1.2 seconds and ignores logs untouched for two minutes at startup. Codex approval/input requests raise a flag. T3/Gemini each use one estimated activity pet, celebrating after a brief pause and resting when quiet. For explicit approval/error/completion events, open **Settings → Prefs → Connect more AIs (Hooks)** and copy settings using the **actual listening port**.
 
 Default: `http://127.0.0.1:19283`. Set `BOSSCAT_PORT` before launch to choose another port. When occupied, BossCat picks a free loopback port; update hook settings/scripts from Connect.
 
@@ -91,13 +95,29 @@ Hooks observe; they never approve/deny tools. Native request bodies may contain 
 
 ### Codex
 
+Open **Settings → Prefs → Connect more AIs (Hooks) → Copy Codex Notify** for a one-click configuration snippet with the **actual listening port**. Replace its script-path placeholder with your absolute checkout path. Manual examples follow.
+
 On Windows, add this top-level [notify setting](https://developers.openai.com/codex/config-advanced/#notifications) to `~/.codex/config.toml`, replacing the script path with your absolute checkout path:
 
 ```toml
 notify = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "C:/src/bosscat/scripts/codex-notify.ps1"]
 ```
 
-For another port insert `"-Port", "19284"` after the script path. The adapter forwards only type, thread ID, and cwd, ignoring failures. Notify supplies turn completion; the log watcher supplies ongoing activity. The bundled script requires PowerShell; on macOS/Linux use the watcher or a custom sender.
+For another port insert `"-Port", "19284"` after the script path.
+
+On macOS/Linux, use the POSIX shell adapter instead, with your absolute checkout path:
+
+```toml
+notify = ["/bin/sh", "/absolute/path/bosscat/scripts/codex-notify.sh"]
+```
+
+For another port append `"--port", "19284"` (or `"-p", "19284"`) after the script path. The shell adapter requires `curl` and either `python3` (preferred) or `node`. Run its local HTTP/privacy check from the repository root (requires Python 3):
+
+```sh
+bash scripts/codex-notify.test.sh
+```
+
+Both adapters forward only type, thread ID, and cwd, silently ignoring parse errors, unavailable services, and timeouts. Notify supplies turn completion; the log watcher supplies ongoing activity.
 
 ### Cursor, custom agents, build tools
 
@@ -120,7 +140,7 @@ Required: `id`, `provider`, `state`. Any provider name is accepted and normalize
 | Loopback route | Purpose |
 | --- | --- |
 | `GET /health` | Listener health and displayed session count |
-| `GET /sessions` | Up to four prioritized sessions |
+| `GET /sessions` | Up to **16 urgency-prioritized candidate sessions** for frontend filtering/merging into at most **8 desks** |
 | `GET /stats` | Today's aggregate counters |
 | `POST /event` | Custom metadata event |
 | `POST /hooks/claude` | Native Claude hook |
@@ -128,7 +148,9 @@ Required: `id`, `provider`, `state`. Any provider name is accepted and normalize
 
 ## Your daily coffee receipt
 
-Open **Report**, choose a language, character, palette, and data source, then **Save PNG** or **Copy PNG**. The report initially uses your active character. Desktop saves to Downloads, falling back to Desktop/app-local data; the toast gives the full path. Browser mode downloads a file. Clipboard unavailable? Save PNG and share the file. Nothing uploads automatically.
+Open **Report → Card**, choose a language, character, palette, and data source, then **Save PNG** or **Copy PNG**. The report initially uses your active character and a crew portrait of up to four desk companions, including custom PNGs. Desktop saves to Downloads, falling back to Desktop/app-local data; the toast gives the full path. Browser mode downloads a file. Clipboard unavailable? Save PNG and share the file. Nothing uploads automatically.
+
+The **Usage** tab reads local Codex, Claude Code, and Gemini logs, including Antigravity and T3-hosted sessions, for **today / 7 days / 30 days**. Inspect input/output tokens, cached tokens, cache hit rate, requests, provider/model breakdowns, and **estimated USD costs**; other desktop companions such as DSH/ChatGPT contribute activity time only. Pricing is a bundled model-family estimate, not an invoice; unknown models are marked **Unpriced**. Tokens and costs follow the selected range, while activity time and tool calls still describe today. The daily snapshot below is separate from this historical usage scan.
 
 ![English sample Boss Report Card](docs/assets/report-en.png)
 
@@ -136,11 +158,18 @@ Open **Report**, choose a language, character, palette, and data source, then **
 
 Ranks unlock at 0 / 30 minutes / 2 / 4 / 6 cumulative AI hours: **Coffee Intern → Pawject Manager → Chief Coffee Officer → Keyboard Kingdom Boss → Supreme Paw Overlord**. Active duration sums concurrent agents. “Time saved” is a playful delegation estimate equal to active time; coffee uses one cup per 20 AI minutes. Neither measures human productivity. Tokens are observed counters, not billing; line counts require explicit hook deltas. Sample cards carry a visible sample label.
 
-Only today's aggregate snapshot persists in app-local `daily-stats.json`. Startup logs establish a baseline rather than recounting history. Windows uses the local calendar date; other platforms currently use UTC. Without new evidence, active states become idle after 35 seconds; completion celebrates for 12 seconds. Idle pets leave after 45 seconds beside ongoing work, or after 90 seconds when all are idle, leaving your default resting pet. Other stale sessions expire after ten minutes.
+Only today's aggregate snapshot persists in app-local `daily-stats.json`. Startup logs establish a baseline rather than recounting history. Windows, macOS, and Linux use the local calendar date. Usage ranges start at local midnight and follow calendar days across daylight-saving changes. Without new evidence, active states become idle after 35 seconds; completion celebrates for 12 seconds. Idle pets leave after 45 seconds beside ongoing work, or after 90 seconds when all are idle, leaving your default resting pet. Other stale sessions expire after ten minutes.
 
 ## What stays on your machine
 
-Watchers scan existing local directories only: `~/.codex/sessions`, `~/.claude/projects`, `~/.t3`, `~/.gemini/antigravity`, `~/.dsh/sessions`, `~/.workbuddy`, `~/.cursor`, `~/.opencode`, `~/.local/share/opencode`, `~/.codeium/windsurf`, `~/.trae`, `~/.kiro`, `~/.kimi`, and `~/.qwen`. Windows also checks `%APPDATA%/WorkBuddy`, `%LOCALAPPDATA%/WorkBuddy`, and `%APPDATA%/Cursor/User/workspaceStorage`. Codex/Claude inspect bounded metadata heads/changed tails (4 KB / 16 KB), discard prompts/code/assistant text/tool arguments, and retain identity, state, tool name, project basename, and counters. All other watchers use file metadata only, including compressed DSH `.zstd` sessions. WorkBuddy/Cursor activity is limited to session/log folders or workspace storage. Scans skip names containing `cred`, `auth`, `secret`, or `token`, environment/key/certificate files, symlinks, and cache/build folders, bounded to ten levels and 8,192 entries per provider. Long/truncated records can be missed; use hooks for precise transitions. The local `bosscat.knownAgents` registry preserves character/palette choices and migrates older provider assignments.
+Watchers scan existing local directories only: `~/.codex/sessions`, `~/.claude/projects`, `~/.t3`, `~/.gemini/antigravity`, `~/.dsh/sessions`, `~/.dsh/storages/session_projcache/sessions`, `~/.workbuddy`, `~/.cursor`, `~/.opencode`, `~/.local/share/opencode`, `~/.codeium/windsurf`, `~/.trae`, `~/.kiro`, `~/.kimi`, and `~/.qwen`.
+
+| Platform | Additional watcher directories |
+| --- | --- |
+| Windows | `%APPDATA%/{Cursor,Windsurf,Trae,Kiro}/User/workspaceStorage`, `%APPDATA%/WorkBuddy`, `%LOCALAPPDATA%/WorkBuddy` |
+| macOS | `~/Library/Application Support/{Cursor,Windsurf,Trae,Kiro}/User/workspaceStorage`, `~/Library/Application Support/WorkBuddy`, `~/Library/Logs/WorkBuddy` |
+
+Codex/Claude activity watchers inspect bounded metadata heads/changed tails (4 KB / 16 KB), discard prompts/code/assistant text/tool arguments, and retain identity, state, tool name, project basename, and counters. Other activity watchers use file metadata only, including compressed DSH `.zstd` sessions. Historical token analytics separately extract allowlisted usage/model metadata from supported local logs; they do not retain conversation text. WorkBuddy/Cursor use session/log folders or workspace storage, plus WorkBuddy's macOS application-data/log roots. Activity scans skip names containing `cred`, `auth`, `secret`, or `token`, environment/key/certificate files, symlinks, and cache/build folders, bounded to ten levels and 8,192 entries per provider. Long/truncated records can be missed; use hooks for precise transitions. The local `bosscat.knownAgents` registry preserves per-AI and numbered-slot character/palette choices and migrates older provider assignments; custom PNGs stay in local `bosscat.customCharacters` storage.
 
 The listener binds **only to loopback**, rejects browser-origin/cross-host requests, limits bodies to 64 KB, and uses two-second socket timeouts. Other local processes can query metadata or submit events: it does not authenticate local clients. No request-body logging. PNGs contain aggregate stats, date, skin, and rank, without project names/session content. README badge images are separate from the offline app.
 
@@ -157,8 +186,8 @@ cargo build --release --locked
 
 The plain Cargo command checks compilation. For a standalone executable with embedded frontend assets, run `npm run tauri build -- --no-bundle -- --locked` from the repository root. Omit `--no-bundle` to produce platform installers. Tauri CLI enables the production `tauri/custom-protocol` feature automatically; `npm run tauri dev` keeps the live development server.
 
-Windows adapter check: `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/codex-notify.test.ps1`.
+Adapter checks: Windows uses `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/codex-notify.test.ps1`; macOS/Linux use `bash scripts/codex-notify.test.sh`.
 
-CI checks the frontend/Rust library on Windows and Ubuntu. A `v*` tag builds Windows NSIS, macOS universal DMG/app, and Linux DEB/AppImage into a **draft GitHub release**. Sync versions in both npm manifests, Cargo.toml/Cargo.lock, and tauri.conf.json before tagging. Signing/notarization requires maintainer certificates; unsigned downloads may trigger OS warnings.
+CI checks the frontend/Rust library on Windows, macOS, and Ubuntu, plus the PowerShell adapter on Windows and the shell adapter on macOS/Linux. A `v*` tag builds Windows NSIS, macOS universal DMG/app, and Linux DEB/AppImage into a **draft GitHub release**. Sync versions in both npm manifests, Cargo.toml/Cargo.lock, and tauri.conf.json before tagging. Signing/notarization requires maintainer certificates; unsigned downloads may trigger OS warnings.
 
 Bring a palette, costume, adapter, or better cat joke. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and [the skin guide](docs/SKINS.md). [MIT licensed](LICENSE).

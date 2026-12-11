@@ -51,4 +51,23 @@ describe("app language", () => {
     expect(localizeDetail("my project message", "zh-CN")).toBe("my project message");
     expect(localizeDetail("Local Codex activity", "en")).toBe("Local Codex activity");
   });
+  it.each(["zh-CN", "en"] as const)("explains session merging and slot appearance controls in %s", (language) => {
+    const t = translations[language];
+    expect(t.mergeSameAgent).toBe(language === "zh-CN" ? "同类只显示 1 只" : "One pet per AI");
+    expect(t.mergeSameAgentTitle).toContain(language === "zh-CN" ? "待审批" : "busiest");
+    expect(t.addAgentSlot.replace("{name}", "Codex 2")).toContain("Codex 2");
+    expect(t.removeAgentSlot.replace("{name}", "Codex 2")).toContain("Codex 2");
+    expect(t.addAgentSlotButton.startsWith("+")).toBe(true);
+  });
+});
+
+
+it.each(["en", "zh-CN"] as const)("labels row modes, desk limits, activity and Codex Notify in %s", (language) => {
+  const t = translations[language]; const zh = language === "zh-CN";
+  expect(t.layoutRows).toBe(zh ? "排列" : "Rows");
+  expect(t.rowModes).toEqual(zh ? { single: "单排", multi: "多排" } : { single: "Single row", multi: "Multi-row" });
+  expect(t.maxCats).toBe(zh ? "最多显示" : "Max pets");
+  expect(t.activeOnly).toBe(zh ? "仅显示干活中" : "Active only");
+  expect(t.activeOnlyTitle).toContain(zh ? "空闲" : "idle");
+  expect(t.copyCodexNotify).toBe(zh ? "复制 Codex Notify" : "Copy Codex Notify");
 });

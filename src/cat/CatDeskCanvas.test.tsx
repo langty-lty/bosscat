@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useEffect, type PointerEvent } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -11,23 +11,52 @@ const canvasRef = vi.hoisted(() => ({ current: null as unknown }));
 vi.mock("react", () => ({ useEffect: vi.fn(), useRef: (value: unknown) => value === null ? canvasRef : { current: value } }));
 vi.mock("@tauri-apps/api/core", () => ({ isTauri: vi.fn() }));
 vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: vi.fn() }));
+beforeEach(() => { vi.stubGlobal("window", new EventTarget()); });
 afterEach(() => { vi.resetAllMocks(); vi.unstubAllGlobals(); canvasRef.current = null; });
 
+function pointerDown({ button = 0, interactive = false, clientX = 100, clientY = 200, pointerId = 1 } = {}) {
+  return { button, clientX, clientY, pointerId, target: { closest: () => interactive ? {} : null } } as unknown as PointerEvent<HTMLDivElement>;
+}
+function dispatchPointer(type: string, clientX = 100, clientY = 200, pointerId = 1) {
+  window.dispatchEvent(Object.assign(new Event(type), { clientX, clientY, pointerId }));
+}
+
 describe("direct cat dragging", () => {
-  it("pets on double-click without delaying dragging or stealing approval interactions", async () => {
+  it("allows small pointer movements and double-click petting without starting a native drag", () => {
     vi.mocked(isTauri).mockReturnValue(true);
     const startDragging = vi.fn().mockResolvedValue(undefined);
     vi.mocked(getCurrentWindow).mockReturnValue({ startDragging } as unknown as ReturnType<typeof getCurrentWindow>);
     const cat = createCat("pet"); const onPet = vi.fn(); const onDragEnd = vi.fn();
     const wrapper = CatDeskCanvas({ ...cat, language: "en", onPet, onDragEnd, onFocusSession: vi.fn() });
-    wrapper.props.onPointerDown({ button: 0, target: { closest: () => null } } as unknown as PointerEvent<HTMLDivElement>);
-    expect(startDragging).toHaveBeenCalledOnce();
+    wrapper.props.onPointerDown(pointerDown());
+    dispatchPointer("pointermove", 101, 201);
+    dispatchPointer("pointermove", 102.9, 204);
+    expect(startDragging).not.toHaveBeenCalled();
     expect(onPet).not.toHaveBeenCalled();
+    dispatchPointer("pointerup", 102.9, 204);
+    wrapper.props.onPointerDown(pointerDown());
+    dispatchPointer("pointerup");
     wrapper.props.onDoubleClick({ target: { closest: () => null } } as never);
     expect(onPet).toHaveBeenCalledExactlyOnceWith(cat.session);
     wrapper.props.onDoubleClick({ target: { closest: () => ({}) } } as never);
     expect(onPet).toHaveBeenCalledOnce();
-    await Promise.resolve(); expect(onDragEnd).toHaveBeenCalledOnce();
+    dispatchPointer("pointermove", 120, 220);
+    expect(startDragging).not.toHaveBeenCalled();
+    expect(onDragEnd).not.toHaveBeenCalled();
+  });
+  it.each([[105, 200], [100, 195], [103, 204]])("starts exactly one drag at the 5px threshold (%s, %s)", async (clientX, clientY) => {
+    vi.mocked(isTauri).mockReturnValue(true);
+    const startDragging = vi.fn().mockResolvedValue(undefined);
+    vi.mocked(getCurrentWindow).mockReturnValue({ startDragging } as unknown as ReturnType<typeof getCurrentWindow>);
+    const onDragEnd = vi.fn();
+    const wrapper = CatDeskCanvas({ ...createCat("drag"), language: "en", onDragEnd, onFocusSession: vi.fn() });
+    wrapper.props.onPointerDown(pointerDown());
+    expect(startDragging).not.toHaveBeenCalled();
+    dispatchPointer("pointermove", clientX, clientY);
+    dispatchPointer("pointermove", clientX + 10, clientY + 10);
+    expect(startDragging).toHaveBeenCalledOnce();
+    await Promise.resolve();
+    expect(onDragEnd).toHaveBeenCalledOnce();
   });
   it.each(DOCK_MODES)("focuses the waiting alert at its scaled %s position", (dock) => {
     const cat = createCat("waiting", "codex", "waiting"); const focus = vi.fn(); const scale = 0.75;
@@ -42,8 +71,47 @@ describe("direct cat dragging", () => {
     vi.mocked(getCurrentWindow).mockReturnValue({ startDragging } as unknown as ReturnType<typeof getCurrentWindow>);
     const cat = createCat("drag");
     const wrapper = CatDeskCanvas({ ...cat, language: "zh-CN", onFocusSession: vi.fn() });
-    wrapper.props.onPointerDown({ button, target: { closest: () => interactive ? {} : null } } as unknown as PointerEvent<HTMLDivElement>);
+    wrapper.props.onPointerDown(pointerDown({ button, interactive }));
+    dispatchPointer("pointermove", 105, 200);
     expect(startDragging).toHaveBeenCalledTimes(expected ? 1 : 0);
+  });
+  it.each(["pointerup", "pointercancel"])("cleans up pending drag listeners on %s", (type) => {
+    vi.mocked(isTauri).mockReturnValue(true);
+    const startDragging = vi.fn().mockResolvedValue(undefined);
+    vi.mocked(getCurrentWindow).mockReturnValue({ startDragging } as unknown as ReturnType<typeof getCurrentWindow>);
+    const remove = vi.spyOn(window, "removeEventListener");
+    const wrapper = CatDeskCanvas({ ...createCat("drag"), language: "en", onFocusSession: vi.fn() });
+    wrapper.props.onPointerDown(pointerDown());
+    dispatchPointer(type);
+    dispatchPointer("pointermove", 110, 200);
+    expect(startDragging).not.toHaveBeenCalled();
+    for (const name of ["pointermove", "pointerup", "pointercancel"]) expect(remove).toHaveBeenCalledWith(name, expect.any(Function));
+  });
+  it("ignores movement and release from a different pointer", () => {
+    vi.mocked(isTauri).mockReturnValue(true);
+    const startDragging = vi.fn().mockResolvedValue(undefined);
+    vi.mocked(getCurrentWindow).mockReturnValue({ startDragging } as unknown as ReturnType<typeof getCurrentWindow>);
+    const wrapper = CatDeskCanvas({ ...createCat("drag"), language: "en", onFocusSession: vi.fn() });
+    wrapper.props.onPointerDown(pointerDown());
+    dispatchPointer("pointermove", 110, 200, 2);
+    dispatchPointer("pointerup", 110, 200, 2);
+    expect(startDragging).not.toHaveBeenCalled();
+    dispatchPointer("pointermove", 105, 200);
+    expect(startDragging).toHaveBeenCalledOnce();
+  });
+  it("replaces an unfinished gesture and removes its listeners on unmount", () => {
+    vi.mocked(isTauri).mockReturnValue(true);
+    const startDragging = vi.fn().mockResolvedValue(undefined);
+    vi.mocked(getCurrentWindow).mockReturnValue({ startDragging } as unknown as ReturnType<typeof getCurrentWindow>);
+    const wrapper = CatDeskCanvas({ ...createCat("drag"), language: "en", onFocusSession: vi.fn() });
+    const cleanup = vi.mocked(useEffect).mock.calls.at(-1)![0]();
+    wrapper.props.onPointerDown(pointerDown());
+    wrapper.props.onPointerDown(pointerDown({ clientX: 120, clientY: 220 }));
+    dispatchPointer("pointermove", 121, 221);
+    expect(startDragging).not.toHaveBeenCalled();
+    if (typeof cleanup === "function") cleanup();
+    dispatchPointer("pointermove", 130, 220);
+    expect(startDragging).not.toHaveBeenCalled();
   });
   it("notifies App as soon as the native drag finishes", async () => {
     let release = () => {};
@@ -51,7 +119,8 @@ describe("direct cat dragging", () => {
     vi.mocked(getCurrentWindow).mockReturnValue({ startDragging: () => new Promise<void>((resolve) => { release = resolve; }) } as unknown as ReturnType<typeof getCurrentWindow>);
     const onDragEnd = vi.fn();
     const wrapper = CatDeskCanvas({ ...createCat("drag"), language: "en", onFocusSession: vi.fn(), onDragEnd });
-    wrapper.props.onPointerDown({ button: 0, target: { closest: () => null } } as unknown as PointerEvent<HTMLDivElement>);
+    wrapper.props.onPointerDown(pointerDown());
+    dispatchPointer("pointermove", 105, 200);
     expect(onDragEnd).not.toHaveBeenCalled();
     release(); await Promise.resolve();
     expect(onDragEnd).toHaveBeenCalledOnce();

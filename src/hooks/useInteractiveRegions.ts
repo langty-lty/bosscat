@@ -13,7 +13,7 @@ export function computeTightCanvasRect(rect: InteractiveRegion, dock: DockMode):
   }
 }
 
-const controls = ".session-pill, .alert-hit, .settings-panel, .boss-report, .toast";
+const controls = ".session-pill, .desk-settings-hit, .alert-hit, .settings-panel, .boss-report, .toast";
 export function collectInteractiveRegions(root: ParentNode, dock: DockMode, toolbarVisible: boolean): InteractiveRegion[] {
   const regions: InteractiveRegion[] = [];
   const add = (rect: InteractiveRegion, padding = 0) => {
@@ -23,15 +23,15 @@ export function collectInteractiveRegions(root: ParentNode, dock: DockMode, tool
   };
   const canvases = Array.from(root.querySelectorAll(".cat-canvas-wrap"), (element) => computeTightCanvasRect(element.getBoundingClientRect(), dock));
   canvases.forEach((rect) => add(rect));
-  root.querySelectorAll(controls).forEach((element) => add(element.getBoundingClientRect(), element.matches(".session-pill, .alert-hit") ? 2 : 0));
+  root.querySelectorAll(controls).forEach((element) => add(element.getBoundingClientRect(), element.matches(".desk-settings-hit") ? 4 : element.matches(".session-pill, .alert-hit") ? 2 : 0));
   const toolbar = toolbarVisible ? root.querySelector(".mini-toolbar")?.getBoundingClientRect() : undefined;
   if (toolbar && toolbar.width > 0 && toolbar.height > 0) {
-    add(toolbar);
+    add(toolbar, 8);
     const first = canvases[0];
     if (first && first.width > 0 && first.height > 0 && first.y > toolbar.y + toolbar.height) {
-      // Keep only a toolbar-wide path across the transparent gap while it is visible.
-      const x = Math.max(toolbar.x, first.x);
-      add({ x, y: toolbar.y + toolbar.height - 1, width: Math.min(toolbar.x + toolbar.width, first.x + first.width) - x, height: first.y - toolbar.y - toolbar.height + 2 });
+      // Cover diagonal approaches from either edge of the first cat to the padded toolbar.
+      const x = Math.min(toolbar.x - 8, first.x);
+      add({ x, y: toolbar.y + toolbar.height - 1, width: Math.max(toolbar.x + toolbar.width + 8, first.x + first.width) - x, height: first.y - toolbar.y - toolbar.height + 2 });
     }
   }
   return regions;
@@ -46,6 +46,16 @@ export function useInteractiveRegions(rootRef: RefObject<HTMLElement | null>, do
     const toolbar = root.querySelector(".mini-toolbar");
     let hovered = shell?.matches(":hover") ?? false;
     let disposed = false;
+    let hoverGraceTimer: ReturnType<typeof setTimeout> | undefined;
+    const clearHoverGrace = () => {
+      if (hoverGraceTimer !== undefined) clearTimeout(hoverGraceTimer);
+      hoverGraceTimer = undefined;
+    };
+    const setHovered = (value: boolean) => {
+      hovered = value;
+      if (hovered) shell?.setAttribute("data-toolbar-hovered", "true");
+      else shell?.removeAttribute("data-toolbar-hovered");
+    };
     const measure = () => {
       if (disposed) return;
       const regions = collectInteractiveRegions(root, dock, hovered || toolbar?.matches(":focus-within") === true);
@@ -54,8 +64,12 @@ export function useInteractiveRegions(rootRef: RefObject<HTMLElement | null>, do
       lastSent.current = signature;
       void invoke("set_interactive_regions", { regions }).catch(() => { if (lastSent.current === signature) lastSent.current = null; });
     };
-    const enter = () => { hovered = true; measure(); };
-    const leave = () => { hovered = false; measure(); };
+    const enter = () => { clearHoverGrace(); setHovered(true); measure(); };
+    const leave = () => {
+      clearHoverGrace();
+      hoverGraceTimer = setTimeout(() => { hoverGraceTimer = undefined; setHovered(false); measure(); }, 320);
+    };
+    setHovered(hovered);
     shell?.addEventListener("mouseenter", enter);
     shell?.addEventListener("mouseleave", leave);
     shell?.addEventListener("focusin", measure);
@@ -68,6 +82,8 @@ export function useInteractiveRegions(rootRef: RefObject<HTMLElement | null>, do
     measure();
     return () => {
       disposed = true;
+      clearHoverGrace();
+      shell?.removeAttribute("data-toolbar-hovered");
       observer.disconnect();
       window.removeEventListener("resize", measure);
       shell?.removeEventListener("mouseenter", enter);

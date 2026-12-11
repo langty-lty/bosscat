@@ -5,12 +5,23 @@ import { mergeKnownAgents, setAgentHidden } from "../preferences";
 import { CHARACTER_IDS, MASCOT_CHARACTER_IDS, AI_GIRL_CHARACTER_IDS } from "../types/agent";
 import { translations } from "../i18n";
 import { getCustomCharacters, saveCustomCharacter } from "../cat/customCharacters";
+import { createCat } from "../demo/scenarios";
+import { liveCats } from "../hooks/liveCats";
 
 afterEach(() => vi.unstubAllGlobals());
 
 const recognized = mergeKnownAgents({}, [{ key: "dsh", name: "DSH" }, { key: "workbuddy", name: "WorkBuddy" }]);
 
 describe("compact settings", () => {
+  it("renders numbered targets without changing desk IDs or the platform-wide hide action", () => {
+    const noop = vi.fn();
+    const cats = liveCats([createCat("a", "codex").session, createCat("b", "codex").session]);
+    const markup = renderToStaticMarkup(<SettingsPanel language="en" scale={1} character="milk-dragon" skin="tuxedo" knownAgents={{}} onlineAgentKeys={["codex"]} cats={cats} activeId="b" sound={false} pinned windowBusy={false} liveError="" onScale={noop} onScaleDragStart={noop} onScaleDragEnd={noop} onCharacter={noop} onSkin={noop} onKnownAgents={noop} onToggleHidden={noop} onSound={noop} onPin={noop} onLanguage={noop} onReset={noop} onClose={noop} onNotify={noop} />);
+    expect(markup).toContain('title="Codex 1">1. Codex 1');
+    expect(markup).toContain('title="Codex 2">2. Codex 2');
+    expect(markup).toContain('aria-label="Hide Codex 2"');
+    expect(cats.map((cat) => cat.session.id)).toEqual(["a", "b"]);
+  });
   it("shows the third custom category and imported characters with a compact uploader", () => {
     const storage = new Map<string, string>();
     vi.stubGlobal("localStorage", { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value) });

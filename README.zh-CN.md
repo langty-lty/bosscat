@@ -20,7 +20,9 @@ BossCat 是一个透明、置顶的 AI 桌宠，陪你使用 Codex、Claude Code
 
 ![BossCat 14 角色全家福](docs/assets/characters-showcase.png)
 
-打开 **设置 → 形象与配色**，在两个紧凑分类中选择：**萌宠 / 梗（5）** — 加班猫、小龙虾、奶龙、豆包、赛博猫；**AI 娘图鉴（9）** — 鲸鱼娘（DeepSeek）、GPT 娘、Claude 娘、Gemini 娘、Grok 娘、GLM 娘、Qwen 娘、Kimi 娘、文心娘。14 个角色均支持七种状态动画、四套配色、高清缩放与老板战报。自动分配：Codex 默认奶龙、Claude 默认小龙虾、DSH/T3 默认鲸鱼娘、Gemini 默认 Gemini 娘、Cursor/WorkBuddy 默认加班猫。**已识别的 AI** 自动列出本机发现或曾经出现的工具，支持在线标记、分组角色选择、配色、忘记离线工具和手动添加 AI。每个 AI 的角色与配色都会保留在本机，下次识别自动恢复；陌生工具也有稳定的默认形象。
+打开 **设置 → 形象**，在两个紧凑分类中选择：**萌宠 / 梗（5）** — 加班猫、小龙虾、奶龙、豆包、赛博猫；**AI 娘图鉴（9）** — 鲸鱼娘（DeepSeek）、GPT 娘、Claude 娘、Gemini 娘、Grok 娘、GLM 娘、Qwen 娘、Kimi 娘、文心娘。14 个角色均支持七种状态动画、四套配色、高清缩放与老板战报。自动分配：Codex 默认奶龙、Claude 默认小龙虾、DSH/T3 默认鲸鱼娘、Gemini 默认 Gemini 娘、Cursor/WorkBuddy 默认加班猫。**设置 → AI → 已识别的 AI** 自动列出本机发现或曾经出现的工具，支持在线标记、分组角色选择、配色、隐藏 / 恢复、忘记离线工具和手动添加 AI。每个 AI 的角色与配色都会保留在本机，下次识别自动恢复；陌生工具也有稳定的默认形象。
+
+你家橘猫也该有个工位。**设置 → 形象 → 自定义 → 导入 PNG 角色**，最多保存 **8 个自定义 PNG 角色**。上传待机图，以及可选的敲键盘、敲键盘备用、提醒图；四态图片保持比例，自动缩小至 **256 × 256** 范围内。自定义形象可以上桌、分配给不同槽位，也能加入战报合影，图片只存在本机。
 
 | 猫咪状态 | 桌面上正在发生什么 |
 | --- | --- |
@@ -32,17 +34,19 @@ BossCat 是一个透明、置顶的 AI 桌宠，陪你使用 Codex、Claude Code
 | `error` 错误 | 冒烟、叉叉眼，以及熟悉的崩溃感 |
 | `done` 完成 | 举起双爪和咖啡，这一轮搞定 |
 
-- **多角色协作。** 同时最多四个会话，急事优先。14 个角色可自由混搭并排，每个角色都有四种毛色或配色；经典赛博猫保留六套平台装扮。[五分钟添加你的皮肤。](docs/SKINS.md)
+- **最多八只小工位。** 在 **设置 → 布局** 选择最多显示 **4 / 6 / 8** 只，以及 **单排 / 多排**。多排为横向双排网格；贴左 / 贴右时变为双竖列，战队高度约减半。内置角色、自定义形象与独立配色自由混搭；经典赛博猫保留六套平台装扮。[五分钟添加你的皮肤。](docs/SKINS.md)
+- **最忙的猫先上桌。** **设置 → AI → 同类只显示 1 只** 会合并同一 AI 的并发对话，优先展示待审批，其次报错、编码 / 跑工具、思考中的会话。**仅显示干活中** 自动隐藏后台空闲待命应用，只让思考、编码、跑工具、待审批、报错或刚完成的会话上桌。关闭合并后，同类并发会话稳定编号为 `Codex 1`、`Codex 2`…，**1–8 号槽位**各自记住角色与配色，重启也保留。
 - **零配置本地监听。** Codex、Claude Code 日志提供状态与计数元数据。T3、Gemini/Antigravity、DSH、WorkBuddy、Cursor、OpenCode、Windsurf、Trae、Kiro、Kimi、Qwen 按近期会话或日志写入显示**估算活动**，每个工具只显示一个活动角色。任意工具也可用 Hook 发送精确状态。
-- **一键回到工作窗口。** 点击真实会话的名字或等待气泡，恢复并聚焦对应的 **Windows** 窗口。同名终端/标签页可能无法区分；macOS/Linux 暂未实现原生聚焦。
-- **每日老板战报。** 生成 1200 × 630 中英双语 PNG，展示所选角色与配色、老板等级、时长、工具、Token、提醒和平台占比。真实数据、明确标注的样例都能看。
-- **全自动陪伴。** 一个正在工作的 AI 对应一个角色，最多四个；没有会话时，一只安静的默认角色等你开工。狂敲、举旗、报错、撒花自动跟随 AI。
-- **自由调节尺寸。** 左键拖动角色或桌面移动，右键打开紧凑设置。用 **Ctrl + 滚轮** 或尺寸滑块在 **50%–160%** 间高清缩放，另有小 75% / 中 100% / 大 130% 快捷档。尺寸会记住，关闭面板或收工清理后窗口自动缩回。
+- **Windows / macOS 原生陪伴。** 识别后台、最小化的工作窗口，macOS 也能发现其他空间中的窗口；点击真实会话名字或审批气泡，一键恢复并聚焦。开机自启分别采用 Windows 注册表 / macOS LaunchAgent，macOS 还支持全屏应用上方的辅助浮窗。同名终端 / 标签页可能无法区分；Linux 暂未实现原生聚焦。macOS 的窗口激活或全局输入功能可能请求可选的**辅助功能 / 输入监控**权限，可在**系统设置 → 隐私与安全性**中开启；本地日志监听和 Hook 不依赖这些权限。
+- **每日老板战报 + 本地 Token 分析。** 导出 **1200 × 630** 中英双语 PNG，带多角色战队合影、老板等级、时长、工具、Token、提醒和平台占比；同一个弹窗还能查看本机**当日 / 7 天 / 30 天**的 Token 用量、缓存命中率、模型 / 平台排行与估算费用。真实数据、明确标注的样例都能看。
+- **全自动陪伴。** 最多八只角色跟随 AI 活动，可按需合并与过滤；没有可见会话时，一只安静的默认角色等你开工。狂敲、举旗、报错、撒花自动跟随 AI。空闲时还可跟随你的键盘节奏敲击：只统计按键节奏，绝不记录输入内容。
+- **自由调节尺寸。** 左键拖动角色或桌面移动，**5 px 防误拖阈值**减少误触。右键或每只宠物脚边就近的 **⚙** 打开设置。用 **Ctrl / ⌘ + 滚轮** 或尺寸滑块在 **35%–160%** 间高清缩放，快捷档有迷你 55% / 小 75% / 中 100% / 大 130%。尺寸会记住，关闭面板或收工清理后窗口自动缩回。
+- **小猫也懂分寸。** Windows 与 macOS 均以约 **60 Hz** 进行区域级智能鼠标穿透检测，空白处点击直达底层窗口；**设置 → 设置 → 鼠标穿透（Ghost Mode）** 则让整个窗口穿透，可从系统托盘 / 菜单栏恢复。双击摸摸头、弹出吐槽气泡，铭牌带**项目目录名徽标**，待审批与报错另有醒目高亮。
 - **隐私留在本机。** 监听、统计、PNG 全部本地处理。无遥测、无账号、无 API Key、不上传。晒不晒战报，由你决定。
 
 ![BossCat 四边磁吸停靠](docs/assets/docking-modes.png)
 
-拖近任意显示器工作区边缘即可自动吸附，也可在 **设置 → 停靠位置** 一键选择 **自由 / 贴底 / 贴顶 / 贴左 / 贴右**。14 个角色均保留七种实时状态：贴任务栏时保留完整工位，贴顶时趴着垂下小手，侧边则旋转探头、抓住屏幕边缘，审批气泡始终正向显示并可点击。左右停靠自动竖排，设置和战报始终向屏幕内侧展开；停靠位置保存在本机，选择“自由”即可向内脱离边缘。
+拖近任意显示器工作区边缘即可自动吸附，也可在 **设置 → 布局 → 停靠位置** 一键选择 **自由 / 贴底 / 贴顶 / 贴左 / 贴右**。14 个内置角色均保留七种实时状态：贴任务栏时保留完整工位，贴顶时趴着垂下小手，侧边则旋转探头、抓住屏幕边缘，审批气泡始终正向显示并可点击。左右停靠在单排模式下为单竖列，多排模式下为双竖列，设置和战报始终向屏幕内侧展开；停靠位置保存在本机，选择“自由”即可向内脱离边缘。
 
 ## 快速开始
 
@@ -55,7 +59,7 @@ npm run tauri dev
 
 只用浏览器预览界面：`npm run dev`（本地 AI 监听需要桌面版）。
 
-平时只显示角色和小小的名字 / 状态条。鼠标移上去仅展开 **⚙ 设置 / 📊 战报 / 📌 置顶**。尺寸、形象、配色、音效、中英切换、置顶和归位都在设置内。音效默认关闭；还没接入 AI？打开 **战报 → 样例预览**，先看看完整战报。
+平时只显示角色和小小的名字 / 状态条。鼠标移上去展开 **⚙ 设置 / 📊 战报 / 📌 置顶**，也能用每个工位旁的 **⚙** 就近设置。四个标签页 **形象 / 布局 / AI / 设置** 分别放角色、尺寸 / 停靠 / 网格、会话筛选 / 槽位外观，以及音效 / 语言 / 置顶 / 自启 / 跟随键盘 / 鼠标穿透等偏好。音效默认关闭；还没接入 AI？打开 **战报 → 样例预览**，先看看完整战报。
 
 ### Windows GNU 工具链
 
@@ -70,7 +74,7 @@ npm.cmd run tauri dev
 
 ## 接入你的 AI
 
-启动 BossCat，照常使用 Codex、Claude Code；监听每 1.2 秒扫描一次，启动时不会唤醒超过两分钟没写入的旧日志。Codex 的审批 / 输入请求会自动举旗。T3/Gemini 各保留一个估算活动角色，短暂停顿庆祝、安静后休息。需要明确的审批、错误、完成信号时，打开 **设置 → 高级 → 连接更多 AI (Hooks)**，复制带有**实际监听端口**的配置。
+启动 BossCat，照常使用 Codex、Claude Code；监听每 1.2 秒扫描一次，启动时不会唤醒超过两分钟没写入的旧日志。Codex 的审批 / 输入请求会自动举旗。T3/Gemini 各保留一个估算活动角色，短暂停顿庆祝、安静后休息。需要明确的审批、错误、完成信号时，打开 **设置 → 设置 → 连接更多 AI (Hooks)**，复制带有**实际监听端口**的配置。
 
 默认地址 `http://127.0.0.1:19283`。启动前设置 `BOSSCAT_PORT` 可指定端口；端口占用时自动选择空闲回环端口，请按 Connect 面板更新 Hook 与脚本。
 
@@ -91,13 +95,29 @@ Hook 只观察状态，不替你批准或拒绝工具。原生请求可能含私
 
 ### Codex
 
+在 **设置 → 设置 → 连接更多 AI (Hooks) → 复制 Codex Notify** 一键复制带**实际监听端口**的配置片段，再把脚本路径占位符替换为自己的项目绝对路径。也可按下列示例手动配置。
+
 Windows 用户在 `~/.codex/config.toml` 顶层加入 [notify 设置](https://developers.openai.com/codex/config-advanced/#notifications)，将脚本路径替换成自己的项目绝对路径：
 
 ```toml
 notify = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "C:/src/bosscat/scripts/codex-notify.ps1"]
 ```
 
-端口不同时，在路径后插入 `"-Port", "19284"`。适配器只转发事件类型、线程 ID、cwd，连接失败不打断 AI。Notify 提供轮次完成信号，日志监听提供持续活动。脚本需要 PowerShell；macOS/Linux 可以用监听或自行发送事件。
+端口不同时，在路径后插入 `"-Port", "19284"`。
+
+macOS/Linux 改用 POSIX Shell 适配器，并替换为自己的项目绝对路径：
+
+```toml
+notify = ["/bin/sh", "/absolute/path/bosscat/scripts/codex-notify.sh"]
+```
+
+端口不同时，在脚本路径后追加 `"--port", "19284"`（或 `"-p", "19284"`）。Shell 适配器需要 `curl`，以及 `python3`（优先）或 `node`。在项目根目录执行本地 HTTP 与隐私自检（自检需要 Python 3）：
+
+```sh
+bash scripts/codex-notify.test.sh
+```
+
+两个适配器都只转发事件类型、线程 ID、cwd；解析失败、服务未启动和超时均静默忽略，不打断 AI。Notify 提供轮次完成信号，日志监听提供持续活动。
 
 ### Cursor、自定义 Agent、构建工具
 
@@ -120,7 +140,7 @@ curl -X POST http://127.0.0.1:19283/event \
 | 本机回环接口 | 用途 |
 | --- | --- |
 | `GET /health` | 监听健康状态、显示会话数量 |
-| `GET /sessions` | 最多四个按紧急程度排序的会话 |
+| `GET /sessions` | 最多 **16 个按紧急度筛选的候选会话**，供前端过滤 / 合并后显示最多 **8 个工位** |
 | `GET /stats` | 今日汇总计数 |
 | `POST /event` | 自定义元数据事件 |
 | `POST /hooks/claude` | Claude 原生 Hook |
@@ -128,7 +148,9 @@ curl -X POST http://127.0.0.1:19283/event \
 
 ## 晒一张今日战报
 
-打开 **Report**，选语言、角色、配色、数据来源，点击 **Save PNG** 或 **Copy PNG**。战报默认跟随当前角色，可在面板内另选形象。桌面优先存到下载目录，失败时尝试桌面、应用本地数据目录，提示里会显示完整路径。浏览器直接下载。剪贴板不可用时，保存文件再分享。不会自动上传。
+打开 **战报 → 战报卡片**，选语言、角色、配色、数据来源，点击 **保存 PNG** 或 **复制 PNG**。战报默认跟随当前角色，并带最多四位工位伙伴的合影，支持自定义 PNG。桌面优先存到下载目录，失败时尝试桌面、应用本地数据目录，提示里会显示完整路径。浏览器直接下载。剪贴板不可用时，保存文件再分享。不会自动上传。
+
+**Token 账单**标签读取 Codex、Claude Code、Gemini 的本地日志（含 Antigravity 与 T3 托管会话），按**当日 / 7 天 / 30 天**展示输入 / 输出 Token、缓存 Token、缓存命中率、请求数、平台 / 模型排行及**估算美元费用**；DSH / ChatGPT 等桌面伴侣仅统计活跃时长。费用按内置模型系列价格估算，不是实际账单，未知模型标记为**未定价**。Token 与费用跟随所选范围，活跃时长和工具调用仍只统计今日；下文的每日快照与这套历史用量扫描分别处理。
 
 ![中文老板战报样例](docs/assets/report-zh-CN.png)
 
@@ -136,11 +158,18 @@ curl -X POST http://127.0.0.1:19283/event \
 
 累计 AI 活跃时长达到 0 / 30 分钟 / 2 / 4 / 6 小时，解锁：**摸鱼实习生 → 猫咪项目经理 → 首席咖啡官 → 键盘王国大老板 → 终极甩手掌柜**。并行 AI 时长会累加。“估算省时”等于累计活跃时长，咖啡按每 20 分钟一杯趣味换算，均不代表测量过的人工生产力。Token 是观测计数，不是账单；代码行数需要 Hook 显式发送增量。样例卡有醒目标识。
 
-仅当天汇总快照存于应用本地数据目录的 `daily-stats.json`。启动日志只作基线，不重复计入历史。Windows 按本地日期，其他平台目前用 UTC。没有新证据时，活跃状态 35 秒后回到空闲，完成后庆祝 12 秒。还有 AI 工作时，空闲超过 45 秒的角色自动离开；全部空闲超过 90 秒后清理，回到一只默认休息角色。其他过期会话十分钟后移除。
+仅当天汇总快照存于应用本地数据目录的 `daily-stats.json`。启动日志只作基线，不重复计入历史。Windows、macOS 和 Linux 均按本地日期统计；用量范围从本地午夜起算，跨夏令时切换也按日历日处理。没有新证据时，活跃状态 35 秒后回到空闲，完成后庆祝 12 秒。还有 AI 工作时，空闲超过 45 秒的角色自动离开；全部空闲超过 90 秒后清理，回到一只默认休息角色。其他过期会话十分钟后移除。
 
 ## 什么会留在本机
 
-只扫描实际存在的目录：`~/.codex/sessions`、`~/.claude/projects`、`~/.t3`、`~/.gemini/antigravity`、`~/.dsh/sessions`、`~/.workbuddy`、`~/.cursor`、`~/.opencode`、`~/.local/share/opencode`、`~/.codeium/windsurf`、`~/.trae`、`~/.kiro`、`~/.kimi`、`~/.qwen`。Windows 还检查 `%APPDATA%/WorkBuddy`、`%LOCALAPPDATA%/WorkBuddy`、`%APPDATA%/Cursor/User/workspaceStorage`。Codex/Claude 读取有上限的元数据头部/变动尾部（4 KB / 16 KB），丢弃提示词、代码、助手正文、工具参数，只保留会话标识、状态、工具名、项目目录名和计数。其他监听只看文件元数据，包括 DSH 的 `.zstd` 压缩会话；WorkBuddy/Cursor 仅采用会话、日志目录或工作区存储的活动。跳过名称含 `cred`、`auth`、`secret`、`token` 的路径、环境变量/证书/私钥文件、符号链接、缓存和构建目录，每个平台最多十层、8,192 项。超长或截断记录可能漏读，精确状态推荐 Hook。角色与配色保存在本机 `bosscat.knownAgents` 注册表，并自动迁移旧的平台角色设置。
+只扫描实际存在的目录：`~/.codex/sessions`、`~/.claude/projects`、`~/.t3`、`~/.gemini/antigravity`、`~/.dsh/sessions`、`~/.dsh/storages/session_projcache/sessions`、`~/.workbuddy`、`~/.cursor`、`~/.opencode`、`~/.local/share/opencode`、`~/.codeium/windsurf`、`~/.trae`、`~/.kiro`、`~/.kimi`、`~/.qwen`。
+
+| 平台 | 额外检查的监听目录 |
+| --- | --- |
+| Windows | `%APPDATA%/{Cursor,Windsurf,Trae,Kiro}/User/workspaceStorage`、`%APPDATA%/WorkBuddy`、`%LOCALAPPDATA%/WorkBuddy` |
+| macOS | `~/Library/Application Support/{Cursor,Windsurf,Trae,Kiro}/User/workspaceStorage`、`~/Library/Application Support/WorkBuddy`、`~/Library/Logs/WorkBuddy` |
+
+Codex/Claude 的活动监听读取有上限的元数据头部 / 变动尾部（4 KB / 16 KB），丢弃提示词、代码、助手正文、工具参数，只保留会话标识、状态、工具名、项目目录名和计数。其他活动监听只看文件元数据，包括 DSH 的 `.zstd` 压缩会话；历史 Token 分析另从支持的本地日志提取白名单内的用量 / 模型元数据，不保留对话正文。WorkBuddy/Cursor 采用会话、日志目录或工作区存储的活动，另支持 WorkBuddy 的 macOS 应用数据和日志根目录。活动扫描跳过名称含 `cred`、`auth`、`secret`、`token` 的路径、环境变量 / 证书 / 私钥文件、符号链接、缓存和构建目录，每个平台最多十层、8,192 项。超长或截断记录可能漏读，精确状态推荐 Hook。各 AI 与编号槽位的角色、配色保存在本机 `bosscat.knownAgents` 注册表，并自动迁移旧的平台角色设置；自定义 PNG 保存在本地 `bosscat.customCharacters` 存储中。
 
 服务**仅绑定本机回环地址**，拒绝浏览器来源和跨主机请求，请求体上限 64 KB，读写超时两秒。不对本机客户端认证：其他本机进程可以查询元数据、发送事件。不记录请求正文。PNG 只含汇总统计、日期、毛色、等级，不含项目名与会话正文。README 徽章图片与离线应用无关。
 
@@ -157,8 +186,8 @@ cargo build --release --locked
 
 普通 Cargo 命令用于检查编译。要生成内嵌前端资源的独立程序，请回到项目根目录执行 `npm run tauri build -- --no-bundle -- --locked`；去掉 `--no-bundle` 可构建平台安装包。Tauri CLI 自动启用生产 `tauri/custom-protocol` feature，`npm run tauri dev` 则保留开发服务器。
 
-Windows 适配器自检：`powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/codex-notify.test.ps1`。
+适配器自检：Windows 使用 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/codex-notify.test.ps1`；macOS/Linux 使用 `bash scripts/codex-notify.test.sh`。
 
-CI 在 Windows、Ubuntu 检查前端和 Rust 库。`v*` 标签触发 Windows NSIS、macOS 通用 DMG/app、Linux DEB/AppImage 构建，上传至 **GitHub Release 草稿**。打标签前同步两个 npm 清单、Cargo.toml/Cargo.lock、tauri.conf.json 的版本。签名与公证需要维护者证书；未签名下载可能触发系统提示。
+CI 在 Windows、macOS、Ubuntu 检查前端和 Rust 库，并分别在 Windows 检查 PowerShell 适配器、在 macOS/Linux 检查 Shell 适配器。`v*` 标签触发 Windows NSIS、macOS 通用 DMG/app、Linux DEB/AppImage 构建，上传至 **GitHub Release 草稿**。打标签前同步两个 npm 清单、Cargo.toml/Cargo.lock、tauri.conf.json 的版本。签名与公证需要维护者证书；未签名下载可能触发系统提示。
 
 欢迎贡献毛色、装扮、适配器或更好笑的猫梗。从 [CONTRIBUTING.md](CONTRIBUTING.md) 和[皮肤指南](docs/SKINS.md) 开始。[MIT 协议](LICENSE)。

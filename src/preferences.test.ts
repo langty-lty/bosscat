@@ -2,6 +2,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { clampScale, compactWindowSize, deskCanvasSize, getInitialDock, persistDock, getInitialPalette, getInitialKnownAgents, getInitialScale, persistPalette, persistKnownAgents, persistScale, screenFitScale, defaultCharacterForProvider, getAgentKey, isAgentHidden, mergeKnownAgents, sessionAgent, setAgentHidden } from "./preferences";
 import { CHARACTER_IDS, DOCK_MODES, normalizeProvider } from "./types/agent";
 import { getInitialBanterEnabled, persistBanterEnabled, getInitialFollowKeyboard, persistFollowKeyboard } from "./preferences";
+import { getInitialMergeSameAgent, persistMergeSameAgent, getSlotAppearance, setSlotAppearance, removeSlotAppearance } from "./preferences";
+import { MAX_DESK_CATS, MAX_CATS_OPTIONS, LAYOUT_ROW_MODES, deskGridDimensions, getInitialMaxCats, persistMaxCats, getInitialLayoutRows, persistLayoutRows, getInitialActiveOnly, persistActiveOnly } from "./preferences";
+import { saveCustomCharacter } from "./cat/customCharacters";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -12,6 +15,82 @@ function storage() {
 }
 
 describe("automatic companion preferences", () => {
+  it("defaults session merging off and persists only the exact true value", () => {
+    const values = storage();
+    expect(getInitialMergeSameAgent()).toBe(false);
+    for (const enabled of [true, false, true]) {
+      persistMergeSameAgent(enabled);
+      expect(values.get("bosscat.mergeSameAgent")).toBe(String(enabled));
+      expect(getInitialMergeSameAgent()).toBe(enabled);
+    }
+    for (const invalid of ["TRUE", "1", " true ", "garbage", ""]) {
+      values.set("bosscat.mergeSameAgent", invalid);
+      expect(getInitialMergeSameAgent()).toBe(false);
+    }
+    vi.stubGlobal("localStorage", { getItem: () => { throw Error("blocked"); }, setItem: () => { throw Error("blocked"); } });
+    expect(getInitialMergeSameAgent()).toBe(false);
+    expect(() => persistMergeSameAgent(true)).not.toThrow();
+  });
+  it("inherits unsaved slot appearances and safely resolves unknown providers", () => {
+    const registry = mergeKnownAgents({}, [{ key: "codex", name: "Codex" }]);
+    registry.codex = { ...registry.codex, character: "whale", skin: "calico", slots: { "2": { character: "lobster" }, "3": { character: "doubao", skin: "sakura" } } };
+    for (const slot of [-1, 0, 1, 4]) expect(getSlotAppearance(registry, "codex", slot)).toEqual({ character: "whale", skin: "calico" });
+    expect(getSlotAppearance(registry, "codex")).toEqual({ character: "whale", skin: "calico" });
+    expect(getSlotAppearance(registry, "codex", 2)).toEqual({ character: "lobster", skin: "calico" });
+    expect(getSlotAppearance(registry, "codex", 3)).toEqual({ character: "doubao", skin: "sakura" });
+    for (const key of ["codex", "__proto__", "constructor"]) expect(getSlotAppearance({}, key, 2)).toEqual({ character: defaultCharacterForProvider(key), skin: undefined });
+  });
+  it("registers, edits and removes slots immutably while discovery preserves every saved slot", () => {
+    const info = { key: "Codex", name: "Codex", lastSeen: 10 };
+    const first = setSlotAppearance({}, info, 1, { character: "whale", skin: "calico" });
+    const second = setSlotAppearance(first, info, 2, { skin: "sakura" });
+    expect(first.codex.slots).toBeUndefined();
+    expect(second.codex).toMatchObject({ character: "whale", skin: "calico", slots: { "2": { character: "whale", skin: "sakura" } } });
+    const edited = setSlotAppearance(second, info, 2, { character: "lobster" });
+    expect(edited.codex.slots?.["2"]).toEqual({ character: "lobster", skin: "sakura" });
+    expect(second.codex.slots?.["2"].character).toBe("whale");
+    const third = setSlotAppearance(edited, info, 3, {});
+    const fourth = setSlotAppearance(third, info, 4, { character: "doubao" });
+    const merged = mergeKnownAgents(fourth, [{ ...info, name: "Codex 2", lastSeen: 20 }]);
+    expect(merged.codex).toMatchObject({ name: "Codex", lastSeen: 20, slots: fourth.codex.slots });
+    expect(setSlotAppearance(merged, info, 0, { skin: "tuxedo" }).codex).toMatchObject({ skin: "tuxedo", slots: fourth.codex.slots });
+    for (const slot of [1.5, 9, NaN, Infinity]) expect(setSlotAppearance(merged, info, slot, { character: "doubao" })).toEqual(merged);
+    let removed = removeSlotAppearance(merged, "codex", 3);
+    expect(Object.keys(removed.codex.slots!)).toEqual(["2", "4"]);
+    expect(merged.codex.slots?.["3"]).toBeDefined();
+    removed = removeSlotAppearance(removeSlotAppearance(removed, "codex", 2), "codex", 4);
+    expect(Object.hasOwn(removed.codex, "slots")).toBe(false);
+    expect(removed.codex.character).toBe("whale");
+    for (const slot of [1, 2, 5, 2.5]) expect(removeSlotAppearance(removed, "codex", slot)).toBe(removed);
+    expect(removeSlotAppearance(merged, "missing", 2)).toBe(merged);
+  });
+  it("round-trips built-in and custom slot appearances and recovers deleted custom characters", () => {
+    const values = storage();
+    const custom = saveCustomCharacter({ name: "Cat", idleImage: "data:image/png;base64,YQ==" });
+    const registry = setSlotAppearance(setSlotAppearance({}, { key: "codex", name: "Codex" }, 2, { character: custom.id, skin: "sakura" }), { key: "codex", name: "Codex" }, 4, { character: "whale", skin: "calico" });
+    persistKnownAgents(registry);
+    expect(getInitialKnownAgents()).toMatchObject(registry);
+    values.delete("bosscat.customCharacters");
+    expect(getInitialKnownAgents().codex.slots).toEqual({ "2": { character: "overtime-cat", skin: "sakura" }, "4": { character: "whale", skin: "calico" } });
+    persistKnownAgents(registry);
+    expect(JSON.parse(values.get("bosscat.knownAgents")!).codex.slots["2"].character).toBe("overtime-cat");
+  });
+  it("filters invalid slot numbers, shapes, characters and palettes on load and save", () => {
+    const values = storage();
+    const slots = { "1": { character: "whale" }, "02": { character: "whale" }, "9": { character: "whale" }, "2": { character: "lobster", skin: "invalid" }, "3": { character: "custom:deleted", skin: "calico" }, "4": { character: "bogus", skin: "sakura" } };
+    const registry = mergeKnownAgents({}, [{ key: "codex", name: "Codex" }]);
+    values.set("bosscat.knownAgents", JSON.stringify({ codex: { ...registry.codex, slots } }));
+    const expected = { "2": { character: "lobster" }, "3": { character: "overtime-cat", skin: "calico" } };
+    expect(getInitialKnownAgents().codex.slots).toEqual(expected);
+    persistKnownAgents({ codex: { ...registry.codex, slots } } as Parameters<typeof persistKnownAgents>[0]);
+    expect(JSON.parse(values.get("bosscat.knownAgents")!).codex.slots).toEqual(expected);
+    for (const invalid of [null, [], "bad", {}, { "2": null, "3": [], "4": "whale" }, { "2": { skin: "calico" } }]) {
+      values.set("bosscat.knownAgents", JSON.stringify({ codex: { ...registry.codex, slots: invalid } }));
+      expect(Object.hasOwn(getInitialKnownAgents().codex, "slots")).toBe(false);
+    }
+    persistKnownAgents({ codex: { ...registry.codex, slots: {} } });
+    expect(Object.hasOwn(JSON.parse(values.get("bosscat.knownAgents")!).codex, "slots")).toBe(false);
+  });
   it.each([
     ["bosscat.banter", getInitialBanterEnabled, persistBanterEnabled],
     ["bosscat.followKeyboard", getInitialFollowKeyboard, persistFollowKeyboard],
@@ -43,7 +122,7 @@ describe("automatic companion preferences", () => {
       const one = compactWindowSize(1, 1, dock); const four = compactWindowSize(1, 4, dock);
       if (dock === "left" || dock === "right") { expect(four.width).toBe(one.width); expect(four.height - 84).toBe((one.height - 84) * 4); }
       else { expect(four.height).toBe(one.height); expect(four.width - 52).toBe((one.width - 52) * 4); }
-      for (const [width, height] of [[320, 300], [960, 540], [1280, 720], [1536, 824], [1920, 1040]]) for (let count = 1; count <= 4; count++) for (const scale of [0.5, 0.75, 1, 1.3, 1.6]) {
+      for (const [width, height] of [[320, 300], [960, 540], [1280, 720], [1536, 824], [1920, 1040]]) for (let count = 1; count <= 4; count++) for (const scale of [0.35, 0.5, 0.55, 0.75, 1, 1.3, 1.6]) {
         const fitted = screenFitScale(scale, count, width, height, dock);
         const size = compactWindowSize(fitted, count, dock);
         expect(size.width).toBeLessThanOrEqual(width); expect(size.height).toBeLessThanOrEqual(height);
@@ -55,7 +134,7 @@ describe("automatic companion preferences", () => {
   it("clamps scale and restores it from the exact persisted key", () => {
     const values = storage();
     expect(getInitialScale()).toBe(1);
-    for (const [input, expected] of [[0.2, 0.5], [0.75, 0.75], [1.3, 1.3], [4, 1.6], [NaN, 1], [Infinity, 1]]) {
+    for (const [input, expected] of [[0.2, 0.35], [0.34, 0.35], [0.35, 0.35], [0.4, 0.4], [0.5, 0.5], [0.75, 0.75], [1.3, 1.3], [4, 1.6], [NaN, 1], [Infinity, 1], [-Infinity, 1]]) {
       expect(clampScale(input)).toBe(expected);
       persistScale(input);
       expect(values.get("bosscat.scale")).toBe(String(expected));
@@ -63,7 +142,7 @@ describe("automatic companion preferences", () => {
     }
     for (const invalid of ["", " ", "oops", "NaN", "Infinity"]) { values.set("bosscat.scale", invalid); expect(getInitialScale()).toBe(1); }
     values.set("bosscat.scale", "9"); expect(getInitialScale()).toBe(1.6);
-    values.set("bosscat.scale", "-2"); expect(getInitialScale()).toBe(0.5);
+    values.set("bosscat.scale", "-2"); expect(getInitialScale()).toBe(0.35);
   });
   it("starts empty, discovers any AI and persists its character and palette", () => {
     const values = storage();
@@ -158,13 +237,16 @@ describe("automatic companion preferences", () => {
   });
   it("fits the scaled crew and returns to the same compact size", () => {
     expect(compactWindowSize(1, 1)).toEqual({ width: 352, height: 374 });
+    expect(compactWindowSize(0.35, 1)).toEqual({ width: 157, height: 186 });
+    expect(compactWindowSize(0.35, 4)).toEqual({ width: 472, height: 186 });
+    expect(compactWindowSize(0.55, 1)).toEqual({ width: 217, height: 244 });
     expect(compactWindowSize(0.75, 1)).toEqual({ width: 277, height: 302 });
     expect(compactWindowSize(1.6, 4)).toEqual({ width: 1972, height: 548 });
     expect(compactWindowSize(1, 0)).toEqual(compactWindowSize(1, 1));
-    expect(compactWindowSize(1, 9)).toEqual(compactWindowSize(1, 4));
+    expect(compactWindowSize(1, 9)).toEqual(compactWindowSize(1, 8));
   });
   it("leaves room for every desk, pill, shell and app padding at every slider step", () => {
-    for (let percent = 50; percent <= 160; percent++) {
+    for (let percent = 35; percent <= 160; percent++) {
       const scale = percent / 100;
       for (let count = 1; count <= 4; count++) {
         const size = compactWindowSize(scale, count);
@@ -177,7 +259,7 @@ describe("automatic companion preferences", () => {
   it("fits a four-cat row into the monitor without changing an already fitting scale", () => {
     for (const width of [960, 1280, 1536, 1920, 2560]) {
       for (let count = 1; count <= 4; count++) {
-        for (let percent = 50; percent <= 160; percent++) {
+        for (let percent = 35; percent <= 160; percent++) {
           const requested = percent / 100;
           const rendered = screenFitScale(requested, count, width);
           expect(compactWindowSize(rendered, count).width).toBeLessThanOrEqual(width);
@@ -189,5 +271,101 @@ describe("automatic companion preferences", () => {
     expect(screenFitScale(1.6, 4, 1920)).toBe(467 / 300);
     expect(screenFitScale(1.6, 4, Infinity)).toBe(1.6);
     expect(screenFitScale(0.761, 4, 960)).toBe(227 / 300);
+  });
+  it("keeps the 35% preference when it fits and can render smaller on a tiny work area", () => {
+    expect(screenFitScale(0.2, 4, 1280, 720)).toBe(0.35);
+    expect(screenFitScale(0.35, 4, 1280, 720)).toBe(0.35);
+    const fitted = screenFitScale(0.35, 4, 320, 140);
+    expect(fitted).toBeLessThan(0.35);
+    const compact = compactWindowSize(fitted, 4);
+    expect(compact.width).toBeLessThanOrEqual(320);
+    expect(compact.height).toBeLessThanOrEqual(140);
+  });
+});
+
+
+describe("eight-desk layout preferences", () => {
+  it("defaults to eight desks, a single row and all sessions", () => {
+    storage();
+    expect(MAX_DESK_CATS).toBe(8);
+    expect(MAX_CATS_OPTIONS).toEqual([4, 6, 8]);
+    expect(LAYOUT_ROW_MODES).toEqual(["single", "multi"]);
+    expect(getInitialMaxCats()).toBe(8);
+    expect(getInitialLayoutRows()).toBe("single");
+    expect(getInitialActiveOnly()).toBe(false);
+  });
+  it.each(MAX_CATS_OPTIONS)("round-trips the %i-desk limit", (count) => {
+    const values = storage();
+    persistMaxCats(count);
+    expect(values.get("bosscat.maxCats")).toBe(String(count));
+    expect(getInitialMaxCats()).toBe(count);
+  });
+  it("rejects invalid preferences and tolerates blocked storage", () => {
+    const values = storage();
+    for (const invalid of ["", "0", "3", "5", "9", "NaN", "Infinity", "bad"]) {
+      values.set("bosscat.maxCats", invalid);
+      expect(getInitialMaxCats()).toBe(8);
+    }
+    for (const invalid of ["MULTI", " multi ", "bad"]) {
+      values.set("bosscat.layoutRows", invalid);
+      expect(getInitialLayoutRows()).toBe("single");
+    }
+    for (const invalid of ["TRUE", "1", " true ", "bad"]) {
+      values.set("bosscat.activeOnly", invalid);
+      expect(getInitialActiveOnly()).toBe(false);
+    }
+    vi.stubGlobal("localStorage", { getItem: () => { throw Error("blocked"); }, setItem: () => { throw Error("blocked"); } });
+    expect([getInitialMaxCats(), getInitialLayoutRows(), getInitialActiveOnly()]).toEqual([8, "single", false]);
+    expect(() => { persistMaxCats(6); persistLayoutRows("multi"); persistActiveOnly(true); }).not.toThrow();
+  });
+  it("persists both row modes and active-only values", () => {
+    const values = storage();
+    for (const mode of LAYOUT_ROW_MODES) {
+      persistLayoutRows(mode);
+      expect(values.get("bosscat.layoutRows")).toBe(mode);
+      expect(getInitialLayoutRows()).toBe(mode);
+    }
+    for (const enabled of [true, false]) {
+      persistActiveOnly(enabled);
+      expect(values.get("bosscat.activeOnly")).toBe(String(enabled));
+      expect(getInitialActiveOnly()).toBe(enabled);
+    }
+  });
+  it.each([2, 3, 4, 5, 6, 7, 8])("saves, loads and removes slot %i without losing the main appearance", (slot) => {
+    storage();
+    const agent = { key: "codex", name: "Codex" };
+    const registry = setSlotAppearance(setSlotAppearance({}, agent, 1, { character: "lobster", skin: "calico" }), agent, slot, { character: "whale", skin: "sakura" });
+    persistKnownAgents(registry);
+    expect(getInitialKnownAgents()).toMatchObject(registry);
+    expect(getSlotAppearance(getInitialKnownAgents(), "codex", slot)).toEqual({ character: "whale", skin: "sakura" });
+    const removed = removeSlotAppearance(getInitialKnownAgents(), "codex", slot);
+    expect(removed.codex.slots).toBeUndefined();
+    expect(removed.codex).toMatchObject({ character: "lobster", skin: "calico" });
+    persistKnownAgents(removed);
+    expect(getSlotAppearance(getInitialKnownAgents(), "codex", slot)).toEqual({ character: "lobster", skin: "calico" });
+  });
+  it.each(DOCK_MODES.flatMap((dock) => LAYOUT_ROW_MODES.map((layout) => [dock, layout] as const)))("sizes and fits 1–8 desks at %s with %s rows", (dock, layout) => {
+    const side = dock === "left" || dock === "right";
+    const canvas = deskCanvasSize(dock);
+    for (let count = 1; count <= 8; count++) {
+      const folded = layout === "multi" && count >= 3;
+      const cols = side ? folded ? 2 : 1 : folded ? Math.ceil(count / 2) : count;
+      const rows = side ? folded ? Math.ceil(count / 2) : count : folded ? 2 : 1;
+      expect(deskGridDimensions(count, dock, layout)).toEqual({ cols, rows });
+      for (const scale of [0.35, 0.55, 0.75, 1, 1.3, 1.6]) {
+        expect(compactWindowSize(scale, count, dock, layout)).toEqual({ width: Math.round(canvas.width * scale) * cols + 52, height: Math.ceil(Math.round(canvas.height * scale) + 10 * scale) * rows + 84 });
+        for (const [width, height] of [[320, 140], [960, 540], [1280, 720], [1920, 1040]]) {
+          const fitted = screenFitScale(scale, count, width, height, dock, layout);
+          const compact = compactWindowSize(fitted, count, dock, layout);
+          expect(compact.width).toBeLessThanOrEqual(width);
+          expect(compact.height).toBeLessThanOrEqual(height);
+          expect(fitted).toBeLessThanOrEqual(scale);
+          const requested = compactWindowSize(scale, count, dock, layout);
+          if (requested.width <= width && requested.height <= height) expect(fitted).toBe(scale);
+        }
+      }
+    }
+    expect(deskGridDimensions(0, dock, layout)).toEqual(deskGridDimensions(1, dock, layout));
+    expect(deskGridDimensions(9, dock, layout)).toEqual(deskGridDimensions(8, dock, layout));
   });
 });
