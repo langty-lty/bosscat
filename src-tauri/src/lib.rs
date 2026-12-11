@@ -1,0 +1,122 @@
+use tauri::{
+    menu::{Menu, MenuItem},
+    tray::TrayIconBuilder,
+    Emitter, Manager, PhysicalPosition, WebviewWindow,
+};
+
+#[tauri::command]
+fn set_click_through(window: WebviewWindow, ignore: bool) -> Result<(), String> {
+    window
+        .set_ignore_cursor_events(ignore)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn set_always_on_top(window: WebviewWindow, enabled: bool) -> Result<(), String> {
+    window.set_always_on_top(enabled).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn set_window_size(window: WebviewWindow, width: f64, height: f64) -> Result<(), String> {
+    window
+        .set_size(checked_size(width, height)?)
+        .map_err(|e| e.to_string())
+}
+
+fn checked_size(width: f64, height: f64) -> Result<tauri::LogicalSize<f64>, String> {
+    if !width.is_finite() || !height.is_finite() || width <= 0.0 || height <= 0.0 {
+        return Err("Window dimensions must be finite positive numbers".into());
+    }
+    Ok(tauri::LogicalSize::new(width, height))
+}
+
+#[tauri::command]
+fn reset_window_position(window: WebviewWindow) -> Result<(), String> {
+    let monitor = window
+        .primary_monitor()
+        .map_err(|e| e.to_string())?
+        .ok_or("No primary monitor available")?;
+    let area = monitor.work_area();
+    let size = window.outer_size().map_err(|e| e.to_string())?;
+    let margin = (16.0 * monitor.scale_factor()).round() as i32;
+    let x = area.position.x + (area.size.width as i32 - size.width as i32 - margin).max(0);
+    let y = area.position.y + (area.size.height as i32 - size.height as i32 - margin).max(0);
+    window
+        .set_position(PhysicalPosition::new(x, y))
+        .map_err(|e| e.to_string())
+}
+
+pub fn run() {
+    tauri::Builder::default()
+        .invoke_handler(tauri::generate_handler![
+            set_click_through,
+            set_always_on_top,
+            set_window_size,
+            reset_window_position
+        ])
+        .setup(|app| {
+            let toggle =
+                MenuItem::with_id(app, "toggle", "Show / Hide BossCat", true, None::<&str>)?;
+            let demo = MenuItem::with_id(app, "demo", "Demo Console", true, None::<&str>)?;
+            let reset = MenuItem::with_id(app, "reset", "Reset Position", true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&toggle, &demo, &reset, &quit])?;
+            TrayIconBuilder::new()
+                .icon(
+                    app.default_window_icon()
+                        .ok_or("Missing application icon")?
+                        .clone(),
+                )
+                .tooltip("BossCat")
+                .menu(&menu)
+                .on_menu_event(|app, event| {
+                    if event.id.as_ref() == "quit" {
+                        app.exit(0);
+                        return;
+                    }
+                    if let Some(window) = app.get_webview_window("pet") {
+                        let result = match event.id.as_ref() {
+                            "toggle" => (|| {
+                                if window.is_visible().map_err(|e| e.to_string())? {
+                                    window.hide().map_err(|e| e.to_string())
+                                } else {
+                                    window.show().map_err(|e| e.to_string())?;
+                                    window.set_focus().map_err(|e| e.to_string())
+                                }
+                            })(),
+                            "demo" => (|| {
+                                window.show().map_err(|e| e.to_string())?;
+                                window.set_focus().map_err(|e| e.to_string())?;
+                                window
+                                    .emit("open-demo-console", ())
+                                    .map_err(|e| e.to_string())
+                            })(),
+                            "reset" => reset_window_position(window),
+                            _ => Ok(()),
+                        };
+                        if let Err(error) = result {
+                            eprintln!("BossCat tray action failed: {error}");
+                        }
+                    }
+                })
+                .build(app)?;
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .expect("Failed to run BossCat");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::checked_size;
+
+    #[test]
+    fn window_size_rejects_invalid_dimensions() {
+        for value in [0.0, -1.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            assert!(checked_size(value, 260.0).is_err());
+            assert!(checked_size(440.0, value).is_err());
+        }
+        let size = checked_size(440.0, 260.0).unwrap();
+        assert_eq!((size.width, size.height), (440.0, 260.0));
+    }
+}
