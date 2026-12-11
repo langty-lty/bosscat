@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SettingsPanel } from "./SettingsPanel";
 import { createCat } from "../demo/scenarios";
-import { mergeKnownAgents } from "../preferences";
+import { mergeKnownAgents, setAgentHidden } from "../preferences";
 import { DOCK_MODES } from "../types/agent";
 
 const form = vi.hoisted(() => ({ name: "" }));
@@ -15,14 +15,15 @@ vi.mock("react", async (original) => ({
 
 const recognized = mergeKnownAgents({}, [{ key: "dsh", name: "DSH" }, { key: "workbuddy", name: "WorkBuddy" }]);
 
-function panel() {
+function panel(overrides: Partial<Parameters<typeof SettingsPanel>[0]> = {}) {
   const noop = vi.fn();
   const props = {
     language: "en" as const, scale: 1, dock: "right" as const, onDock: vi.fn(), character: "whale" as const, skin: "tuxedo" as const,
     knownAgents: recognized, onlineAgentKeys: ["dsh"], sound: false, pinned: true, windowBusy: false, reel: false, liveError: "",
     cats: [createCat("first", "t3"), createCat("second", "codex")], activeId: "second", onSelect: vi.fn(),
     onScale: vi.fn(), onScaleDragStart: vi.fn(), onScaleDragEnd: vi.fn(), onCharacter: noop, onSkin: noop,
-    onKnownAgents: noop, onSound: noop, onPin: noop, onLanguage: noop, onReset: noop, onReel: noop, onClose: noop, onNotify: noop,
+    onKnownAgents: noop, onToggleHidden: vi.fn(), onSound: noop, onPin: noop, onLanguage: noop, onReset: noop, onReel: noop, onClose: noop, onNotify: noop,
+    ...overrides,
   };
   return { props, tree: SettingsPanel(props) };
 }
@@ -43,7 +44,7 @@ describe("settings interactions", () => {
     expect(rows.map((row: any) => row.key)).toEqual(["dsh", "workbuddy"]);
     expect(rows[0].props.children[1]).toBe(false);
     const controls = rows[0].props.children[0].props.children;
-    controls[1].props.onChange({ target: { value: "lobster" } });
+    controls[1].props.children[0].props.onChange({ target: { value: "lobster" } });
     expect(props.onKnownAgents).toHaveBeenLastCalledWith({ ...recognized, dsh: { ...recognized.dsh, character: "lobster" } });
     controls[2].props.children[3].props.onClick();
     expect(props.onKnownAgents).toHaveBeenLastCalledWith({ ...recognized, dsh: { ...recognized.dsh, skin: "sakura" } });
@@ -76,11 +77,34 @@ describe("settings interactions", () => {
   });
   it("shows and selects the second desk in the target switcher", () => {
     const { props, tree } = panel();
-    const buttons = tree.props.children[2].props.children[1].props.children;
+    const buttons = tree.props.children[2].props.children[1].props.children[0];
     expect(buttons).toHaveLength(2);
     expect(buttons[0].props["aria-pressed"]).toBe(false);
     expect(buttons[1].props["aria-pressed"]).toBe(true);
     buttons[1].props.onClick();
     expect(props.onSelect).toHaveBeenCalledExactlyOnceWith("second");
+  });
+  it("hides visible AIs and restores hidden ones with one click", () => {
+    const { props, tree } = panel({ knownAgents: setAgentHidden(recognized, "dsh", true) });
+    const rows = tree.props.children[2].props.children[5].props.children[1].props.children;
+    rows.forEach((row: any, i: number) => {
+      const button = row.props.children[0].props.children[1].props.children[1];
+      expect(button.props["aria-pressed"]).toBe(i === 0);
+      expect(button.props["aria-label"]).toBe(i === 0 ? "Restore DSH" : "Hide WorkBuddy");
+      button.props.onClick();
+      expect(props.onToggleHidden).toHaveBeenLastCalledWith(i === 0 ? "dsh" : "workbuddy");
+    });
+    expect(props.onKnownAgents).not.toHaveBeenCalled();
+  });
+  it("offers a quick hide button even for a single live desk", () => {
+    const { props, tree } = panel({ cats: [createCat("only", "dsh")], activeId: "only" });
+    const button = tree.props.children[2].props.children[1].props.children[1];
+    expect(button.props["aria-label"]).toBe("Hide Dsh");
+    button.props.onClick();
+    expect(props.onToggleHidden).toHaveBeenCalledExactlyOnceWith("dsh");
+  });
+  it.each([true, false])("does not offer quick hide for a demo or idle desk (demo=%s)", (reel) => {
+    const { tree } = panel({ reel, cats: [createCat(reel ? "demo" : "bosscat-idle", "dsh")], activeId: reel ? "demo" : "bosscat-idle" });
+    expect(tree.props.children[2].props.children[1]).toBe(false);
   });
 });

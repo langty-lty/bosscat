@@ -5,9 +5,9 @@ import { getProviderTheme } from "../cat/skins";
 import { translations, type Language } from "../i18n";
 import { deskCanvasSize } from "../preferences";
 
-interface Props { cats: DemoCat[]; activeId: string; language: Language; live: boolean; scale?: number; dock?: DockMode; settingsOpen?: boolean; onOpenSettings?: (id: string) => void; onSelect: (id: string) => void; onFocusSession: (session: AgentSession) => void }
+interface Props { cats: DemoCat[]; activeId: string; language: Language; live: boolean; scale?: number; dock?: DockMode; idleDetail?: string; settingsOpen?: boolean; onOpenSettings?: (id: string) => void; onSelect: (id: string) => void; onFocusSession: (session: AgentSession) => void }
 
-export function CatStage({ cats, activeId, language, live, scale = 1, dock = "free", settingsOpen, onOpenSettings, onSelect, onFocusSession }: Props) {
+export function CatStage({ cats, activeId, language, live, scale = 1, dock = "free", idleDetail, settingsOpen, onOpenSettings, onSelect, onFocusSession }: Props) {
   const t = translations[language];
   const size = deskCanvasSize(dock);
   return <section className="cat-stage" aria-label={t.crew}>
@@ -15,7 +15,7 @@ export function CatStage({ cats, activeId, language, live, scale = 1, dock = "fr
       <CatDeskCanvas session={session} skin={skin} character={character} language={language} scale={scale} dock={dock} onFocusSession={onFocusSession} />
       <button className="session-pill" style={{ maxWidth: (size.width - 22) * scale, fontSize: 11 * scale, lineHeight: `${12 * scale}px`, borderWidth: scale, padding: `${4 * scale}px ${10 * scale}px`, marginTop: -12 * scale, gap: 5 * scale }} aria-pressed={session.id === activeId} onClick={() => { onSelect(session.id); if (live && session.id !== "bosscat-idle") onFocusSession(session); }} title={`${live ? t.focus : t.select}: ${session.name}`}>
         <span className={`status-dot state-${session.state}`} style={{ background: getProviderTheme(session.provider).color }} />
-        <strong>{session.id === "bosscat-idle" ? "BossCat" : session.name}</strong><span aria-hidden="true">·</span><span className="state-label">{session.id === "bosscat-idle" ? t.waitingForAI : t.states[session.state]}</span>
+        <strong>{session.id === "bosscat-idle" ? "BossCat" : session.name}</strong><span aria-hidden="true">·</span><span className="state-label" title={session.id === "bosscat-idle" ? idleDetail : undefined}>{session.id === "bosscat-idle" ? idleDetail ?? t.waitingForAI : t.states[session.state]}</span>
       </button>
     </article>)}
   </section>;

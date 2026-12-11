@@ -1,6 +1,7 @@
+use crate::presence::OpenAgent;
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs,
     path::PathBuf,
     time::{SystemTime, UNIX_EPOCH},
@@ -91,6 +92,7 @@ pub struct HookConnectionInfo {
 pub enum Source {
     Hook,
     Watcher,
+    Presence,
 }
 struct TrackedSession {
     session: AgentSession,
@@ -101,6 +103,7 @@ struct TrackedSession {
 }
 pub struct SessionHub {
     sessions: HashMap<String, TrackedSession>,
+    open_providers: HashSet<String>,
     pub stats: DailyBossStats,
     stats_path: PathBuf,
     last_save: u64,
@@ -211,6 +214,7 @@ impl SessionHub {
             });
         Self {
             sessions: HashMap::new(),
+            open_providers: HashSet::new(),
             stats,
             stats_path,
             last_save: 0,
@@ -253,6 +257,11 @@ impl SessionHub {
                 event.tool_name = tracked.session.tool_name.clone();
                 event.waiting_message = tracked.session.waiting_message.clone();
             }
+        }
+        if source != Source::Presence {
+            self.sessions.retain(|_, t| {
+                t.source != Source::Presence || t.session.provider != event.provider
+            });
         }
         if !self.sessions.contains_key(&event.id) && self.sessions.len() >= 256 {
             return Err("Session limit reached".into());
@@ -346,6 +355,44 @@ impl SessionHub {
         self.dirty = true;
         Ok(())
     }
+    pub fn sync_presence(&mut self, open: Vec<OpenAgent>, now: u64) {
+        self.open_providers = open.iter().map(|agent| agent.provider.clone()).collect();
+        self.tick(now);
+        self.sessions.retain(|_, t| {
+            t.source != Source::Presence || self.open_providers.contains(&t.session.provider)
+        });
+        for agent in open {
+            if self
+                .sessions
+                .values()
+                .any(|t| t.source != Source::Presence && t.session.provider == agent.provider)
+            {
+                continue;
+            }
+            let id = format!("{}-presence", agent.provider);
+            let name = clean(&agent.name, 96);
+            let hint = clean(&agent.window_hint, 96);
+            if self.sessions.get(&id).is_some_and(|t| {
+                t.session.name == name && t.session.window_hint.as_deref() == Some(hint.as_str())
+            }) {
+                continue;
+            }
+            let _ = self.update(
+                IncomingEvent {
+                    id,
+                    provider: agent.provider,
+                    name: Some(name),
+                    state: "idle".into(),
+                    intensity: Some(0.0),
+                    detail: Some("App open · standing by".into()),
+                    window_hint: Some(hint),
+                    ..Default::default()
+                },
+                Source::Presence,
+                now,
+            );
+        }
+    }
     pub fn tick(&mut self, now: u64) {
         self.last_tick = self.last_tick.max(now);
         let date = today();
@@ -395,8 +442,10 @@ impl SessionHub {
                 s.tool_name = None;
             }
         }
-        self.sessions
-            .retain(|_, t| now.saturating_sub(t.session.updated_at) < 600_000);
+        self.sessions.retain(|_, t| {
+            self.open_providers.contains(&t.session.provider)
+                || now.saturating_sub(t.session.updated_at) < 600_000
+        });
         self.save(false);
     }
     pub fn list(&self) -> Vec<AgentSession> {
@@ -408,7 +457,9 @@ impl SessionHub {
             .sessions
             .values()
             .filter(|t| {
-                t.session.state != "idle" || now.saturating_sub(t.state_since) <= idle_limit
+                t.session.state != "idle"
+                    || self.open_providers.contains(&t.session.provider)
+                    || now.saturating_sub(t.state_since) <= idle_limit
             })
             .map(|t| t.session.clone())
             .collect();
@@ -466,6 +517,185 @@ impl SessionHub {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn open_codex() -> Vec<OpenAgent> {
+        vec![OpenAgent {
+            provider: "codex".into(),
+            name: "Codex".into(),
+            window_hint: "My project — Codex".into(),
+        }]
+    }
+
+    #[test]
+    fn presence_stays_idle_without_counting_standby_and_closes_immediately() {
+        let path = std::env::temp_dir().join(format!("bosscat-presence-idle-{}.json", now_ms()));
+        let mut hub = SessionHub::new(path.clone());
+        hub.sync_presence(open_codex(), 1000);
+        let session = &hub.list()[0];
+        assert_eq!(session.id, "codex-presence");
+        assert_eq!(session.provider, "codex");
+        assert_eq!(session.name, "Codex");
+        assert_eq!(session.state, "idle");
+        assert_eq!(session.intensity, 0.0);
+        assert_eq!(session.detail.as_deref(), Some("App open · standing by"));
+        assert_eq!(session.window_hint.as_deref(), Some("My project — Codex"));
+        let initial = hub.list();
+        hub.sync_presence(open_codex(), 3400);
+        assert_eq!(
+            hub.list(),
+            initial,
+            "unchanged scans do not emit a heartbeat"
+        );
+        hub.tick(901_000);
+        assert_eq!(hub.list().len(), 1);
+        assert_eq!(hub.stats.total_active_seconds, 0);
+        assert!(hub.stats.provider_seconds.is_empty());
+        assert_eq!(hub.list()[0].active_seconds, 0);
+        hub.sync_presence(Vec::new(), 901_001);
+        assert!(hub.list().is_empty());
+        assert!(hub.sessions.is_empty());
+        let _ = fs::remove_file(path);
+    }
+
+    #[test]
+    fn presence_keeps_hook_and_watcher_sessions_without_duplicates_or_extra_active_time() {
+        for (label, source) in [("hook", Source::Hook), ("watcher", Source::Watcher)] {
+            for presence_first in [false, true] {
+                let path = std::env::temp_dir().join(format!(
+                    "bosscat-presence-{label}-{presence_first}-{}.json",
+                    now_ms()
+                ));
+                let mut hub = SessionHub::new(path.clone());
+                if presence_first {
+                    hub.sync_presence(open_codex(), 1000);
+                }
+                hub.update(
+                    IncomingEvent {
+                        id: "task".into(),
+                        provider: "codex".into(),
+                        state: "coding".into(),
+                        ..Default::default()
+                    },
+                    source,
+                    2000,
+                )
+                .unwrap();
+                assert_eq!(
+                    hub.list().len(),
+                    1,
+                    "real activity immediately replaces standby"
+                );
+                hub.sync_presence(open_codex(), 3000);
+                assert_eq!(hub.sessions.len(), 1);
+                assert_eq!(hub.list()[0].id, "task");
+                assert_eq!(hub.list()[0].state, "coding");
+                hub.tick(902_000);
+                assert_eq!(hub.list().len(), 1);
+                assert_eq!(hub.list()[0].state, "idle");
+                assert_eq!(
+                    hub.list()[0].updated_at,
+                    2000,
+                    "presence preserves task freshness"
+                );
+                assert_eq!(hub.stats.total_active_seconds, 35);
+                assert_eq!(hub.stats.provider_seconds["codex"], 35);
+                hub.sync_presence(open_codex(), 903_000);
+                assert_eq!(hub.list()[0].id, "task");
+                hub.sync_presence(Vec::new(), 904_000);
+                assert!(
+                    hub.list().is_empty(),
+                    "closed apps resume normal stale cleanup"
+                );
+                let _ = fs::remove_file(path);
+            }
+        }
+    }
+
+    #[test]
+    fn completed_open_session_remains_idle_until_app_closes() {
+        let path = std::env::temp_dir().join(format!("bosscat-presence-done-{}.json", now_ms()));
+        let mut hub = SessionHub::new(path.clone());
+        hub.update(
+            IncomingEvent {
+                id: "completed".into(),
+                provider: "codex".into(),
+                state: "done".into(),
+                ..Default::default()
+            },
+            Source::Hook,
+            1000,
+        )
+        .unwrap();
+        hub.sync_presence(open_codex(), 2000);
+        hub.tick(13_000);
+        assert_eq!(hub.list()[0].state, "idle");
+        hub.tick(103_001);
+        assert_eq!(hub.list().len(), 1);
+        assert_eq!(hub.list()[0].id, "completed");
+        assert_eq!(hub.stats.total_active_seconds, 0);
+        hub.sync_presence(Vec::new(), 103_002);
+        assert!(hub.list().is_empty());
+        assert!(
+            hub.sessions.contains_key("completed"),
+            "recent task counters are retained"
+        );
+        let _ = fs::remove_file(path);
+    }
+
+    #[test]
+    fn presence_deduplicates_updates_hints_and_only_retains_open_providers() {
+        let path = std::env::temp_dir().join(format!("bosscat-presence-sync-{}.json", now_ms()));
+        let mut hub = SessionHub::new(path.clone());
+        let mut open = open_codex();
+        open.extend(open_codex());
+        open.push(OpenAgent {
+            provider: "t3".into(),
+            name: "T3 Code".into(),
+            window_hint: "T3 Code".into(),
+        });
+        hub.sync_presence(open, 1000);
+        assert_eq!(hub.list().len(), 2);
+        let mut open = open_codex();
+        open[0].window_hint = "Another project — Codex".into();
+        hub.sync_presence(open, 2000);
+        assert_eq!(hub.list().len(), 1);
+        assert_eq!(
+            hub.list()[0].window_hint.as_deref(),
+            Some("Another project — Codex")
+        );
+        assert!(!hub.sessions.contains_key("t3-presence"));
+        hub.sync_presence(Vec::new(), 2001);
+        assert!(
+            hub.list().is_empty(),
+            "even a newly created idle presence disappears immediately"
+        );
+        assert_eq!(hub.stats.total_active_seconds, 0);
+        let _ = fs::remove_file(path);
+    }
+
+    #[test]
+    fn opening_an_app_restores_its_recent_idle_session_instead_of_adding_standby() {
+        let path = std::env::temp_dir().join(format!("bosscat-presence-reopen-{}.json", now_ms()));
+        let mut hub = SessionHub::new(path.clone());
+        hub.update(
+            IncomingEvent {
+                id: "recent".into(),
+                provider: "codex".into(),
+                state: "idle".into(),
+                ..Default::default()
+            },
+            Source::Watcher,
+            1000,
+        )
+        .unwrap();
+        hub.tick(91_001);
+        assert!(hub.list().is_empty());
+        hub.sync_presence(open_codex(), 92_000);
+        assert_eq!(hub.list().len(), 1);
+        assert_eq!(hub.list()[0].id, "recent");
+        assert!(!hub.sessions.contains_key("codex-presence"));
+        let _ = fs::remove_file(path);
+    }
 
     #[test]
     fn arbitrary_provider_slugs_are_preserved_and_safe() {

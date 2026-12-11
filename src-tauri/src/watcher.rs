@@ -1,4 +1,5 @@
 use crate::{
+    presence,
     server::{coding_tool, Notify, SharedHub},
     state::{now_ms, project_name, IncomingEvent, Source},
 };
@@ -489,6 +490,7 @@ pub fn watch(
         let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
         let sources = sources(&home, appdata.as_deref(), local.as_deref());
         let mut cursors: HashMap<PathBuf, Cursor> = HashMap::new();
+        let mut scan_presence = true;
         while !stop.load(Ordering::Relaxed) {
             let now = now_ms();
             let before = hub.lock().map(|h| h.list()).unwrap_or_default();
@@ -501,8 +503,14 @@ pub fn watch(
                 }
             }
             cursors.retain(|_, c| now.saturating_sub(c.modified) < 600_000);
+            let open_agents = scan_presence.then(presence::scan_open_agents);
+            scan_presence = !scan_presence;
             let changed = if let Ok(mut h) = hub.lock() {
-                h.tick(now);
+                if let Some(open_agents) = open_agents {
+                    h.sync_presence(open_agents, now);
+                } else {
+                    h.tick(now);
+                }
                 before != h.list()
             } else {
                 false

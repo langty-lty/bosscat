@@ -19,6 +19,14 @@ export function getAgentKey(session: Pick<AgentSession, "provider" | "name">) {
   return provider === "custom" && session.name.trim() ? normalizeProvider(session.name) : provider;
 }
 
+export function isAgentHidden(registry: KnownAgentRegistry, key: string): boolean {
+  return Object.hasOwn(registry, key) && registry[key].hidden === true;
+}
+
+export function setAgentHidden(registry: KnownAgentRegistry, key: string, hidden: boolean): KnownAgentRegistry {
+  return Object.hasOwn(registry, key) ? { ...registry, [key]: { ...registry[key], hidden } } : registry;
+}
+
 export function mergeKnownAgents(registry: KnownAgentRegistry, agents: (DetectedAgent & { lastSeen?: number })[]): KnownAgentRegistry {
   let result = { ...registry };
   for (const agent of agents) {
@@ -62,6 +70,7 @@ export function getInitialKnownAgents(): KnownAgentRegistry {
       const key = normalizeProvider(rawKey);
       result = mergeKnownAgents(result, [{ key, name: typeof entry?.name === "string" ? entry.name : getProviderName(key), lastSeen: entry?.lastSeen }]);
       result[key].character = character;
+      result[key].hidden = Boolean(entry?.hidden);
       if (SKIN_IDS.includes(entry?.skin as CatSkinId)) result[key].skin = entry.skin;
     }
     return result;
@@ -70,7 +79,7 @@ export function getInitialKnownAgents(): KnownAgentRegistry {
 
 export function persistKnownAgents(registry: KnownAgentRegistry) {
   try {
-    localStorage.setItem("bosscat.knownAgents", JSON.stringify(registry));
+    localStorage.setItem("bosscat.knownAgents", JSON.stringify(Object.fromEntries(Object.entries(registry).map(([key, entry]) => [key, { ...entry, hidden: Boolean(entry.hidden) }]))));
     localStorage.removeItem("bosscat.providerCharacters");
   } catch { /* Keep casting in this session when storage is unavailable. */ }
 }

@@ -2,6 +2,9 @@ export type Language = "zh-CN" | "en";
 
 const zh = {
   settings: "设置", waitingForAI: "等待 AI 开工",
+  hideAI: "隐藏", restoreAI: "恢复", hiddenAI: "已隐藏", hideAITitle: "隐藏此 AI", restoreAITitle: "恢复显示此 AI",
+  hiddenCount: "{count} 已隐藏", hiddenIdleDetail: "已隐藏 {count} 个 AI · 在设置中恢复",
+  agentHidden: "已隐藏 {name}，可在设置中恢复", agentRestored: "已恢复显示 {name}",
   director: "导演台", report: "战报", live: "实况", demo: "演示", fur: "毛色", pin: "置顶", reset: "重置位置",
   controls: "BossCat 控制栏", drag: "拖动 BossCat", directorTitle: "导演台 / 演示沙盒", reportTitle: "每日老板战报",
   switchMode: "切换实况 / 演示", cycleFur: "切换当前猫咪毛色", mute: "关闭音效", unmute: "开启音效", pinTitle: "窗口置顶", language: "Switch to English",
@@ -47,6 +50,9 @@ const zh = {
 
 const en: typeof zh = {
   settings: "Settings", waitingForAI: "Waiting for AI",
+  hideAI: "Hide", restoreAI: "Restore", hiddenAI: "Hidden", hideAITitle: "Hide this AI", restoreAITitle: "Show this AI again",
+  hiddenCount: "{count} hidden", hiddenIdleDetail: "{count} hidden · restore in Settings",
+  agentHidden: "Hidden {name}. Restore it in Settings.", agentRestored: "{name} is visible again",
   director: "Director", report: "Report", live: "Live", demo: "Demo", fur: "Fur", pin: "Pin", reset: "Reset",
   controls: "BossCat controls", drag: "Drag BossCat", directorTitle: "Director / Demo Sandbox", reportTitle: "Daily Boss Report Card",
   switchMode: "Switch Live / Demo", cycleFur: "Cycle selected cat fur", mute: "Mute sound", unmute: "Enable sound", pinTitle: "Always on top", language: "切换到中文",

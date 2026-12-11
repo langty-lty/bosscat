@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createCat } from "../demo/scenarios";
 import { liveCats } from "./liveCats";
-import { defaultCharacterForProvider, mergeKnownAgents } from "../preferences";
+import { defaultCharacterForProvider, mergeKnownAgents, setAgentHidden } from "../preferences";
 import { PROVIDERS } from "../types/agent";
 
 const registry = mergeKnownAgents({}, PROVIDERS.map((key) => ({ key, name: key })));
@@ -48,6 +48,27 @@ describe("live crew", () => {
   });
   it("never displays more than four real sessions", () => {
     expect(liveCats(Array.from({ length: 7 }, (_, i) => createCat(String(i)).session))).toHaveLength(4);
+  });
+  it("filters hidden providers before taking four desks so the fifth session fills the slot", () => {
+    const sessions = ["codex", "claude", "gemini", "cursor", "t3"].map((provider) => createCat(provider, provider).session);
+    const known = setAgentHidden(registry, "codex", true);
+    const cats = liveCats(sessions, undefined, "en", "overtime-cat", known);
+    expect(cats.map((cat) => cat.session)).toEqual(sessions.slice(1));
+    expect(liveCats(sessions, undefined, "en", "overtime-cat", setAgentHidden(known, "codex", false)).map((cat) => cat.session)).toEqual(sessions.slice(0, 4));
+  });
+  it.each(["zh-CN", "en"] as const)("keeps one resting cat and explains all hidden AIs in %s", (language) => {
+    const known = setAgentHidden(setAgentHidden(registry, "codex", true), "claude", true);
+    const sessions = [createCat("one", "codex").session, createCat("two", "claude").session, createCat("three", "codex").session];
+    const cats = liveCats(sessions, 19284, language, "whale", known);
+    expect(cats).toHaveLength(1);
+    expect(cats[0]).toMatchObject({ character: "whale", session: { id: "bosscat-idle", state: "idle", detail: language === "zh-CN" ? "已隐藏 2 个 AI · 在设置中恢复" : "2 hidden · restore in Settings" } });
+    expect(liveCats([], 19284, language, "whale", known)[0].session.detail).toContain(":19284");
+  });
+  it("hides all sessions of a custom AI without hiding a different custom tool", () => {
+    const known = setAgentHidden(mergeKnownAgents({}, [{ key: "myci", name: "MyCI" }]), "myci", true);
+    const hidden = { ...createCat("custom-one", "custom").session, name: "MyCI" };
+    const visible = { ...hidden, id: "custom-two", name: "OtherBot" };
+    expect(liveCats([hidden, { ...hidden, id: "custom-three" }, visible], undefined, "en", "overtime-cat", known).map((cat) => cat.session)).toEqual([visible]);
   });
   it("restores characters and palettes for any provider and separate custom tools", () => {
     const known = mergeKnownAgents({}, [{ key: "dsh", name: "DSH" }, { key: "workbuddy", name: "WorkBuddy" }, { key: "myci", name: "MyCI" }]);

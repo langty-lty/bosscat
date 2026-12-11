@@ -1,4 +1,5 @@
 mod focus;
+mod presence;
 mod report;
 mod server;
 mod state;
@@ -47,10 +48,19 @@ fn get_live_sessions(
 
 #[tauri::command]
 fn get_detected_agents() -> Vec<watcher::DetectedAgent> {
-    std::env::var_os("USERPROFILE")
+    let mut detected = std::env::var_os("USERPROFILE")
         .or_else(|| std::env::var_os("HOME"))
         .map(|home| watcher::get_detected_agents(&std::path::PathBuf::from(home)))
-        .unwrap_or_default()
+        .unwrap_or_default();
+    for agent in presence::scan_open_agents() {
+        if !detected.iter().any(|item| item.key == agent.provider) {
+            detected.push(watcher::DetectedAgent {
+                key: agent.provider,
+                name: agent.name,
+            });
+        }
+    }
+    detected
 }
 
 #[tauri::command]

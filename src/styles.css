@@ -23,6 +23,7 @@ button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-v
 pre, code { user-select: text; }
 .target-switcher { display: flex; gap: 4px; margin-bottom: 10px; overflow-x: auto; }
 .target-switcher button { flex: 1; min-width: 0; padding: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.target-switcher .hide-active { flex: 0 0 auto; padding: 6px 8px; color: #91a2bf; background: transparent; border-color: transparent; font-size: 11px; }
 .cat-canvas-wrap { position: relative; cursor: grab; flex-shrink: 0; }
 .cat-canvas-wrap:active, .desk-shell:active { cursor: grabbing; }
 .cat-canvas { display: block; }
@@ -80,7 +81,12 @@ input[type="range"] { accent-color: #8bdfff; cursor: pointer; }
 summary { cursor: pointer; font-size: 11px; color: #aebbd2; }
 .provider-cast { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; padding-top: 12px; }
 .recognized-agent { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.recognized-agent.is-hidden { opacity: 0.65; }
+.hidden-count { font-size: 10px; color: #91a2bf; }
 .recognized-controls { flex: 1; min-width: 0; }
+.recognized-appearance { display: flex; align-items: center; gap: 4px; margin-top: 5px; }
+.recognized-appearance select { flex: 1; min-width: 0; width: 0; margin-top: 0; }
+.agent-visibility { flex-shrink: 0; padding: 5px; font-size: 10px; }
 .recognized-name { display: flex; align-items: center; gap: 5px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .online-dot { width: 5px; height: 5px; flex-shrink: 0; border-radius: 50%; background: #85f1ca; }
 .forget-agent { border: 0; padding: 3px; color: #91a2bf; background: transparent; }

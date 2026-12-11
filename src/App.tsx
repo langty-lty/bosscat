@@ -12,7 +12,7 @@ import type { AgentSession, CatSkinId, CharacterId, DockMode, DetectedAgent } fr
 import { useLiveSessions } from "./hooks/useLiveSessions";
 import { liveCats } from "./hooks/liveCats";
 import { getInitialLanguage, persistLanguage, translations } from "./i18n";
-import { clampScale, compactWindowSize, deskCanvasSize, getInitialDock, persistDock, getInitialPalette, getInitialKnownAgents, getInitialScale, persistPalette, persistKnownAgents, persistScale, screenFitScale, getAgentKey, mergeKnownAgents, sessionAgent } from "./preferences";
+import { clampScale, compactWindowSize, deskCanvasSize, getInitialDock, persistDock, getInitialPalette, getInitialKnownAgents, getInitialScale, persistPalette, persistKnownAgents, persistScale, screenFitScale, getAgentKey, isAgentHidden, mergeKnownAgents, sessionAgent, setAgentHidden } from "./preferences";
 
 export default function App() {
   const [language, setLanguage] = useState(getInitialLanguage);
@@ -216,6 +216,16 @@ export default function App() {
     } else setSkin(skin);
   }
 
+  function toggleHidden(key: string) {
+    if (!Object.hasOwn(knownAgents, key)) return;
+    const hidden = !isAgentHidden(knownAgents, key);
+    setKnownAgents((current) => setAgentHidden(current, key, hidden));
+    if (!reel && hidden && getAgentKey(active.session) === key) {
+      setActiveId(cats.find((cat) => getAgentKey(cat.session) !== key)?.session.id ?? "bosscat-idle");
+    }
+    notify((hidden ? t.agentHidden : t.agentRestored).replace("{name}", knownAgents[key].name));
+  }
+
   function updateCharacter(character: CharacterId) {
     setCharacter(character);
     if (!reel && active.session.id !== "bosscat-idle") {
@@ -267,10 +277,10 @@ export default function App() {
         <button aria-label={t.settings} aria-pressed={settingsOpen} onClick={() => { setReportOpen(false); setSettingsOpen(!settingsOpen); }} title={t.settings}>⚙</button>
         <button aria-label={t.report} aria-pressed={reportOpen} onClick={() => { setSettingsOpen(false); setReportOpen(!reportOpen); }} title={t.reportTitle}>📊</button>
       </nav>
-      <CatStage language={language} live={!reel} scale={renderedScale} dock={dock} cats={cats} activeId={active.session.id} settingsOpen={settingsOpen} onSelect={setActiveId} onOpenSettings={(id) => { setActiveId(id); setReportOpen(false); setSettingsOpen(true); }} onFocusSession={(session) => void focusSession(session)} />
+      <CatStage language={language} live={!reel} scale={renderedScale} dock={dock} cats={cats} idleDetail={!reel && live.sessions.length > 0 ? cats[0].session.detail : undefined} activeId={active.session.id} settingsOpen={settingsOpen} onSelect={setActiveId} onOpenSettings={(id) => { setActiveId(id); setReportOpen(false); setSettingsOpen(true); }} onFocusSession={(session) => void focusSession(session)} />
     </div>
     {settingsOpen && <SettingsPanel language={language} scale={scale} dock={dock} onDock={updateDock} character={active.character} skin={active.skin} knownAgents={knownAgents} cats={cats} activeId={active.session.id} onSelect={setActiveId} sound={sound} pinned={alwaysOnTop} windowBusy={windowBusy} reel={reel} hookInfo={live.info} liveError={live.error}
-      onScale={(value) => { setWheelScaling(false); if (scaleDragging) startScaleDrag(); setScale(clampScale(value)); }} onScaleDragStart={startScaleDrag} onScaleDragEnd={endScaleDrag} onCharacter={updateCharacter} onSkin={updateSkin} onKnownAgents={setKnownAgents} onlineAgentKeys={live.sessions.map(getAgentKey)}
+      onScale={(value) => { setWheelScaling(false); if (scaleDragging) startScaleDrag(); setScale(clampScale(value)); }} onScaleDragStart={startScaleDrag} onScaleDragEnd={endScaleDrag} onCharacter={updateCharacter} onSkin={updateSkin} onKnownAgents={setKnownAgents} onToggleHidden={toggleHidden} onlineAgentKeys={live.sessions.map(getAgentKey)}
       onSound={() => void toggleSound()} onPin={() => void windowAction("set_always_on_top")} onLanguage={() => setLanguage(language === "zh-CN" ? "en" : "zh-CN")} onReset={() => void windowAction("reset_window_position")}
       onReel={() => setReel(!reel)} onClose={() => setSettingsOpen(false)} onNotify={notify} />}
     {reportOpen && <BossReportModal language={language} skin={active.skin} character={active.character} demo={reel} onSkin={updateSkin} onClose={() => setReportOpen(false)} onNotify={notify} />}

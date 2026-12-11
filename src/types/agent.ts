@@ -8,7 +8,7 @@ export const AI_GIRL_CHARACTER_IDS = ["whale", "gpt-girl", "claude-girl", "gemin
 export type CharacterId = typeof MASCOT_CHARACTER_IDS[number] | typeof AI_GIRL_CHARACTER_IDS[number];
 export const CHARACTER_IDS: CharacterId[] = [...MASCOT_CHARACTER_IDS, ...AI_GIRL_CHARACTER_IDS];
 
-export interface KnownAgent { key: string; name: string; character: CharacterId; skin?: CatSkinId; lastSeen: number }
+export interface KnownAgent { key: string; name: string; character: CharacterId; skin?: CatSkinId; hidden?: boolean; lastSeen: number }
 export interface DetectedAgent { key: string; name: string }
 
 export const KNOWN_PROVIDERS: Record<string, string> = {

@@ -60,4 +60,9 @@ describe("live session pills", () => {
     expect(markup).toContain("max-width:208.5px");
     expect(markup).not.toContain("project-name");
   });
+  it.each(["zh-CN", "en"] as const)("shows the hidden-AI recovery hint on the resting desk in %s", (language) => {
+    const detail = translations[language].hiddenIdleDetail.replace("{count}", "2");
+    const markup = renderToStaticMarkup(<CatStage cats={[createCat("bosscat-idle")]} activeId="bosscat-idle" idleDetail={detail} language={language} live onSelect={vi.fn()} onFocusSession={vi.fn()} />);
+    expect(markup).toContain(`title="${detail}">${detail}</span>`);
+  });
 });

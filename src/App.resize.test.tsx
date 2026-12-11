@@ -160,6 +160,40 @@ describe("steady scale controls", () => {
     expect(localStorage.setItem).toHaveBeenCalledWith("bosscat.scale", "1.6");
     expect(vi.mocked(invoke).mock.lastCall?.[1]).toMatchObject({ width: 1280 });
   });
+  it.each(["en", "zh-CN"] as const)("hides the selected AI, keeps it online in Settings, and restores it in %s", (language) => {
+    vi.stubGlobal("navigator", { language });
+    hooks.sessions = [createCat("first", "t3").session, createCat("second", "codex").session];
+    let tree = openSettings();
+    settings(tree).onSelect("second"); tree = render();
+    settings(tree).onToggleHidden("codex"); tree = render();
+    expect(settings(tree).activeId).toBe("first");
+    expect(settings(tree).cats.map((cat: any) => cat.session.id)).toEqual(["first"]);
+    expect(settings(tree).knownAgents.codex.hidden).toBe(true);
+    expect(settings(tree).onlineAgentKeys).toEqual(["t3", "codex"]);
+    expect(tree.props.children[3].props.children).toBe(language === "zh-CN" ? "已隐藏 Codex，可在设置中恢复" : "Hidden Codex. Restore it in Settings.");
+    expect(localStorage.setItem).toHaveBeenCalledWith("bosscat.knownAgents", expect.stringContaining('"hidden":true'));
+    hooks.sessions = [hooks.sessions[0], { ...hooks.sessions[1], id: "new-codex-session" }];
+    tree = render(); tree = render();
+    expect(settings(tree).knownAgents.codex.hidden).toBe(true);
+    expect(settings(tree).cats).toHaveLength(1);
+    settings(tree).onToggleHidden("codex"); tree = render();
+    expect(settings(tree).cats.map((cat: any) => cat.session.id)).toEqual(["first", "new-codex-session"]);
+    expect(settings(tree).activeId).toBe("first");
+    expect(settings(tree).knownAgents.codex.hidden).toBe(false);
+    expect(tree.props.children[3].props.children).toBe(language === "zh-CN" ? "已恢复显示 Codex" : "Codex is visible again");
+  });
+  it("keeps the resting desk and recovery hint when the last visible AI is hidden", () => {
+    hooks.sessions = [createCat("only", "codex").session];
+    let tree = openSettings();
+    settings(tree).onToggleHidden("codex"); tree = render();
+    expect(settings(tree).activeId).toBe("bosscat-idle");
+    expect(settings(tree).cats).toHaveLength(1);
+    expect(tree.props.children[0].props.children[1].props.idleDetail).toBe("1 hidden · restore in Settings");
+    expect(settings(tree).knownAgents.codex.hidden).toBe(true);
+    settings(tree).onToggleHidden("codex"); tree = render();
+    expect(settings(tree).activeId).toBe("only");
+    expect(settings(tree).cats[0].session.id).toBe("only");
+  });
   it("leaves usable drawer space on a short monitor at maximum scale", async () => {
     vi.mocked(currentMonitor).mockResolvedValue({ workArea: { size: { width: 960, height: 540 } }, scaleFactor: 1 } as Awaited<ReturnType<typeof currentMonitor>>);
     let tree = openSettings(); settings(tree).onScale(1.6); render(); await Promise.resolve(); tree = render();

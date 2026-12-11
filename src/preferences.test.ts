@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { clampScale, compactWindowSize, deskCanvasSize, getInitialDock, persistDock, getInitialPalette, getInitialKnownAgents, getInitialScale, persistPalette, persistKnownAgents, persistScale, screenFitScale, defaultCharacterForProvider, getAgentKey, mergeKnownAgents, sessionAgent } from "./preferences";
+import { clampScale, compactWindowSize, deskCanvasSize, getInitialDock, persistDock, getInitialPalette, getInitialKnownAgents, getInitialScale, persistPalette, persistKnownAgents, persistScale, screenFitScale, defaultCharacterForProvider, getAgentKey, isAgentHidden, mergeKnownAgents, sessionAgent, setAgentHidden } from "./preferences";
 import { CHARACTER_IDS, DOCK_MODES, normalizeProvider } from "./types/agent";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -58,16 +58,37 @@ describe("automatic companion preferences", () => {
     registry.dsh = { ...registry.dsh, character: "lobster", skin: "sakura" };
     registry = mergeKnownAgents(registry, [{ key: "dsh", name: "DSH", lastSeen: 50 }]);
     persistKnownAgents(registry);
-    expect(getInitialKnownAgents()).toEqual(registry);
+    expect(getInitialKnownAgents()).toMatchObject(registry);
     expect(registry.dsh).toMatchObject({ character: "lobster", skin: "sakura", lastSeen: 50 });
     delete registry.dsh;
     persistKnownAgents(registry);
     expect(getInitialKnownAgents().dsh).toBeUndefined();
     for (const invalid of ["{", "null", "[]", "9"]) { values.set("bosscat.knownAgents", invalid); expect(getInitialKnownAgents()).toEqual({}); }
     values.set("bosscat.knownAgents", '{"bad":{"character":"__proto__"},"dsh":{"character":"whale","skin":"bad","lastSeen":-5}}');
-    expect(getInitialKnownAgents()).toEqual({ dsh: { key: "dsh", name: "DSH", character: "whale", lastSeen: 0 } });
+    expect(getInitialKnownAgents()).toEqual({ dsh: { key: "dsh", name: "DSH", character: "whale", hidden: false, lastSeen: 0 } });
     persistPalette("sakura"); expect(getInitialPalette()).toBe("sakura");
     values.set("bosscat.palette", "bad"); expect(getInitialPalette()).toBe("tuxedo");
+  });
+  it.each([true, false])("persists hidden=%s without mutating the registry or losing it on discovery", (hidden) => {
+    const values = storage();
+    const registry = mergeKnownAgents({}, [{ key: "codex", name: "Codex" }, { key: "claude", name: "Claude" }]);
+    const next = setAgentHidden(registry, "codex", hidden);
+    expect(next).not.toBe(registry);
+    expect(registry.codex.hidden).toBeUndefined();
+    expect(next.claude).toBe(registry.claude);
+    expect(isAgentHidden(next, "codex")).toBe(hidden);
+    expect(isAgentHidden(next, "missing")).toBe(false);
+    expect(isAgentHidden({}, "__proto__")).toBe(false);
+    expect(setAgentHidden(next, "missing", true)).toBe(next);
+    expect(setAgentHidden({}, "__proto__", true)).toEqual({});
+    const merged = mergeKnownAgents(next, [{ key: "codex", name: "Codex", lastSeen: 50 }]);
+    expect(merged.codex).toMatchObject({ hidden, lastSeen: 50 });
+    persistKnownAgents(merged);
+    expect(JSON.parse(values.get("bosscat.knownAgents")!).codex.hidden).toBe(hidden);
+    expect(JSON.parse(values.get("bosscat.knownAgents")!).claude.hidden).toBe(false);
+    expect(getInitialKnownAgents().codex.hidden).toBe(hidden);
+    persistKnownAgents(setAgentHidden(getInitialKnownAgents(), "codex", !hidden));
+    expect(getInitialKnownAgents().codex.hidden).toBe(!hidden);
   });
   it("migrates saved assignments once, without resurrecting forgotten entries", () => {
     const values = storage();
