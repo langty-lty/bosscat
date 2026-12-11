@@ -3,11 +3,12 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { soundEngine } from "./audio/soundEngine";
 import { SKIN_IDS } from "./cat/skins";
+import { getInitialCharacter, persistCharacter } from "./cat/characters";
 import { CatStage } from "./components/CatStage";
 import { DemoConsole } from "./components/DemoConsole";
 import { BossReportModal } from "./components/BossReportModal";
 import { createCat, getPreset, getReelFrame, type DemoCat, type PresetId } from "./demo/scenarios";
-import { clampIntensity, PROVIDERS, type AgentSession, type CatSkinId } from "./types/agent";
+import { CHARACTER_IDS, clampIntensity, PROVIDERS, type AgentSession, type CatSkinId, type CharacterId } from "./types/agent";
 import { useLiveSessions } from "./hooks/useLiveSessions";
 import { liveCats } from "./hooks/liveCats";
 import { getInitialLanguage, persistLanguage, translations } from "./i18n";
@@ -18,11 +19,14 @@ export default function App() {
   const [language, setLanguage] = useState(getInitialLanguage);
   const t = translations[language];
   useEffect(() => { document.documentElement.lang = language; persistLanguage(language); }, [language]);
-  const [demoCats, setCats] = useState<DemoCat[]>(() => [createCat("cat-1")]);
+  const [character, setCharacter] = useState(getInitialCharacter);
+  useEffect(() => persistCharacter(character), [character]);
+  const [demoCats, setCats] = useState<DemoCat[]>(() => [createCat("cat-1", "codex", "idle", 0.5, character)]);
   const [mode, setMode] = useState<"live" | "demo">(() => isTauri() ? "live" : "demo");
   const live = useLiveSessions();
   const [liveSkins, setLiveSkins] = useState<Record<string, CatSkinId>>({});
-  const cats = mode === "live" ? liveCats(live.sessions, live.info?.port, language).map((cat) => ({ ...cat, skin: liveSkins[cat.session.id] ?? cat.skin })) : demoCats;
+  const [liveCharacters, setLiveCharacters] = useState<Record<string, CharacterId>>({});
+  const cats = mode === "live" ? liveCats(live.sessions, live.info?.port, language, character, liveCharacters).map((cat) => ({ ...cat, skin: liveSkins[cat.session.id] ?? cat.skin })) : demoCats;
   const [activeId, setActiveId] = useState("cat-1");
   const [consoleOpen, setConsoleOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
@@ -112,6 +116,17 @@ export default function App() {
     setCats(cats.map((cat) => cat.session.id === active.session.id ? { ...cat, skin } : cat));
   }
 
+  function updateCharacter(character: CharacterId) {
+    setCharacter(character);
+    setReel(false);
+    if (mode === "live") {
+      // Freeze existing assignments before changing the default for future sessions.
+      setLiveCharacters((current) => ({ ...current, ...Object.fromEntries(cats.map((cat) => [cat.session.id, cat.session.id === active.session.id ? character : cat.character])) }));
+      return;
+    }
+    setCats(cats.map((cat) => cat.session.id === active.session.id ? { ...cat, character } : cat));
+  }
+
   function preset(id: PresetId) { setMode("demo"); setReel(false); setCats(getPreset(id)); setActiveId("cat-1"); }
 
   async function focusSession(session: AgentSession) {
@@ -146,6 +161,7 @@ export default function App() {
         <button aria-pressed={reportOpen} onClick={() => { setConsoleOpen(false); setReportOpen(!reportOpen); }} title={t.reportTitle}>{t.report}</button>
         <button className={`mode-badge ${mode}`} aria-pressed={mode === "live"} onClick={() => { setReel(false); setMode(mode === "live" ? "demo" : "live"); }} title={t.switchMode}>{mode === "live" ? <><i />{t.live} {live.sessions.length}</> : t.demo}</button>
         <button onClick={() => updateSkin(SKIN_IDS[(SKIN_IDS.indexOf(active.skin) + 1) % SKIN_IDS.length])} title={t.cycleFur}>{t.fur}</button>
+        <button onClick={() => updateCharacter(CHARACTER_IDS[(CHARACTER_IDS.indexOf(active.character) + 1) % CHARACTER_IDS.length])} title={`${t.cycleCharacter}: ${t.characters[active.character]}`}>{t.cast}</button>
         <button aria-label={sound ? t.mute : t.unmute} aria-pressed={sound} onClick={() => void toggleSound()}>{sound ? "♫" : "♪"}</button>
         <button disabled={windowBusy} aria-pressed={alwaysOnTop} onClick={() => void windowAction("set_always_on_top")} title={t.pinTitle}>{t.pin}</button>
         <button disabled={windowBusy} onClick={() => void windowAction("reset_window_position")} title={t.reset}>{t.reset}</button>
@@ -153,10 +169,10 @@ export default function App() {
       </nav>
       <CatStage language={language} live={mode === "live"} cats={cats} activeId={active.session.id} onSelect={setActiveId} onFocusSession={(session) => void focusSession(session)} />
     </div>
-    {consoleOpen && <DemoConsole language={language} cats={cats} activeId={active.session.id} mode={mode} hookInfo={live.info} liveError={live.error} onNotify={notify} reel={reel} progress={reelInfo.progress} cue={reelInfo.cue} sound={sound} onSelect={setActiveId} onPreset={preset} onReel={() => { setMode("demo"); setReel(!reel); }} onUpdate={updateActive} onSkin={updateSkin} onSound={() => void toggleSound()} onClose={() => setConsoleOpen(false)}
-      onAdd={() => { setMode("demo"); setReel(false); if (cats.length >= 4) return; const cat = createCat(`added-${nextId.current++}`, PROVIDERS[cats.length]); setCats([...cats, cat]); setActiveId(cat.session.id); }}
+    {consoleOpen && <DemoConsole language={language} cats={cats} activeId={active.session.id} mode={mode} hookInfo={live.info} liveError={live.error} onNotify={notify} reel={reel} progress={reelInfo.progress} cue={reelInfo.cue} sound={sound} onSelect={setActiveId} onPreset={preset} onReel={() => { setMode("demo"); setReel(!reel); }} onUpdate={updateActive} onSkin={updateSkin} onCharacter={updateCharacter} onSound={() => void toggleSound()} onClose={() => setConsoleOpen(false)}
+      onAdd={() => { setMode("demo"); setReel(false); if (cats.length >= 4) return; const cat = createCat(`added-${nextId.current++}`, PROVIDERS[cats.length], "idle", 0.5, CHARACTER_IDS[(CHARACTER_IDS.indexOf(character) + cats.length) % CHARACTER_IDS.length]); setCats([...cats, cat]); setActiveId(cat.session.id); }}
       onRemove={() => { setMode("demo"); setReel(false); if (cats.length <= 1) return; const remaining = cats.filter((cat) => cat.session.id !== active.session.id); setCats(remaining); setActiveId(remaining[0].session.id); }} />}
-    {reportOpen && <BossReportModal language={language} skin={active.skin} demo={mode === "demo"} onSkin={updateSkin} onClose={() => setReportOpen(false)} onNotify={notify} />}
+    {reportOpen && <BossReportModal language={language} skin={active.skin} character={active.character} demo={mode === "demo"} onSkin={updateSkin} onClose={() => setReportOpen(false)} onNotify={notify} />}
     {toast && <div className="toast" role="status">{toast}</div>}
   </main>;
 }

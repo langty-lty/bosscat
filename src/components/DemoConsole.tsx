@@ -1,5 +1,5 @@
-import type { AgentSession, CatSkinId, HookConnectionInfo } from "../types/agent";
-import { AGENT_STATES, PROVIDERS } from "../types/agent";
+import type { AgentSession, CatSkinId, CharacterId, HookConnectionInfo } from "../types/agent";
+import { AGENT_STATES, CHARACTER_IDS, PROVIDERS } from "../types/agent";
 import type { DemoCat, PresetId } from "../demo/scenarios";
 import { presets, REEL_DURATION } from "../demo/scenarios";
 import { SKIN_IDS } from "../cat/skins";
@@ -12,6 +12,7 @@ interface Props {
   cats: DemoCat[]; activeId: string; reel: boolean; progress: number; cue: string; sound: boolean;
   onSelect: (id: string) => void; onPreset: (id: PresetId) => void; onReel: () => void;
   onUpdate: (patch: Partial<AgentSession>) => void; onSkin: (skin: CatSkinId) => void;
+  onCharacter: (character: CharacterId) => void;
   onAdd: () => void; onRemove: () => void; onSound: () => void; onClose: () => void;
 }
 
@@ -51,7 +52,8 @@ export function DemoConsole(props: Props) {
     <div className="manual-controls">
       <label>{t.deskMate}<select value={active.session.id} onChange={(e) => props.onSelect(e.target.value)}>{props.cats.map(({ session }, index) => <option value={session.id} key={session.id}>{index + 1}. {session.name}</option>)}</select></label>
       <label>{t.costume}<select value={active.session.provider} onChange={(e) => props.onUpdate({ provider: e.target.value as AgentSession["provider"], name: e.target.value === "t3" ? "T3" : e.target.value[0].toUpperCase() + e.target.value.slice(1) })}>{PROVIDERS.map((provider) => <option key={provider} value={provider}>{provider} · {t.accessories[provider]}</option>)}</select></label>
-      <label>{t.catFur}<select value={active.skin} onChange={(e) => props.onSkin(e.target.value as CatSkinId)}>{SKIN_IDS.map((id) => <option key={id} value={id}>{t.skins[id]}</option>)}</select></label>
+      <label>{t.character}<select value={active.character} title={t.characterHints[active.character]} onChange={(e) => props.onCharacter(e.target.value as CharacterId)}>{CHARACTER_IDS.map((id) => <option key={id} value={id}>{t.characters[id]}</option>)}</select></label>
+      <label>{t.palette}<select value={active.skin} onChange={(e) => props.onSkin(e.target.value as CatSkinId)}>{SKIN_IDS.map((id) => <option key={id} value={id}>{t.palettes[active.character][id]}</option>)}</select></label>
     </div>
     <div className="state-controls" role="group" aria-label={t.agentState}>{AGENT_STATES.map((state) => <button aria-pressed={active.session.state === state} key={state} onClick={() => props.onUpdate({ state })}>{t.states[state]}</button>)}</div>
     <label className="intensity-label" htmlFor="paw-power">{t.intensity} <output>{Math.round(active.session.intensity * 100)}%</output><input id="paw-power" type="range" min="0" max="100" value={Math.round(active.session.intensity * 100)} onChange={(e) => props.onUpdate({ intensity: Number(e.target.value) / 100 })} /></label>

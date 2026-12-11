@@ -2,18 +2,18 @@ import { useEffect, useRef } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { translations, waitingText, type Language } from "../i18n";
-import type { AgentSession, CatSkinId } from "../types/agent";
+import type { AgentSession, CatSkinId, CharacterId } from "../types/agent";
 import { soundEngine } from "../audio/soundEngine";
-import { getSkin } from "./skins";
+import { getCharacterSkin } from "./characters";
 import { ALERT_RECT, CAT_HEIGHT, CAT_WIDTH, drawCat, updateParticles, type CatAnimation } from "./drawCat";
 
-interface Props { session: AgentSession; skin: CatSkinId; language: Language; onFocusSession: (session: AgentSession) => void }
+interface Props { session: AgentSession; skin: CatSkinId; character: CharacterId; language: Language; onFocusSession: (session: AgentSession) => void }
 
-export function CatDeskCanvas({ session, skin, language, onFocusSession }: Props) {
+export function CatDeskCanvas({ session, skin, character, language, onFocusSession }: Props) {
   const t = translations[language];
   const canvas = useRef<HTMLCanvasElement>(null);
-  const current = useRef({ session, skin, language });
-  current.current = { session, skin, language };
+  const current = useRef({ session, skin, character, language });
+  current.current = { session, skin, character, language };
 
   useEffect(() => {
     const element = canvas.current;
@@ -35,7 +35,7 @@ export function CatDeskCanvas({ session, skin, language, onFocusSession }: Props
       if (element.width !== width || element.height !== height) { element.width = width; element.height = height; }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, CAT_WIDTH, CAT_HEIGHT);
       updateParticles(animation, active, now / 1000, dt);
-      drawCat(ctx, active, getSkin(fur), now / 1000, animation, media.matches, current.current.language);
+      drawCat(ctx, active, getCharacterSkin(current.current.character, fur), now / 1000, animation, media.matches, current.current.language, current.current.character);
       if (active.state === "coding") soundEngine.tick(now, active.intensity);
     };
     frame = requestAnimationFrame(paint);
@@ -47,7 +47,7 @@ export function CatDeskCanvas({ session, skin, language, onFocusSession }: Props
       if (event.button !== 0 || (event.target as Element).closest(".alert-hit, .session-pill") || !isTauri()) return;
       void getCurrentWindow().startDragging().catch(console.error);
     }}>
-      <canvas ref={canvas} className="cat-canvas" width={CAT_WIDTH} height={CAT_HEIGHT} role="img" aria-label={`${session.name}, ${t.states[session.state]}, ${t.skins[skin]} ${t.canvas}`} />
+      <canvas ref={canvas} className="cat-canvas" width={CAT_WIDTH} height={CAT_HEIGHT} role="img" aria-label={`${session.name}, ${t.characters[character]}, ${t.states[session.state]}, ${t.palettes[character][skin]} ${t.canvas}`} />
       {session.state === "waiting" && <button className="alert-hit" aria-label={`${waitingText(session.waitingMessage, language)} ${t.focus}: ${session.name}`} style={{ left: `${ALERT_RECT.x / 3}%`, top: `${ALERT_RECT.y / 2.8}%`, width: `${ALERT_RECT.width / 3}%`, height: `${ALERT_RECT.height / 2.8}%` }} onClick={() => onFocusSession(session)} />}
     </div>
   );

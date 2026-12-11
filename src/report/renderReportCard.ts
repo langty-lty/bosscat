@@ -1,14 +1,15 @@
 import { drawCat } from "../cat/drawCat";
-import { getSkin, providerThemes } from "../cat/skins";
-import type { AgentSession, CatSkinId, DailyBossStats } from "../types/agent";
+import { providerThemes } from "../cat/skins";
+import { getCharacterSkin } from "../cat/characters";
+import type { AgentSession, CatSkinId, CharacterId, DailyBossStats } from "../types/agent";
 import { estimatePerks, formatCount, formatDuration, getBossRank, getProviderShares, positive, type ReportLanguage } from "./bossRank";
 
 export const REPORT_WIDTH = 1200;
 export const REPORT_HEIGHT = 630;
-export interface ReportCardOptions { stats: DailyBossStats; language: ReportLanguage; skin: CatSkinId; sample?: boolean }
+export interface ReportCardOptions { stats: DailyBossStats; language: ReportLanguage; skin: CatSkinId; character?: CharacterId; sample?: boolean }
 
 // Only draws on the supplied context: no DOM, fonts, network, timers or random state.
-export function renderReportCard(ctx: CanvasRenderingContext2D, { stats, language, skin, sample = false }: ReportCardOptions) {
+export function renderReportCard(ctx: CanvasRenderingContext2D, { stats, language, skin, character = "cyber-cat", sample = false }: ReportCardOptions) {
   const zh = language === "zh-CN";
   const amber = "#ffc875";
   const muted = "#b5aa9c";
@@ -58,7 +59,7 @@ export function renderReportCard(ctx: CanvasRenderingContext2D, { stats, languag
   const mascot: AgentSession = { id: "report", provider: "t3", name: "BossCat", state: "done", intensity: 0.7,
     tokensTotal: 0, linesChanged: 0, toolCalls: 0, activeSeconds: 0, updatedAt: 0 };
   ctx.save(); ctx.translate(820, 45); ctx.scale(1.12, 1.12);
-  drawCat(ctx, mascot, getSkin(skin), 1, { particles: [], lastSpawn: 0, state: "done", enteredAt: 0 }, true);
+  drawCat(ctx, mascot, getCharacterSkin(character, skin), 1, { particles: [], lastSpawn: 0, state: "done", enteredAt: 0 }, true, language, character);
   ctx.restore();
 
   const cards = [

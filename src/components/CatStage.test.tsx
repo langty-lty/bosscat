@@ -2,9 +2,16 @@ import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { CatStage } from "./CatStage";
 import { createCat } from "../demo/scenarios";
-import { AGENT_STATES } from "../types/agent";
+import { AGENT_STATES, CHARACTER_IDS } from "../types/agent";
+import { translations } from "../i18n";
 
 describe("live session pills", () => {
+  it.each(CHARACTER_IDS)("passes %s and its palette into the accessible canvas", (character) => {
+    const cat = createCat("character", "codex", "coding", 0.9, character);
+    const markup = renderToStaticMarkup(<CatStage cats={[cat]} activeId="character" language="en" live={false} onSelect={vi.fn()} onFocusSession={vi.fn()} />);
+    expect(markup).toContain(translations.en.characters[character]);
+    expect(markup).toContain(translations.en.palettes[character][cat.skin]);
+  });
   it.each(AGENT_STATES)("focuses a live cat in state %s", (state) => {
     const cat = createCat("live", "t3", state);
     const onSelect = vi.fn(); const onFocusSession = vi.fn();

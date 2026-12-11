@@ -1,6 +1,8 @@
 export type AgentProvider = "codex" | "claude" | "gemini" | "cursor" | "t3" | "custom";
 export type AgentState = "idle" | "thinking" | "coding" | "tool" | "waiting" | "error" | "done";
 export type CatSkinId = "tuxedo" | "calico" | "cyber-void" | "sakura";
+export type CharacterId = "cyber-cat" | "overtime-cat" | "whale" | "milk-dragon";
+export const CHARACTER_IDS: CharacterId[] = ["cyber-cat", "overtime-cat", "whale", "milk-dragon"];
 
 export interface AgentSession {
   id: string;

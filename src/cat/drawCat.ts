@@ -1,8 +1,9 @@
 import { translations, waitingText, type Language } from "../i18n";
-import type { AgentSession } from "../types/agent";
+import type { AgentSession, CharacterId } from "../types/agent";
 import { clampIntensity } from "../types/agent";
 import type { CatSkin } from "./skins";
 import { providerThemes } from "./skins";
+import { drawCharacterBody, drawOvertimeDesk } from "./drawCharacter";
 
 export const CAT_WIDTH = 300;
 export const CAT_HEIGHT = 280;
@@ -47,7 +48,7 @@ export function updateParticles(animation: CatAnimation, session: AgentSession, 
   }
 }
 
-export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, skin: CatSkin, time: number, animation: CatAnimation, reducedMotion: boolean, language: Language = "en") {
+export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, skin: CatSkin, time: number, animation: CatAnimation, reducedMotion: boolean, language: Language = "en", character: CharacterId = "cyber-cat") {
   const state = session.state;
   const t = reducedMotion ? 0 : time;
   const age = time - animation.enteredAt;
@@ -55,9 +56,10 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
   const accent = providerThemes[session.provider].color;
   const ink = "#151d31";
   const typing = state === "coding";
+  const creature = character === "whale" || character === "milk-dragon";
   const danger = state === "waiting" || state === "error";
   const phase = t * (13 + intensity * 29);
-  const bounce = state === "done" ? -Math.abs(Math.sin(t * 5.4)) * 13 : state === "waiting" ? -Math.abs(Math.sin(t * 6)) * 7 : Math.sin(t * 2) * 1.5;
+  const bounce = state === "done" ? -Math.abs(Math.sin(t * 5.4)) * 13 : state === "waiting" ? -Math.abs(Math.sin(t * 6)) * 7 : Math.sin(t * 2) * (character === "overtime-cat" && state === "idle" ? 4 : 1.5);
   const shake = typing ? Math.sin(t * 83) * intensity * 1.1 : state === "error" ? Math.sin(t * 35) * 1.3 : 0;
 
   function ellipse(x: number, y: number, rx: number, ry: number, fill: string, stroke?: string) {
@@ -91,13 +93,16 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
   glow(150, 230, 139, 40, "#080c204f");
   glow(150, 160, 118, 108, danger ? `rgba(255,85,110,${0.12 + Math.sin(t * 6) * 0.045})` : `${accent}18`);
   // Tail and chair sit behind the silhouette.
+  if (!creature) {
   ctx.save(); ctx.translate(192, 168 + bounce); ctx.rotate(Math.sin(t * 2.4) * 0.13);
   ctx.beginPath(); ctx.moveTo(0, 21); ctx.bezierCurveTo(72, 27, 64, -38, 43, -29);
   ctx.strokeStyle = skin.shade; ctx.lineWidth = 17; ctx.lineCap = "round"; ctx.stroke();
   ctx.strokeStyle = skin.fur; ctx.lineWidth = 11; ctx.stroke(); ctx.restore();
+  }
   rect(106, 127, 87, 81, 26, "#151a30", "#41485c");
 
   // Cat body, ears, cheeks and muzzle are layered for a plush silhouette.
+  if (!creature) {
   ctx.save(); ctx.translate(0, bounce + (state === "tool" ? 5 : 0));
   ellipse(150, 159, 42, 48, skin.shade, ink);
   ellipse(150, 165, 28, 34, skin.muzzle);
@@ -137,7 +142,7 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
   glow(150, 155, 55, 27, `${accent}20`);
 
   // Each provider has a recognizable costume, independent of fur.
-  switch (session.provider) {
+  if (character === "cyber-cat") switch (session.provider) {
     case "codex":
       ctx.save(); ctx.translate(150, 72); ctx.rotate(-0.1);
       ctx.beginPath(); ctx.ellipse(0, 0, 39, 19, 0, Math.PI, Math.PI * 2); ctx.fillStyle = "#267bbb"; ctx.fill();
@@ -159,12 +164,14 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
       ctx.beginPath(); ctx.ellipse(150, 96, 54, 43, 0, Math.PI, Math.PI * 2); ctx.strokeStyle = accent; ctx.lineWidth = 7; ctx.stroke();
       rect(91, 91, 15, 31, 7, ink, accent); rect(195, 91, 15, 31, 7, ink, accent); break;
   }
-  if (typing && session.provider !== "gemini") {
+  if (typing && session.provider !== "gemini" && character === "cyber-cat") {
     ctx.save(); ctx.translate(0, -Math.max(0, 1 - age * 5) * 33);
     rect(111, 99, 32, 19, 6, "#141c32", accent); rect(157, 99, 32, 19, 6, "#141c32", accent);
     line([[143, 103], [157, 103]], ink, 4); line([[116, 111], [128, 102]], "#d0f3ff", 2); line([[162, 111], [174, 102]], "#d0f3ff", 2); ctx.restore();
   }
   ctx.restore();
+  }
+  if (character !== "cyber-cat") drawCharacterBody(ctx, character, skin, state, t, bounce, language);
 
   // Desk perspective and RGB keyboard.
   line([[53, 211], [48, 256]], "#1a2137", 9); line([[244, 211], [250, 256]], "#1a2137", 9);
@@ -193,8 +200,9 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
     if (state === "waiting" && side === 1) { x = 214; y = 118 + Math.sin(t * 9) * 8; }
     line([[150 + side * 31, 155 + bounce], [x, y]], skin.shade, 17);
     if (typing) for (let i = 3; i > 0; i--) ellipse(x, y - i * 7, 13, 8, `${skin.muzzle}${i === 3 ? "15" : i === 2 ? "30" : "55"}`);
-    ellipse(x, y, 14, 10, skin.fur, ink);
-    ellipse(x, y + 3, 8, 4, skin.muzzle);
+    ctx.save(); ctx.translate(x, y); ctx.rotate(character === "whale" ? side * -0.45 : 0);
+    ellipse(0, 0, character === "whale" ? 11 : 14, character === "whale" ? 22 : 10, skin.fur, ink);
+    ellipse(0, 3, 8, character === "whale" ? 12 : 4, skin.muzzle); ctx.restore();
     if (state === "waiting" && side === 1) {
       ctx.save(); ctx.translate(x, y); ctx.rotate(Math.sin(t * 9) * 0.15);
       line([[0, 4], [0, -46]], "#ffe4e9", 3);
@@ -228,7 +236,9 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
     ctx.strokeStyle = "#eef3ff"; ctx.lineWidth = 1.5; ctx.stroke(); ctx.restore();
   }
 
-  if (state === "thinking") {
+  if (character === "overtime-cat") drawOvertimeDesk(ctx, t);
+
+  if (state === "thinking" && character !== "whale") {
     for (let i = 0; i < 3; i++) ellipse(215 + i * 12, 62 - Math.sin(t * 4 - i) * 4, 3 + i, 3 + i, accent);
     ctx.save(); ctx.translate(86, 55); ctx.rotate(t * 0.7); text("⚙", 0, 0, accent, 22); ctx.restore();
   }

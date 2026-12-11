@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createCat, getPreset, getReelFrame, presets, REEL_DURATION, reelCues } from "./scenarios";
-import { AGENT_STATES, clampIntensity, PROVIDERS } from "../types/agent";
+import { AGENT_STATES, CHARACTER_IDS, clampIntensity, PROVIDERS } from "../types/agent";
 import { getSkin, providerThemes, SKIN_IDS, skins } from "../cat/skins";
 import { updateParticles, type CatAnimation } from "../cat/drawCat";
 
@@ -33,9 +33,21 @@ describe("scenario contract", () => {
     expect(getReelFrame(REEL_DURATION).position).toBe(0);
     expect(getReelFrame(-1).cue.state).toBe("done");
     expect(getReelFrame(NaN).cue.state).toBe("idle");
-    expect(getReelFrame(6500).cats).toHaveLength(3);
+    expect(getReelFrame(6500).cats).toHaveLength(4);
     expect(getReelFrame(9500).cats).toHaveLength(1);
     expect(new Set(reelCues.flatMap((cue) => getReelFrame(cue.at).cats.map((cat) => cat.session.state)))).toEqual(new Set(AGENT_STATES));
+  });
+  it("casts the four characters in the all-star preset and reel", () => {
+    expect(CHARACTER_IDS).toEqual(["cyber-cat", "overtime-cat", "whale", "milk-dragon"]);
+    expect(createCat("default").character).toBe("cyber-cat");
+    const crew = getPreset("all-star");
+    expect(crew.map((cat) => [cat.character, cat.session.provider, cat.session.state])).toEqual([
+      ["overtime-cat", "codex", "coding"], ["whale", "gemini", "coding"], ["milk-dragon", "claude", "tool"], ["cyber-cat", "t3", "done"],
+    ]);
+    expect(crew[0].session.intensity).toBe(0.95);
+    expect(getReelFrame(6500).cats).toEqual(crew);
+    crew[0].character = "whale";
+    expect(getPreset("all-star")[0].character).toBe("overtime-cat");
   });
   it("localizes reel captions and leaves waiting copy to the canvas locale", () => {
     expect(getReelFrame(9500, "zh-CN").cue.label).toBe("老板，搭把手");

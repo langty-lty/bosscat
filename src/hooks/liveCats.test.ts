@@ -24,4 +24,18 @@ describe("live crew", () => {
     const session = createCat("live").session;
     expect(liveCats([session], 19283, "zh-CN")[0].session).toBe(session);
   });
+  it("uses the saved default, distributes stable characters, and honors per-session overrides", () => {
+    const sessions = ["d", "b", "a", "c"].map((id) => createCat(id).session);
+    const cats = liveCats(sessions, undefined, "en", "overtime-cat");
+    expect(new Set(cats.map((cat) => cat.character)).size).toBe(4);
+    expect(cats.find((cat) => cat.session.id === "a")?.character).toBe("overtime-cat");
+    expect(liveCats([...sessions].reverse(), undefined, "en", "overtime-cat").reverse()).toEqual(cats);
+    const overrides = Object.fromEntries(cats.map((cat) => [cat.session.id, cat.character]));
+    overrides.a = "milk-dragon";
+    const changed = liveCats(sessions, undefined, "en", "milk-dragon", overrides);
+    expect(changed.find((cat) => cat.session.id === "a")?.character).toBe("milk-dragon");
+    expect(changed.filter((cat) => cat.session.id !== "a")).toEqual(cats.filter((cat) => cat.session.id !== "a"));
+    expect(liveCats([], undefined, "en", "whale")[0].character).toBe("whale");
+    expect(liveCats([], undefined, "en", "whale", { "bosscat-idle": "milk-dragon" })[0].character).toBe("milk-dragon");
+  });
 });

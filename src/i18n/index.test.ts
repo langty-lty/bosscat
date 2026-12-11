@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AGENT_STATES, PROVIDERS } from "../types/agent";
+import { AGENT_STATES, CHARACTER_IDS, PROVIDERS } from "../types/agent";
 import { SKIN_IDS } from "../cat/skins";
 import { detectLanguage, getInitialLanguage, localizeDetail, persistLanguage, translations } from ".";
 
@@ -37,6 +37,8 @@ describe("app language", () => {
       expect(Object.keys(text.states)).toEqual(AGENT_STATES);
       expect(Object.keys(text.skins)).toEqual(SKIN_IDS);
       expect(Object.keys(text.accessories)).toEqual(PROVIDERS);
+      expect(Object.keys(text.characters)).toEqual(CHARACTER_IDS);
+      for (const id of CHARACTER_IDS) expect(Object.keys(text.palettes[id])).toEqual(SKIN_IDS);
       expect(text.cues).toHaveLength(8);
     }
     expect(translations["zh-CN"].waiting).toBe("老板，等你拍板！");

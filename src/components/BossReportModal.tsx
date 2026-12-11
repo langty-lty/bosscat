@@ -3,13 +3,15 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { SKIN_IDS } from "../cat/skins";
 import { hasActivity, SAMPLE_BOSS_STATS, type ReportLanguage } from "../report/bossRank";
 import { REPORT_HEIGHT, REPORT_WIDTH, renderReportCard } from "../report/renderReportCard";
-import type { CatSkinId, DailyBossStats } from "../types/agent";
+import { CHARACTER_IDS, type CatSkinId, type CharacterId, type DailyBossStats } from "../types/agent";
 
 import { translations, type Language } from "../i18n";
 
-interface Props { language: Language; skin: CatSkinId; demo: boolean; onSkin: (skin: CatSkinId) => void; onClose: () => void; onNotify: (message: string) => void }
+interface Props { language: Language; skin: CatSkinId; character: CharacterId; demo: boolean; onSkin: (skin: CatSkinId) => void; onClose: () => void; onNotify: (message: string) => void }
 
-export function BossReportModal({ skin, demo, language: appLanguage, onSkin, onClose, onNotify }: Props) {
+export function BossReportModal({ skin, character: activeCharacter, demo, language: appLanguage, onSkin, onClose, onNotify }: Props) {
+  const [character, setCharacter] = useState(activeCharacter);
+  useEffect(() => setCharacter(activeCharacter), [activeCharacter]);
   const [language, setLanguage] = useState<ReportLanguage>(appLanguage);
   const [source, setSource] = useState<"live" | "sample">(demo ? "sample" : "live");
   const [liveStats, setLiveStats] = useState<DailyBossStats>();
@@ -52,10 +54,10 @@ export function BossReportModal({ skin, demo, language: appLanguage, onSkin, onC
     try {
       const context = canvas.current?.getContext("2d");
       if (!context) throw new Error(t.canvasUnavailable);
-      renderReportCard(context, { stats, language, skin, sample: source === "sample" });
+      renderReportCard(context, { stats, language, skin, character, sample: source === "sample" });
       setRenderError("");
     } catch (e) { setRenderError(String(e)); }
-  }, [stats.date, stats.totalActiveSeconds, stats.totalTokens, stats.totalLinesChanged, stats.totalToolCalls, stats.errorCount, stats.waitingCount, stats.providerSeconds, language, skin, source]);
+  }, [stats.date, stats.totalActiveSeconds, stats.totalTokens, stats.totalLinesChanged, stats.totalToolCalls, stats.errorCount, stats.waitingCount, stats.providerSeconds, language, skin, character, source]);
 
   function pngBlob() {
     return new Promise<Blob>((resolve, reject) => {
@@ -107,7 +109,8 @@ export function BossReportModal({ skin, demo, language: appLanguage, onSkin, onC
         <button aria-pressed={source === "live"} onClick={() => setSource("live")}>{zh ? "今日实况" : "Today's live stats"}</button>
         <button aria-pressed={source === "sample"} onClick={() => setSource("sample")}>{zh ? "样例预览" : "Sample preview"}</button>
       </div>
-      <label className="report-skin">{zh ? "猫咪毛色" : "Cat fur"}<select value={skin} onChange={(event) => onSkin(event.target.value as CatSkinId)}>{SKIN_IDS.map((id) => <option value={id} key={id}>{t.skins[id]}</option>)}</select></label>
+      <label className="report-skin">{t.character}<select value={character} onChange={(event) => setCharacter(event.target.value as CharacterId)}>{CHARACTER_IDS.map((id) => <option value={id} key={id}>{t.characters[id]}</option>)}</select></label>
+      <label className="report-skin">{t.palette}<select value={skin} onChange={(event) => onSkin(event.target.value as CatSkinId)}>{SKIN_IDS.map((id) => <option value={id} key={id}>{t.palettes[character][id]}</option>)}</select></label>
     </div>
     {source === "sample" && <p className="report-notice">{zh ? "样例预览：展示数据，不计入你的真实统计。" : "Sample preview: illustrated activity, separate from your real stats."}</p>}
     {source === "live" && !isTauri() && <p className="report-notice">{zh ? "浏览器没有本地实时统计；试试「样例预览」，或打开桌面版。" : "Live stats need the desktop app. Try Sample preview to see a full card."}</p>}

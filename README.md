@@ -18,6 +18,10 @@ BossCat is a transparent, always-on-top desktop companion for Codex, Claude Code
 
 ## Meet your crew
 
+![Four animated BossCat characters at their desks](docs/assets/characters-showcase.png)
+
+Choose **Cast** to switch your selected desk between **Cyber Cat**, **Overtime Cat**, **Deep Whale**, and **Milk Dragon**, an original butter-yellow chibi dragon. Overtime Cat brings a headband, tired eyes, warm lamp, and coffee tower; Deep Whale types with flippers and a playful fountain; Milk Dragon wags a spiked tail and puffs warm sparks. Each character has four fur/palette options, its own state animations, and a place on your report card. The default cast is remembered locally; live sessions can each keep their own character.
+
 | Cat state | What's happening on the desk |
 | --- | --- |
 | `idle` | A sleepy cat, a warm coffee, a quiet keyboard |
@@ -28,11 +32,11 @@ BossCat is a transparent, always-on-top desktop companion for Codex, Claude Code
 | `error` | Smoke, crossed eyes, and a very relatable moment |
 | `done` | Paws up. Coffee raised. Turn complete. |
 
-- **Multi-cat crew.** Up to four visible sessions, prioritized by urgency. Six provider costumes and four independently selectable fur palettes. [Add your own skin in five minutes.](docs/SKINS.md)
+- **Multi-character crew.** Up to four visible sessions, prioritized by urgency. Mix four characters side by side, with four independently selectable palettes each. The classic Cyber Cat also keeps six provider costumes. [Add your own skin in five minutes.](docs/SKINS.md)
 - **Zero-config local watchers.** Codex/Claude Code logs provide metadata-based state and counters. T3 and Gemini/Antigravity use recent file writes as **estimated activity**. Cursor/custom tools connect through hooks.
 - **One-click window focus.** Click a live cat's name or waiting bubble to restore its matching **Windows** window. Identical terminal titles/tabs can be ambiguous. macOS/Linux native focus is not implemented yet.
-- **Daily Boss Report Card.** A 1200 × 630 PNG in English or Chinese, with your cat's fur, boss rank, activity, tools, tokens, alerts, and provider shares. Choose live data or a clearly labeled sample.
-- **Director sandbox.** Five presets, manual controls, an 18-second looping reel, and optional procedural sound. Browser starts in Demo; desktop starts in Live.
+- **Daily Boss Report Card.** A 1200 × 630 PNG in English or Chinese, with your character and palette, boss rank, activity, tools, tokens, alerts, and provider shares. Choose live data or a clearly labeled sample.
+- **Director sandbox.** Six presets including **All-Star Crew**, a manual Character selector, an 18-second looping reel with all four characters, and optional procedural sound. Browser starts in Demo; desktop starts in Live.
 - **Fits your desk.** Drag, pin, hide, reset, or open the report from the tray. High-DPI canvas, reduced-motion support, and a content-sized window.
 - **Privacy by construction.** Monitoring, stats, and PNG generation happen locally. No telemetry, account, API key, or outbound upload. Sharing a report is your choice.
 
@@ -47,7 +51,7 @@ npm run tauri dev
 
 Browser-only Demo: `npm run dev`.
 
-Hover for **Director / Report / Live–Demo / Fur / Sound / Pin / Reset**. The tray also offers **Daily Report**. Sound starts muted. Open **Report → Sample preview** to see a full card before connecting agents.
+Hover for **Director / Report / Live–Demo / Fur / Cast / Sound / Pin / Reset**. The tray also offers **Daily Report**. Sound starts muted. Open **Report → Sample preview** to see a full card before connecting agents.
 
 ### Windows GNU toolchain
 
@@ -120,7 +124,7 @@ Required: `id`, `provider`, `state`. Providers: `codex`, `claude`, `gemini`, `cu
 
 ## Your daily coffee receipt
 
-Open **Report**, choose a language, fur, and data source, then **Save PNG** or **Copy PNG**. Desktop saves to Downloads, falling back to Desktop/app-local data; the toast gives the full path. Browser mode downloads a file. Clipboard unavailable? Save PNG and share the file. Nothing uploads automatically.
+Open **Report**, choose a language, character, palette, and data source, then **Save PNG** or **Copy PNG**. The report initially uses your active character. Desktop saves to Downloads, falling back to Desktop/app-local data; the toast gives the full path. Browser mode downloads a file. Clipboard unavailable? Save PNG and share the file. Nothing uploads automatically.
 
 ![English sample Boss Report Card](docs/assets/report-en.png)
 
