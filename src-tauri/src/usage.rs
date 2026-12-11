@@ -166,18 +166,20 @@ struct RateWindow {
 enum Provider {
     Codex,
     Claude,
-    Gemini,
-    T3,
+    Transcript,
 }
 
-impl Provider {
-    fn name(self) -> &'static str {
-        match self {
-            Self::Codex => "codex",
-            Self::Claude => "claude",
-            Self::Gemini => "gemini",
-            Self::T3 => "t3",
-        }
+fn provider_for_transcript_model(model: &str) -> &'static str {
+    let model = model.to_ascii_lowercase();
+    if model.contains("claude") {
+        "claude"
+    } else if ["gpt", "codex", "o1", "o3", "o4"]
+        .iter()
+        .any(|name| model.contains(name))
+    {
+        "codex"
+    } else {
+        "gemini"
     }
 }
 
@@ -201,7 +203,7 @@ impl ParsedFile {
         let needles: &[&str] = match provider {
             Provider::Codex => &["\"token_count\"", "\"turn_context\"", "\"session_meta\""],
             Provider::Claude => &["\"usage\""],
-            Provider::Gemini | Provider::T3 => &["\"output_tokens\"", "\"input_tokens\""],
+            Provider::Transcript => &["\"output_tokens\"", "\"input_tokens\""],
         };
         // Borrow the raw UTF-8 bytes; std substring search avoids per-byte iterator overhead.
         let Ok(raw) = std::str::from_utf8(line) else {
@@ -211,7 +213,7 @@ impl ParsedFile {
             return;
         }
         match provider {
-            Provider::Gemini | Provider::T3 => self.transcript(line),
+            Provider::Transcript => self.transcript(line),
             Provider::Codex | Provider::Claude => {
                 let Ok(entry) = serde_json::from_slice::<LogEntry>(line) else {
                     return;
@@ -375,8 +377,8 @@ impl UsageCache {
         for (path, provider) in [
             (home.join(".codex/sessions"), Provider::Codex),
             (home.join(".claude/projects"), Provider::Claude),
-            (home.join(".gemini/antigravity/brain"), Provider::Gemini),
-            (home.join(".t3/userdata"), Provider::T3),
+            (home.join(".gemini/antigravity/brain"), Provider::Transcript),
+            (home.join(".t3/userdata"), Provider::Transcript),
         ] {
             collect_files(&path, provider, cutoff.saturating_sub(DAY_MS), &mut files);
         }
@@ -471,7 +473,7 @@ impl UsageCache {
             }
             let mut transcript_steps = HashSet::new();
             for entry in &cached.parsed.entries {
-                if matches!(file.provider, Provider::Gemini | Provider::T3)
+                if file.provider == Provider::Transcript
                     && entry
                         .id
                         .as_deref()
@@ -491,7 +493,12 @@ impl UsageCache {
                     }
                 }
                 if entry.timestamp >= cutoff {
-                    add_usage(&mut models, file.provider.name(), entry);
+                    let provider = match file.provider {
+                        Provider::Codex => "codex",
+                        Provider::Claude => "claude",
+                        Provider::Transcript => provider_for_transcript_model(&entry.model),
+                    };
+                    add_usage(&mut models, provider, entry);
                 }
             }
         }
@@ -613,7 +620,7 @@ fn collect_files(path: &Path, provider: Provider, cutoff: u64, files: &mut Vec<L
                 Provider::Codex | Provider::Claude => {
                     path.extension().is_some_and(|ext| ext == "jsonl")
                 }
-                Provider::Gemini | Provider::T3 => {
+                Provider::Transcript => {
                     path.ends_with(".system_generated/logs/transcript.jsonl")
                         && path.ancestors().any(|ancestor| {
                             ancestor.file_name().is_some_and(|name| name == "brain")
@@ -952,36 +959,95 @@ mod tests {
     }
 
     #[test]
-    fn t3_transcripts_group_supported_models_under_t3_provider() {
+    fn transcript_models_resolve_to_the_underlying_provider() {
+        for (model, provider) in [
+            ("CLAUDE-OPUS-5-5", "claude"),
+            ("claude-gpt", "claude"),
+            ("GPT-6.1-sol", "codex"),
+            ("codex", "codex"),
+            ("o1-preview", "codex"),
+            ("o3", "codex"),
+            ("o4-mini", "codex"),
+            ("gemini-4-neon-high", "gemini"),
+            ("neon", "gemini"),
+            ("carbon", "gemini"),
+            ("hydrogen", "gemini"),
+            ("unknown", "gemini"),
+        ] {
+            assert_eq!(provider_for_transcript_model(model), provider, "{model}");
+        }
+    }
+
+    #[test]
+    fn hosted_and_standalone_transcripts_group_by_model_provider() {
         let fixture = Fixture::new();
-        for (index, model) in [
-            "gemini-4-neon-high",
-            "gemini-4-carbon-high",
-            "gemini-4-hydrogen",
-            "gemini-pro",
-            "claude-sonnet-4-5",
-            "claude-opus-4",
-            "claude-haiku-4",
-        ]
-        .iter()
-        .enumerate()
-        {
+        let models = [
+            ("gemini-4-neon-high", "gemini"),
+            ("gemini-4-carbon-high", "gemini"),
+            ("gemini-4-hydrogen", "gemini"),
+            ("gemini-pro", "gemini"),
+            ("claude-sonnet-4-5", "claude"),
+            ("claude-opus-5-5", "claude"),
+            ("claude-haiku-4", "claude"),
+            ("gpt-6.1-sol", "codex"),
+        ];
+        let entries: Vec<_> = models
+            .iter()
+            .enumerate()
+            .map(|(index, (model, _))| transcript("2026-12-11T09:26:37Z", index as u64, model))
+            .collect();
+        for root in [
+            ".t3/userdata/providers/antigravity/brain/conversation",
+            ".gemini/antigravity/brain/conversation",
+        ] {
             fixture.write(
-                &format!(".t3/userdata/profile-{index}/antigravity/brain/conversation/.system_generated/logs/transcript.jsonl"),
-                &[transcript("2026-12-11T09:26:37Z", 12, model)],
+                &format!("{root}/.system_generated/logs/transcript.jsonl"),
+                &entries,
             );
         }
+        fixture.write(
+            ".codex/sessions/native.jsonl",
+            &[
+                json!({ "type": "turn_context", "payload": { "model": "gpt-6.1-sol" } }),
+                codex("2026-12-11T10:00:00Z", 10, 5, 1),
+            ],
+        );
+        fixture.write(
+            ".claude/projects/native.jsonl",
+            &[claude("2026-12-11T10:00:00Z", "native", 20)],
+        );
         let report = fixture.report(0);
-        assert_eq!(report.request_count, 7);
-        assert_eq!(report.total_tokens, 7 * 459880);
-        assert_eq!(report.models.len(), 7);
-        assert!(report
-            .models
-            .iter()
-            .all(|model| model.provider == "t3" && model.priced && model.estimated_cost_usd > 0.0));
-        assert_eq!(report.providers.len(), 1);
-        assert_eq!(report.providers[0].provider, "t3");
-        assert_eq!(report.providers[0].requests, 7);
+        assert_eq!(report.request_count, 18);
+        assert_eq!(report.total_tokens, 16 * 459880 + 11 + 470);
+        assert_eq!(report.models.len(), models.len());
+        for (model, provider) in models {
+            let usage = report
+                .models
+                .iter()
+                .find(|usage| usage.model == model)
+                .unwrap();
+            assert_eq!(usage.provider, provider, "{model}");
+            assert_eq!(
+                usage.requests,
+                if matches!(model, "gpt-6.1-sol" | "claude-sonnet-4-5") {
+                    3
+                } else {
+                    2
+                }
+            );
+            assert!(usage.priced && usage.estimated_cost_usd > 0.0);
+        }
+        assert_eq!(report.providers.len(), 3);
+        for (provider, requests) in [("gemini", 8), ("claude", 7), ("codex", 3)] {
+            let usage = report
+                .providers
+                .iter()
+                .find(|usage| usage.provider == provider)
+                .unwrap();
+            assert_eq!(usage.requests, requests);
+        }
+        assert!(report.models.iter().all(|usage| usage.provider != "t3"));
+        assert!(report.providers.iter().all(|usage| usage.provider != "t3"));
     }
 
     #[test]

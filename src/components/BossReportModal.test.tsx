@@ -113,8 +113,8 @@ describe("report usage controls", () => {
     expect(markup).toContain('value="33" max="100"'); expect(markup).toContain("Codex Pro");
     expect(markup.indexOf("gpt-6.1-sol")).toBeLessThan(markup.indexOf("claude-opus-5-5"));
     expect(nodes(tree).find((node) => node.props?.className === "usage-note").props.children).toBe(language === "en"
-      ? "Exact tokens come from local Codex, Claude Code, T3 Code & Antigravity (Gemini) logs; encrypted desktop apps like DSH/ChatGPT track active time only."
-      : "精确统计来自 Codex、Claude Code、T3 Code 与 Antigravity (Gemini) 本地日志；DSH / ChatGPT 桌面端仅统计活跃时长。");
+      ? "Exact tokens come from local Codex, Claude Code & Gemini logs (including Antigravity and T3-hosted sessions); desktop apps like DSH/ChatGPT track active time only."
+      : "精确统计来自 Codex、Claude Code 与 Gemini（含 Antigravity 与 T3 托管会话）本地日志；DSH / ChatGPT 桌面端仅统计活跃时长。");
     expect(nodes(tree).find((node) => node.props?.id === "report-page-card").props.hidden).toBe(true);
     button(language === "en" ? "Card" : "战报卡片").props.onClick();
     expect(nodes(render()).find((node) => node.props?.id === "report-page-card").props.hidden).toBe(false);
@@ -127,13 +127,12 @@ describe("report usage controls", () => {
     expect(filters.props.role).toBe("group");
     expect(filters.props["aria-label"]).toBe(language === "en" ? "AI provider" : "AI 来源");
     const pills = nodes(filters).filter((node) => node.type === "button");
-    expect(pills.map((pill) => pill.props.children)).toEqual([language === "en" ? "All" : "全部", "Codex", "T3 Code", "Gemini", "Claude Code"]);
-    expect(pills.map((pill) => pill.props["aria-pressed"])).toEqual([true, false, false, false, false]);
+    expect(pills.map((pill) => pill.props.children)).toEqual([language === "en" ? "All" : "全部", "Codex", "Gemini", "Claude Code"]);
+    expect(pills.map((pill) => pill.props["aria-pressed"])).toEqual([true, false, false, false]);
   });
   it.each([
     ["Codex", ["1,000,000", "900,000 / 100,000", "80%", "$2.88"], "gpt-6.1-sol", true],
-    ["T3 Code", ["230,000", "200,000 / 30,000", "50%", "$0.96"], "gemini-4-neon-high", false],
-    ["Gemini", ["140,000", "120,000 / 20,000", "60%", "$0.58"], "gemini-4-neon-high", false],
+    ["Gemini", ["370,000", "320,000 / 50,000", "54%", "$1.54"], "gemini-4-neon-high", false],
     ["Claude Code", ["116,200", "100,000 / 16,200", "45%", "$2.00"], "claude-opus-5-5", false],
   ] as const)("filters all KPI tiles, quota and model rows when clicking %s", async (provider, values, model, quota) => {
     const { render, button, flush } = report({ demo: true });
@@ -151,7 +150,7 @@ describe("report usage controls", () => {
     const combined = render();
     expect(button("All").props["aria-pressed"]).toBe(true);
     expect(nodes(combined).filter((node) => node.type === "progress")).toHaveLength(1);
-    expect(nodes(nodes(combined).find((node) => node.type === "tbody")).filter((node) => node.type === "tr")).toHaveLength(4);
+    expect(nodes(nodes(combined).find((node) => node.type === "tbody")).filter((node) => node.type === "tr")).toHaveLength(3);
     expect(renderToStaticMarkup(combined)).toContain("1,486,200");
     expect(renderToStaticMarkup(combined)).toContain("$6.42");
   });
@@ -164,17 +163,17 @@ describe("report usage controls", () => {
       return Promise.resolve({ ...SAMPLE_TOKEN_USAGE, range: args.range }) as any;
     });
     const { render, button, flush } = report();
-    render(); button("Usage").props.onClick(); await flush(); button("T3 Code").props.onClick();
+    render(); button("Usage").props.onClick(); await flush(); button("Gemini").props.onClick();
     button("7d").props.onClick(); render(); await flush();
     resolveRange({ ...SAMPLE_TOKEN_USAGE, range: "7d" }); await flush();
-    expect(button("T3 Code").props["aria-pressed"]).toBe(true);
+    expect(button("Gemini").props["aria-pressed"]).toBe(true);
     button("Today").props.onClick(); render(); await flush();
     button("7d").props.onClick(); render(); await flush();
     resolveRange({ ...filterTokenUsage(SAMPLE_TOKEN_USAGE, "codex"), range: "7d" });
     const tree = await flush();
     expect(button("All").props["aria-pressed"]).toBe(true);
     expect(renderToStaticMarkup(tree)).toContain("1,000,000");
-    expect(nodes(tree).some((node) => node.type === "button" && node.props.children === "T3 Code")).toBe(false);
+    expect(nodes(tree).some((node) => node.type === "button" && node.props.children === "Gemini")).toBe(false);
     button("Today").props.onClick(); render(); await flush();
     expect(button("All").props["aria-pressed"]).toBe(true);
   });

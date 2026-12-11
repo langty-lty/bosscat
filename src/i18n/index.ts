@@ -35,12 +35,12 @@ const zh = {
     "kimi-girl": { "tuxedo": "经典形象", "calico": "暖暮配色", "cyber-void": "午夜配色", "sakura": "樱花配色" },
     "ernie-girl": { "tuxedo": "经典形象", "calico": "暖暮配色", "cyber-void": "午夜配色", "sakura": "樱花配色" },
   },
-  accessories: { codex: "蓝帽", claude: "橙围巾", gemini: "紫护目镜", cursor: "工牌", t3: "老板金冠", custom: "监听耳机" },
+  accessories: { codex: "蓝帽", claude: "橙围巾", gemini: "紫护目镜", cursor: "工牌", custom: "监听耳机" },
   waiting: "老板，等你拍板！", idleName: "BossCat · 等待 AI 开工", listening: "已就绪 · 监听", watcherReady: "本地监听已就绪",
   crew: "你的 AI 猫咪班组", focus: "聚焦窗口", select: "选择猫咪", canvas: "在开发工位上的猫咪",
   console: "导演控制台", sandbox: "沙盒", monitoring: "正在盯紧本地 AI 工位。", subtitle: "小小导演台，拍出下一次大交付。", closeConsole: "关闭导演控制台",
   connect: "连接与 Hooks", local: "本地", watcherOnly: "仅日志监听", desktopRequired: "需要桌面版",
-  privacy: "元数据只留在本机。自动识别 Codex 和 Claude 日志；T3 / Gemini 活动为估算。",
+  privacy: "元数据只留在本机。自动识别 Codex、Claude Code 与 Gemini 日志（含 Antigravity 与 T3 托管会话）。",
   copyClaude: "复制 Claude Hook JSON", copyPowerShell: "复制 PowerShell 测试", copyCurl: "复制 curl 测试", copied: "已复制", clipboardUnavailable: "剪贴板暂不可用，请在下方选中文本后复制。",
   hookHelp: "将 hooks 合并到 ~/.claude/settings.json。测试命令会创建本地测试猫；自定义事件只需提供简短状态标签。", viewCommands: "查看命令 / 配置",
   serverUnavailable: "Hook 服务暂不可用，本地日志监听仍在运行。", openDesktop: "打开 BossCat 桌面版，即可连接本地 AI。",
@@ -48,7 +48,7 @@ const zh = {
   trayFailed: "托盘监听失败", resizeFailed: "窗口调整失败", focusDesktop: "聚焦窗口需要打开桌面版。", focusLive: "切到实况并选择 AI 猫，即可聚焦它的窗口。", focused: "已聚焦", focusFailed: "聚焦失败", soundFailed: "音效暂不可用", controlsDesktop: "窗口控制需要打开桌面版。", backAtDesk: "已回到工位。", windowFailed: "窗口操作失败",
   reportLanguage: "战报语言", canvasUnavailable: "无法使用 Canvas 2D。", previewNotReady: "预览还没准备好。", exportFailed: "PNG 导出失败。", failedChip: "✕ 报错了",
   usageProvider: "AI 来源", usageAllProviders: "全部",
-  usageSourceNote: "精确统计来自 Codex、Claude Code、T3 Code 与 Antigravity (Gemini) 本地日志；DSH / ChatGPT 桌面端仅统计活跃时长。",
+  usageSourceNote: "精确统计来自 Codex、Claude Code 与 Gemini（含 Antigravity 与 T3 托管会话）本地日志；DSH / ChatGPT 桌面端仅统计活跃时长。",
 };
 
 const en: typeof zh = {
@@ -86,12 +86,12 @@ const en: typeof zh = {
     "kimi-girl": { "tuxedo": "Signature", "calico": "Warm Dusk", "cyber-void": "Midnight", "sakura": "Sakura" },
     "ernie-girl": { "tuxedo": "Signature", "calico": "Warm Dusk", "cyber-void": "Midnight", "sakura": "Sakura" },
   },
-  accessories: { codex: "Blue cap", claude: "Orange scarf", gemini: "Purple visor", cursor: "Developer badge", t3: "Boss crown", custom: "Studio headphones" },
+  accessories: { codex: "Blue cap", claude: "Orange scarf", gemini: "Purple visor", cursor: "Developer badge", custom: "Studio headphones" },
   waiting: "Needs your approval!", idleName: "BossCat · Waiting for AI", listening: "Listening on", watcherReady: "Local watcher ready",
   crew: "Your AI desk crew", focus: "Focus window", select: "Select cat", canvas: "cat at a developer desk",
   console: "Director’s desk", sandbox: "Sandbox", monitoring: "Monitoring local AI sessions.", subtitle: "A tiny studio for your next big ship.", closeConsole: "Close Director console",
   connect: "Connect / Hooks", local: "Local", watcherOnly: "Watcher only", desktopRequired: "Desktop app required",
-  privacy: "Metadata stays on this computer. Codex and Claude logs are detected automatically. T3 / Gemini activity is estimated.",
+  privacy: "Metadata stays on this computer. Codex, Claude Code and Gemini logs (including Antigravity and T3-hosted sessions) are detected automatically.",
   copyClaude: "Copy Claude Hook JSON", copyPowerShell: "Copy PowerShell Test", copyCurl: "Copy curl Test", copied: "Copied", clipboardUnavailable: "Clipboard is unavailable. Select and copy the text below.",
   hookHelp: "Merge hooks into ~/.claude/settings.json. Test commands create a local test cat. Custom events should contain only short status labels.", viewCommands: "View commands / config",
   serverUnavailable: "Hook server unavailable; local log monitoring remains enabled.", openDesktop: "Open BossCat desktop to connect local agents.",
@@ -99,7 +99,7 @@ const en: typeof zh = {
   trayFailed: "Tray listener failed", resizeFailed: "Could not resize the window", focusDesktop: "Window focus is available in the desktop app.", focusLive: "Switch to Live and select an agent to focus its window.", focused: "Focused", focusFailed: "Could not focus window", soundFailed: "Sound is unavailable", controlsDesktop: "Window controls are available in the desktop app.", backAtDesk: "Back at your desk.", windowFailed: "Window action failed",
   reportLanguage: "Report language", canvasUnavailable: "Canvas 2D is unavailable.", previewNotReady: "Preview is not ready.", exportFailed: "PNG export failed.", failedChip: "✕ Failed",
   usageProvider: "AI provider", usageAllProviders: "All",
-  usageSourceNote: "Exact tokens come from local Codex, Claude Code, T3 Code & Antigravity (Gemini) logs; encrypted desktop apps like DSH/ChatGPT track active time only.",
+  usageSourceNote: "Exact tokens come from local Codex, Claude Code & Gemini logs (including Antigravity and T3-hosted sessions); desktop apps like DSH/ChatGPT track active time only.",
 };
 
 export const translations = { "zh-CN": zh, en };

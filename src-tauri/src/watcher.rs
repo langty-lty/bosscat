@@ -237,7 +237,6 @@ fn sources(home: &Path, appdata: Option<&Path>, local: Option<&Path>) -> Vec<Wat
     let mut sources: Vec<_> = [
         ("codex", "Codex", "Codex", ".codex/sessions", false),
         ("claude", "Claude Code", "Claude", ".claude/projects", false),
-        ("t3", "T3 Code", "T3 Code", ".t3", true),
         (
             "gemini",
             "Gemini",
@@ -272,6 +271,9 @@ fn sources(home: &Path, appdata: Option<&Path>, local: Option<&Path>) -> Vec<Wat
     .collect();
     for source in &mut sources {
         match source.provider {
+            "gemini" => source
+                .roots
+                .push(home.join(".t3/userdata/providers/antigravity")),
             "workbuddy" => {
                 for base in [appdata, local].into_iter().flatten() {
                     source.roots.push(base.join("WorkBuddy"));
@@ -452,7 +454,19 @@ fn scan_source(
                 name: Some(source.name.into()),
                 state: state.into(),
                 intensity: Some(if state == "coding" { 0.82 } else { 0.0 }),
-                window_hint: Some(source.hint.into()),
+                window_hint: Some(
+                    if source.provider == "gemini"
+                        && source.roots.iter().any(|root| {
+                            root.ends_with(".t3/userdata/providers/antigravity")
+                                && path.starts_with(root)
+                        })
+                    {
+                        "T3 Code"
+                    } else {
+                        source.hint
+                    }
+                    .into(),
+                ),
                 detail: Some("Recent local log activity (estimated)".into()),
                 ..Default::default()
             }]
@@ -561,6 +575,88 @@ mod tests {
             .iter()
             .any(|agent| agent.key == "dsh"));
         assert!(detected_agents(&sources(&home.join("missing"), None, None)).is_empty());
+        fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn gemini_discovery_ignores_the_host_and_merges_both_antigravity_roots() {
+        let home = std::env::temp_dir().join(format!("bosscat-gemini-discovery-{}", now_ms()));
+        fs::create_dir_all(home.join(".t3")).unwrap();
+        assert!(detected_agents(&sources(&home, None, None)).is_empty());
+        for root in [".t3/userdata/providers/antigravity", ".gemini/antigravity"] {
+            let path = home.join(root);
+            fs::create_dir_all(&path).unwrap();
+            assert_eq!(
+                detected_agents(&sources(&home, None, None)),
+                [DetectedAgent {
+                    key: "gemini".into(),
+                    name: "Gemini".into(),
+                }]
+            );
+            fs::remove_dir(&path).unwrap();
+        }
+        for root in [".t3/userdata/providers/antigravity", ".gemini/antigravity"] {
+            fs::create_dir_all(home.join(root)).unwrap();
+        }
+        assert_eq!(detected_agents(&sources(&home, None, None)).len(), 1);
+        assert!(home.starts_with(std::env::temp_dir()));
+        fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn gemini_activity_uses_one_session_and_focuses_the_latest_host() {
+        let home = std::env::temp_dir().join(format!("bosscat-gemini-activity-{}", now_ms()));
+        let t3 = home.join(".t3/userdata/providers/antigravity/brain/session/transcript.jsonl");
+        let standalone = home.join(".gemini/antigravity/brain/session/task.md");
+        let ignored = home.join(".t3/userdata/host.jsonl");
+        let now = now_ms();
+        for (path, modified) in [
+            (&t3, now - 2000),
+            (&standalone, now - 1000),
+            (&ignored, now),
+        ] {
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, "SECRET metadata-only activity").unwrap();
+            File::options()
+                .write(true)
+                .open(path)
+                .unwrap()
+                .set_times(
+                    fs::FileTimes::new().set_modified(UNIX_EPOCH + Duration::from_millis(modified)),
+                )
+                .unwrap();
+        }
+        let source = sources(&home, None, None)
+            .into_iter()
+            .find(|source| source.provider == "gemini")
+            .unwrap();
+        let mut cursors = HashMap::new();
+        for (path, hint, modified) in [
+            (&standalone, "Antigravity", now - 1000),
+            (&t3, "T3 Code", now + 1000),
+            (&standalone, "Antigravity", now + 2000),
+        ] {
+            File::options()
+                .write(true)
+                .open(path)
+                .unwrap()
+                .set_times(
+                    fs::FileTimes::new().set_modified(UNIX_EPOCH + Duration::from_millis(modified)),
+                )
+                .unwrap();
+            let events = scan_source(&source, now + 2000, &mut cursors);
+            assert_eq!(events.len(), 1);
+            let event = &events[0].0;
+            assert_eq!(event.id, "gemini-activity");
+            assert_eq!(event.provider, "gemini");
+            assert_eq!(event.name.as_deref(), Some("Gemini"));
+            assert_eq!(event.window_hint.as_deref(), Some(hint));
+            assert_eq!(event.state, "coding");
+            assert!(!format!("{event:?}").contains("SECRET"));
+            assert_eq!(cursors.len(), 1);
+            assert!(scan_source(&source, now + 2001, &mut cursors).is_empty());
+        }
+        assert!(home.starts_with(std::env::temp_dir()));
         fs::remove_dir_all(home).unwrap();
     }
 
@@ -779,7 +875,7 @@ mod tests {
         let home = std::env::temp_dir().join(format!("bosscat-watch-{}", now_ms()));
         let codex = home.join(".codex/sessions/2026/12/11/thread.jsonl");
         let claude = home.join(".claude/projects/project/claude.jsonl");
-        let t3 = home.join(".t3/session/transcript.jsonl");
+        let t3 = home.join(".t3/userdata/providers/antigravity/brain/session/transcript.jsonl");
         let gemini = home.join(".gemini/antigravity/brain/session/task.md");
         for path in [&codex, &claude, &t3, &gemini] {
             fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -820,7 +916,12 @@ mod tests {
             }
             condition()
         };
-        let discovered = wait_until(&|| hub.lock().unwrap().list().len() == 4);
+        let discovered = wait_until(&|| {
+            let sessions = hub.lock().unwrap().list();
+            ["codex-test", "claude-test", "gemini-activity"]
+                .iter()
+                .all(|id| sessions.iter().any(|session| session.id == *id))
+        });
         let mut file = fs::OpenOptions::new().append(true).open(&codex).unwrap();
         writeln!(file, "{{\"type\":\"response_item\",\"payload\":{{\"type\":\"function_call\",\"name\":\"apply_patch\",\"arguments\":\"SECRET CODE\"}}}}").unwrap();
         drop(file);
@@ -836,7 +937,9 @@ mod tests {
             thread::sleep(Duration::from_millis(20));
             let changed_at = now_ms();
             fs::write(
-                home.join(format!(".t3/session/other-{index}.jsonl")),
+                home.join(format!(
+                    ".t3/userdata/providers/antigravity/brain/session/other-{index}.jsonl"
+                )),
                 "activity",
             )
             .unwrap();
@@ -845,7 +948,7 @@ mod tests {
                     .unwrap()
                     .list()
                     .iter()
-                    .any(|s| s.provider == "t3" && s.updated_at >= changed_at)
+                    .any(|s| s.id == "gemini-activity" && s.updated_at >= changed_at)
             });
         }
         stop.store(true, Ordering::Relaxed);
@@ -857,13 +960,15 @@ mod tests {
         assert!(rotated);
         assert!(sessions.iter().all(|s| s.id != "stale-codex"));
         assert!(sessions.iter().any(|s| s.id == "claude-test"));
-        let t3_sessions: Vec<_> = sessions.iter().filter(|s| s.provider == "t3").collect();
+        assert!(sessions.iter().all(|s| s.provider != "t3"));
+        let gemini_sessions: Vec<_> = sessions.iter().filter(|s| s.provider == "gemini").collect();
         assert_eq!(
-            t3_sessions.len(),
+            gemini_sessions.len(),
             1,
-            "rotating active T3 files must not clone cats"
+            "rotating Antigravity files across hosts must not clone cats"
         );
-        assert_eq!(t3_sessions[0].id, "t3-activity");
+        assert_eq!(gemini_sessions[0].id, "gemini-activity");
+        assert_eq!(gemini_sessions[0].window_hint.as_deref(), Some("T3 Code"));
         assert!(notifications.load(Ordering::Relaxed) >= 2);
         assert!(sessions
             .iter()

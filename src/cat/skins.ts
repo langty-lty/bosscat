@@ -37,7 +37,6 @@ export const providerThemes: Record<AgentProvider, { color: string; accessory: s
   claude: { color: "#ef9a76", accessory: "Terracotta scarf" },
   gemini: { color: "#bd9aff", accessory: "Prism visor" },
   cursor: { color: "#85f1ca", accessory: "Developer badge" },
-  t3: { color: "#ffd780", accessory: "Boss crown" },
   dsh: { color: "#63a4ff", accessory: "Whale pin" },
   workbuddy: { color: "#ffb763", accessory: "Buddy badge" },
   opencode: { color: "#70e4ed", accessory: "Open visor" },

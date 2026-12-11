@@ -30,7 +30,8 @@ describe("daily boss ranks", () => {
     expect(usage.models.reduce((sum, model) => sum + model.estimatedCostUsd, 0)).toBeCloseTo(usage.estimatedCostUsd);
     expect(usage.cachedTokens / usage.inputTokens).toBeCloseTo(usage.cacheHitRate);
     expect(usage.providers.reduce((sum, provider) => sum + provider.totalTokens, 0)).toBe(usage.totalTokens);
-    expect(usage.providers.map((entry) => entry.provider)).toEqual(["codex", "t3", "gemini", "claude"]);
+    expect(usage.providers.map((entry) => entry.provider)).toEqual(["codex", "gemini", "claude"]);
+    expect(usage.models.map((entry) => entry.provider)).toEqual(["codex", "gemini", "claude"]);
     for (const provider of usage.providers) {
       const models = usage.models.filter((model) => model.provider === provider.provider);
       expect(models.reduce((sum, model) => sum + model.requests, 0)).toBe(provider.requests);
@@ -38,6 +39,10 @@ describe("daily boss ranks", () => {
       expect(models.reduce((sum, model) => sum + model.estimatedCostUsd, 0)).toBeCloseTo(provider.estimatedCostUsd);
     }
     expect(usage.quotas[0]).toMatchObject({ provider: "codex", planType: "Pro", usedPercent: 33 });
+  });
+  it("showcases real agents in the sample activity without an orchestration tool", () => {
+    expect(Object.keys(SAMPLE_BOSS_STATS.providerSeconds)).toEqual(["codex", "claude", "gemini", "cursor", "dsh", "chatgpt"]);
+    expect(Object.values(SAMPLE_BOSS_STATS.providerSeconds).reduce((sum, seconds) => sum + seconds, 0)).toBe(SAMPLE_BOSS_STATS.totalActiveSeconds);
   });
   it("progresses at each activity boundary in both languages", () => {
     BOSS_RANKS.forEach((rank, i) => {
@@ -91,8 +96,7 @@ describe("token usage provider filter", () => {
   });
   it.each([
     ["codex", 1000000, 900000, 100000, 720000, 0, 64000, 112, 2.88],
-    ["t3", 230000, 200000, 30000, 100000, 0, 0, 32, 0.96],
-    ["gemini", 140000, 120000, 20000, 72000, 0, 0, 22, 0.58],
+    ["gemini", 370000, 320000, 50000, 172000, 0, 0, 54, 1.54],
     ["claude", 116200, 100000, 16200, 45200, 48000, 0, 18, 2],
   ] as const)("recomputes tokens, cache and cost for %s", (provider, totalTokens, inputTokens, outputTokens, cachedTokens, cacheWriteTokens, reasoningTokens, requestCount, estimatedCostUsd) => {
     const before = structuredClone(SAMPLE_TOKEN_USAGE);

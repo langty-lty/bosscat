@@ -6,7 +6,7 @@ export type KnownAgentRegistry = Record<string, KnownAgent>;
 
 export function defaultCharacterForProvider(provider: string): CharacterId {
   const defaults: Record<string, CharacterId> = {
-    dsh: "whale", deepseek: "whale", t3: "whale", claude: "lobster", codex: "milk-dragon", gpt: "milk-dragon", openai: "milk-dragon", chatgpt: "gpt-girl",
+    dsh: "whale", deepseek: "whale", claude: "lobster", codex: "milk-dragon", gpt: "milk-dragon", openai: "milk-dragon", chatgpt: "gpt-girl",
     gemini: "gemini-girl", kimi: "kimi-girl", qwen: "qwen-girl", glm: "glm-girl", grok: "grok-girl", ernie: "ernie-girl",
     doubao: "doubao", workbuddy: "overtime-cat", cursor: "overtime-cat",
   };
@@ -65,13 +65,15 @@ export function getInitialKnownAgents(): KnownAgentRegistry {
     if (!saved || typeof saved !== "object" || Array.isArray(saved)) return {};
     let result: KnownAgentRegistry = {};
     for (const [rawKey, value] of Object.entries(saved)) {
+      const key = normalizeProvider(rawKey);
+      // T3 is an orchestrator, so discard its old auto-discovered entry from either storage format.
+      if (key === "t3") continue;
       const entry = value as KnownAgent;
       let character = current === null ? value as CharacterId : entry?.character;
       if (!isAvailableCharacter(character)) {
         if (!isCustomCharacterId(character)) continue;
         character = "overtime-cat";
       }
-      const key = normalizeProvider(rawKey);
       result = mergeKnownAgents(result, [{ key, name: typeof entry?.name === "string" ? entry.name : getProviderName(key), lastSeen: entry?.lastSeen }]);
       result[key].character = character;
       result[key].hidden = Boolean(entry?.hidden);

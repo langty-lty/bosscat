@@ -7,7 +7,7 @@ export function createCat(id: string, provider: AgentProvider = "codex", state: 
   return {
     character,
     skin: provider === "claude" ? "calico" : provider === "gemini" ? "cyber-void" : "tuxedo",
-    session: { id, provider, name: provider === "t3" ? "T3" : provider[0].toUpperCase() + provider.slice(1),
+    session: { id, provider, name: provider[0].toUpperCase() + provider.slice(1),
       project: "bosscat", state, intensity: clampIntensity(intensity), toolName: "Bash",
       tokensTotal: 0, linesChanged: 0,
       toolCalls: 0, activeSeconds: 0, updatedAt: 0 },

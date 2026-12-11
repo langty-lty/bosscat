@@ -10,7 +10,19 @@ fn excluded_executable(exe: &str) -> bool {
     exe.contains("bosscat")
         || matches!(
             exe,
-            "chrome" | "msedge" | "firefox" | "brave" | "opera" | "vivaldi" | "arc" | "explorer"
+            "chrome"
+                | "msedge"
+                | "firefox"
+                | "brave"
+                | "opera"
+                | "vivaldi"
+                | "arc"
+                | "explorer"
+                | "t3"
+                | "t3code"
+                | "t3-code"
+                | "t3 code"
+                | "t3 code (beta)"
         )
 }
 
@@ -28,7 +40,6 @@ pub fn classify_open_window(exe_stem: &str, title: &str) -> Option<OpenAgent> {
     }
     // The executable wins when an editor's document title mentions another AI app.
     let app = match exe {
-        "t3code" | "t3-code" => Some(("t3", "T3 Code")),
         "codex" => Some(("codex", "Codex")),
         _ if exe.contains("chatgpt") => Some(("chatgpt", "ChatGPT")),
         _ if exe.contains("dsh") => Some(("dsh", "DSH")),
@@ -46,9 +57,7 @@ pub fn classify_open_window(exe_stem: &str, title: &str) -> Option<OpenAgent> {
         _ => None,
     }
     .or_else(|| {
-        if lower.contains("t3 code") {
-            Some(("t3", "T3 Code"))
-        } else if lower == "codex" || lower.starts_with("codex ") || lower.ends_with(" codex") {
+        if lower == "codex" || lower.starts_with("codex ") || lower.ends_with(" codex") {
             Some(("codex", "Codex"))
         } else if lower.contains("dsh") || lower.contains("deepseek") {
             Some(("dsh", "DSH"))
@@ -209,7 +218,6 @@ mod tests {
                 "dsh",
                 "DSH",
             ),
-            ("T3 Code (Beta).exe", "T3 Code (Beta)", "t3", "T3 Code"),
             ("ChatGPT.exe", "ChatGPT", "chatgpt", "ChatGPT"),
             ("ChatGPT-desktop.exe", "Conversation", "chatgpt", "ChatGPT"),
         ] {
@@ -224,8 +232,6 @@ mod tests {
     #[test]
     fn identifies_dedicated_apps_by_executable() {
         for (exe, provider, name) in [
-            ("T3Code.exe", "t3", "T3 Code"),
-            ("t3-code", "t3", "T3 Code"),
             ("codex", "codex", "Codex"),
             ("AiDSH", "dsh", "DSH"),
             ("dsh-desktop", "dsh", "DSH"),
@@ -251,7 +257,6 @@ mod tests {
     #[test]
     fn identifies_unambiguous_desktop_titles() {
         for (title, provider) in [
-            ("Project - T3 Code", "t3"),
             ("Codex", "codex"),
             ("Codex - Project", "codex"),
             ("Project — Codex", "codex"),
@@ -274,6 +279,24 @@ mod tests {
                 provider,
                 "{title}"
             );
+        }
+    }
+
+    #[test]
+    fn orchestrator_windows_do_not_create_agents() {
+        for exe in [
+            "t3",
+            "t3code.exe",
+            "t3-code",
+            "T3 Code.exe",
+            "T3 Code (Beta).exe",
+        ] {
+            for title in ["T3 Code (Beta)", "My project", "Codex", "Claude"] {
+                assert!(classify_open_window(exe, title).is_none(), "{exe}: {title}");
+            }
+        }
+        for title in ["T3 Code", "T3 Code (Beta)", "Project - T3 Code"] {
+            assert!(classify_open_window("desktop-host", title).is_none());
         }
     }
 

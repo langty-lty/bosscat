@@ -93,7 +93,7 @@ export function getProviderShares(stats: DailyBossStats) {
 export const SAMPLE_BOSS_STATS: DailyBossStats = {
   date: "2026-12-11", totalActiveSeconds: 23040, totalTokens: 486200, totalLinesChanged: 2847,
   totalToolCalls: 384, errorCount: 3, waitingCount: 12,
-  providerSeconds: { codex: 9677, claude: 6912, gemini: 2765, cursor: 1843, t3: 1382, custom: 461 },
+  providerSeconds: { codex: 9677, claude: 6912, gemini: 2765, cursor: 1843, dsh: 1382, chatgpt: 461 },
 };
 
 export const SAMPLE_TOKEN_USAGE: TokenUsageReport = {
@@ -102,14 +102,12 @@ export const SAMPLE_TOKEN_USAGE: TokenUsageReport = {
   cacheHitRate: 0.71, requestCount: 184, estimatedCostUsd: 6.42,
   models: [
     { model: "gpt-6.1-sol", provider: "codex", requests: 112, inputTokens: 900000, outputTokens: 100000, cachedTokens: 720000, cacheWriteTokens: 0, reasoningTokens: 64000, totalTokens: 1000000, estimatedCostUsd: 2.88, priced: true },
-    { model: "gemini-4-neon-high", provider: "t3", requests: 32, inputTokens: 200000, outputTokens: 30000, cachedTokens: 100000, cacheWriteTokens: 0, reasoningTokens: 0, totalTokens: 230000, estimatedCostUsd: 0.96, priced: true },
-    { model: "gemini-4-neon-high", provider: "gemini", requests: 22, inputTokens: 120000, outputTokens: 20000, cachedTokens: 72000, cacheWriteTokens: 0, reasoningTokens: 0, totalTokens: 140000, estimatedCostUsd: 0.58, priced: true },
+    { model: "gemini-4-neon-high", provider: "gemini", requests: 54, inputTokens: 320000, outputTokens: 50000, cachedTokens: 172000, cacheWriteTokens: 0, reasoningTokens: 0, totalTokens: 370000, estimatedCostUsd: 1.54, priced: true },
     { model: "claude-opus-5-5", provider: "claude", requests: 18, inputTokens: 100000, outputTokens: 16200, cachedTokens: 45200, cacheWriteTokens: 48000, reasoningTokens: 0, totalTokens: 116200, estimatedCostUsd: 2, priced: true },
   ],
   providers: [
     { provider: "codex", requests: 112, totalTokens: 1000000, estimatedCostUsd: 2.88 },
-    { provider: "t3", requests: 32, totalTokens: 230000, estimatedCostUsd: 0.96 },
-    { provider: "gemini", requests: 22, totalTokens: 140000, estimatedCostUsd: 0.58 },
+    { provider: "gemini", requests: 54, totalTokens: 370000, estimatedCostUsd: 1.54 },
     { provider: "claude", requests: 18, totalTokens: 116200, estimatedCostUsd: 2 },
   ],
   quotas: [{ provider: "codex", planType: "Pro", usedPercent: 33, windowMinutes: 300 }],

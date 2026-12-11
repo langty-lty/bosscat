@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SettingsPanel } from "./SettingsPanel";
 import { createCat } from "../demo/scenarios";
-import { mergeKnownAgents, setAgentHidden } from "../preferences";
+import { getInitialKnownAgents, mergeKnownAgents, setAgentHidden } from "../preferences";
 import { CHARACTER_IDS, DOCK_MODES } from "../types/agent";
 import { translations } from "../i18n";
 import * as custom from "../cat/customCharacters";
@@ -34,7 +34,7 @@ function panel(overrides: Partial<Parameters<typeof SettingsPanel>[0]> = {}, tab
   const props = {
     language: "en" as const, scale: 1, dock: "right" as const, onDock: vi.fn(), character: "whale" as const, skin: "tuxedo" as const,
     knownAgents: recognized, onlineAgentKeys: ["dsh"], sound: false, pinned: true, windowBusy: false, liveError: "",
-    cats: [createCat("first", "t3"), createCat("second", "codex")], activeId: "second", onSelect: vi.fn(),
+    cats: [createCat("first", "gemini"), createCat("second", "codex")], activeId: "second", onSelect: vi.fn(),
     banterEnabled: true, followKeyboard: true, autostart: false, ghostMode: false,
     onBanter: vi.fn(), onFollowKeyboard: vi.fn(), onAutostart: vi.fn(), onGhostMode: vi.fn(),
     onScale: vi.fn(), onScaleDragStart: vi.fn(), onScaleDragEnd: vi.fn(), onCharacter: vi.fn(), onSkin: vi.fn(),
@@ -166,12 +166,21 @@ describe("compact settings pages", () => {
     expect(props.onKnownAgents).toHaveBeenLastCalledWith({ dsh: recognized.dsh });
   });
   it("keeps recognized AIs in name order as lastSeen ticks, with online AIs first", () => {
-    const known = mergeKnownAgents({}, [{ key: "t3", name: "T3 Code" }, { key: "gemini", name: "Gemini" }, { key: "codex", name: "Codex" }]);
-    const { props, render } = panel({ knownAgents: known, onlineAgentKeys: ["t3", "gemini"] }, "ais");
-    for (const key of ["t3", "gemini", "t3"]) {
+    const known = mergeKnownAgents({}, [{ key: "claude", name: "Claude Code" }, { key: "gemini", name: "Gemini" }, { key: "codex", name: "Codex" }]);
+    const { props, render } = panel({ knownAgents: known, onlineAgentKeys: ["claude", "gemini"] }, "ais");
+    for (const key of ["claude", "gemini", "claude"]) {
       props.knownAgents[key].lastSeen += 1200;
-      expect(byClass(render(), "provider-cast").props.children.map((row: any) => row.key)).toEqual(["gemini", "t3", "codex"]);
+      expect(byClass(render(), "provider-cast").props.children.map((row: any) => row.key)).toEqual(["claude", "gemini", "codex"]);
     }
+  });
+  it("does not show a stale offline T3 row after loading saved agents", () => {
+    const known = mergeKnownAgents({}, [{ key: "t3", name: "T3 Code" }, { key: "gemini", name: "Gemini" }]);
+    vi.stubGlobal("localStorage", { getItem: (key: string) => key === "bosscat.knownAgents" ? JSON.stringify(known) : null });
+    const { tree } = panel({ knownAgents: getInitialKnownAgents(), onlineAgentKeys: ["gemini"] }, "ais");
+    const rows = byClass(tree, "provider-cast").props.children;
+    expect(rows.map((row: any) => row.key)).toEqual(["gemini"]);
+    expect(byLabel(tree, "T3 Code")).toBeUndefined();
+    expect(byLabel(tree, "Gemini")).toBeDefined();
   });
   it("adds arbitrary tools and ChatGPT and ignores empty or unusable names", () => {
     const { props, render } = panel({}, "ais");

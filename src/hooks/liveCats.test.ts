@@ -50,7 +50,7 @@ describe("live crew", () => {
     expect(liveCats(Array.from({ length: 7 }, (_, i) => createCat(String(i)).session))).toHaveLength(4);
   });
   it("filters hidden providers before taking four desks so the fifth session fills the slot", () => {
-    const sessions = ["codex", "claude", "gemini", "cursor", "t3"].map((provider) => createCat(provider, provider).session);
+    const sessions = ["codex", "claude", "gemini", "cursor", "chatgpt"].map((provider) => createCat(provider, provider).session);
     const known = setAgentHidden(registry, "codex", true);
     const cats = liveCats(sessions, undefined, "en", "overtime-cat", known);
     expect(cats.map((cat) => cat.session)).toEqual(sessions.slice(1));

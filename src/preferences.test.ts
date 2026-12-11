@@ -85,6 +85,24 @@ describe("automatic companion preferences", () => {
     persistPalette("sakura"); expect(getInitialPalette()).toBe("sakura");
     values.set("bosscat.palette", "bad"); expect(getInitialPalette()).toBe("tuxedo");
   });
+  it.each(["t3", "T3", " T3! "])("prunes legacy %s entries without losing other saved preferences", (key) => {
+    const values = storage();
+    const codex = { key: "codex", name: "My Codex", character: "lobster", skin: "sakura", hidden: true, lastSeen: 50 };
+    values.set("bosscat.knownAgents", JSON.stringify({ [key]: { character: "whale", name: "T3 Code", lastSeen: 10 }, codex, myci: { character: "cyber-cat", name: "MyCI" } }));
+    values.set("bosscat.providerCharacters", '{"t3":"whale","gemini":"gemini-girl"}');
+    const registry = getInitialKnownAgents();
+    expect(Object.keys(registry)).toEqual(["codex", "myci"]);
+    expect(registry.codex).toEqual(codex);
+    persistKnownAgents(registry);
+    expect(JSON.parse(values.get("bosscat.knownAgents")!)).toEqual(registry);
+    expect(values.has("bosscat.providerCharacters")).toBe(false);
+    expect(getInitialKnownAgents()).toEqual(registry);
+  });
+  it("loads an empty registry when only the legacy T3 agent was saved", () => {
+    const values = storage();
+    values.set("bosscat.knownAgents", '{"t3":{"character":"whale","name":"T3 Code"}}');
+    expect(getInitialKnownAgents()).toEqual({});
+  });
   it.each([true, false])("persists hidden=%s without mutating the registry or losing it on discovery", (hidden) => {
     const values = storage();
     const registry = mergeKnownAgents({}, [{ key: "codex", name: "Codex" }, { key: "claude", name: "Claude" }]);
@@ -108,7 +126,7 @@ describe("automatic companion preferences", () => {
   });
   it("migrates saved assignments once, without resurrecting forgotten entries", () => {
     const values = storage();
-    values.set("bosscat.providerCharacters", '{"codex":"whale","dsh":"lobster","invalid":5}');
+    values.set("bosscat.providerCharacters", '{"codex":"whale","dsh":"lobster","t3":"whale","T3":"lobster","invalid":5}');
     const registry = getInitialKnownAgents();
     expect(Object.keys(registry)).toEqual(["codex", "dsh"]);
     expect(registry.codex.character).toBe("whale");
@@ -123,7 +141,7 @@ describe("automatic companion preferences", () => {
     expect(normalizeProvider(" A/Custom.Bot! ")).toBe("acustombot");
     expect(normalizeProvider("?!")).toBe("custom");
     expect(normalizeProvider("A".repeat(50))).toHaveLength(32);
-    for (const key of ["custom-bot", "myci", "__proto__", "constructor"]) {
+    for (const key of ["t3", "custom-bot", "myci", "__proto__", "constructor"]) {
       expect(CHARACTER_IDS).toContain(defaultCharacterForProvider(key));
       expect(defaultCharacterForProvider(key)).toBe(defaultCharacterForProvider(key));
       const registry = mergeKnownAgents({}, [{ key, name: key }]);

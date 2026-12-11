@@ -60,7 +60,7 @@ export function renderReportCard(ctx: CanvasRenderingContext2D, { stats, languag
   text(zh ? `≈ ${perks.coffeeCups} 杯咖啡 · 估算省时 ${formatDuration(perks.timeSavedSeconds, language)}`
     : `≈ ${perks.coffeeCups} coffees · Est. time saved ${formatDuration(perks.timeSavedSeconds, language)}`, 54, 295, 17, amber);
 
-  const mascot: AgentSession = { id: "report", provider: "t3", name: "BossCat", state: "done", intensity: 0.7,
+  const mascot: AgentSession = { id: "report", provider: "custom", name: "BossCat", state: "done", intensity: 0.7,
     tokensTotal: 0, linesChanged: 0, toolCalls: 0, activeSeconds: 0, updatedAt: 0 };
   const members = portrait?.length ? portrait.slice(0, 4) : sample && !selectedCharacter ? SAMPLE_CREW : [{ character, skin }];
   members.forEach((member, index) => {

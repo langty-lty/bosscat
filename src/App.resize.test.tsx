@@ -230,14 +230,14 @@ describe("steady scale controls", () => {
   });
   it.each(["en", "zh-CN"] as const)("hides the selected AI, keeps it online in Settings, and restores it in %s", (language) => {
     vi.stubGlobal("navigator", { language });
-    hooks.sessions = [createCat("first", "t3").session, createCat("second", "codex").session];
+    hooks.sessions = [createCat("first", "dsh").session, createCat("second", "codex").session];
     let tree = openSettings();
     settings(tree).onSelect("second"); tree = render();
     settings(tree).onToggleHidden("codex"); tree = render();
     expect(settings(tree).activeId).toBe("first");
     expect(settings(tree).cats.map((cat: any) => cat.session.id)).toEqual(["first"]);
     expect(settings(tree).knownAgents.codex.hidden).toBe(true);
-    expect(settings(tree).onlineAgentKeys).toEqual(["t3", "codex"]);
+    expect(settings(tree).onlineAgentKeys).toEqual(["dsh", "codex"]);
     expect(tree.props.children[3].props.children).toBe(language === "zh-CN" ? "已隐藏 Codex，可在设置中恢复" : "Hidden Codex. Restore it in Settings.");
     expect(localStorage.setItem).toHaveBeenCalledWith("bosscat.knownAgents", expect.stringContaining('"hidden":true'));
     hooks.sessions = [hooks.sessions[0], { ...hooks.sessions[1], id: "new-codex-session" }];
@@ -319,7 +319,7 @@ describe("steady scale controls", () => {
     expect(invoke).toHaveBeenCalledExactlyOnceWith("set_window_size", { width: 360, height: 229 });
   });
   it("targets the second live cat from Settings and persists its provider character", () => {
-    hooks.sessions = [createCat("first", "t3").session, createCat("second", "codex").session];
+    hooks.sessions = [createCat("first", "dsh").session, createCat("second", "codex").session];
     let tree = openSettings();
     settings(tree).onSelect("second");
     tree = render();
