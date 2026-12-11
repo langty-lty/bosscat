@@ -6,6 +6,11 @@ import { AGENT_STATES, CHARACTER_IDS } from "../types/agent";
 import { translations } from "../i18n";
 
 describe("live session pills", () => {
+  it("forwards the drag-end callback to every cat canvas", () => {
+    const onDragEnd = vi.fn();
+    const stage = CatStage({ cats: [createCat("first"), createCat("second")], activeId: "first", language: "en", live: true, onDragEnd, onSelect: vi.fn(), onFocusSession: vi.fn() });
+    stage.props.children.forEach((desk: any) => expect(desk.props.children[0].props.onDragEnd).toBe(onDragEnd));
+  });
   it("opens settings for the right-clicked second desk and highlights only its target", () => {
     const onOpenSettings = vi.fn();
     const stage = CatStage({ cats: [createCat("first"), createCat("second")], activeId: "second", settingsOpen: true, language: "en", live: true, onOpenSettings, onSelect: vi.fn(), onFocusSession: vi.fn() });

@@ -25,7 +25,7 @@ export function SettingsPanel(props: Props) {
   const groups = [["mascots", t.characterGroups.mascots, MASCOT_CHARACTER_IDS], ["girls", t.characterGroups.girls, AI_GIRL_CHARACTER_IDS]] as const;
   const [newAgent, setNewAgent] = useState("");
   const online = new Set(props.onlineAgentKeys ?? []);
-  const agents = Object.values(props.knownAgents).sort((a, b) => Number(online.has(b.key)) - Number(online.has(a.key)) || b.lastSeen - a.lastSeen || a.name.localeCompare(b.name));
+  const agents = Object.values(props.knownAgents).sort((a, b) => Number(online.has(b.key)) - Number(online.has(a.key)) || a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
   const hiddenCount = agents.filter((agent) => agent.hidden).length;
   const active = props.cats?.find((cat) => cat.session.id === props.activeId) ?? props.cats?.[0];
   const activeKey = active ? getAgentKey(active.session) : "";

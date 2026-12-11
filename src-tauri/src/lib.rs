@@ -181,25 +181,26 @@ fn detect_dock_from_rect(
     area: &tauri::PhysicalRect<i32, u32>,
     threshold_px: i32,
 ) -> &'static str {
-    let close = |a: i64, b: i64| (a - b).abs() <= i64::from(threshold_px.max(0));
     let x = i64::from(position.x);
     let y = i64::from(position.y);
     let left = i64::from(area.position.x);
     let top = i64::from(area.position.y);
-    if close(x, left) {
-        "left"
-    } else if close(x + i64::from(size.width), left + i64::from(area.size.width)) {
-        "right"
-    } else if close(y, top) {
-        "top"
-    } else if close(
-        y + i64::from(size.height),
-        top + i64::from(area.size.height),
-    ) {
-        "bottom"
-    } else {
-        "free"
-    }
+    [
+        ("left", x - left),
+        (
+            "right",
+            left + i64::from(area.size.width) - x - i64::from(size.width),
+        ),
+        ("top", y - top),
+        (
+            "bottom",
+            top + i64::from(area.size.height) - y - i64::from(size.height),
+        ),
+    ]
+    .into_iter()
+    .filter(|(_, distance)| *distance <= i64::from(threshold_px.max(0)))
+    .min_by_key(|(_, distance)| *distance)
+    .map_or("free", |(edge, _)| edge)
 }
 
 #[tauri::command]
@@ -249,7 +250,7 @@ fn detect_dock_edge(window: WebviewWindow) -> Result<String, String> {
         position,
         size,
         monitor.work_area(),
-        (24.0 * monitor.scale_factor()).round() as i32,
+        (64.0 * monitor.scale_factor()).round() as i32,
     )
     .into())
 }
@@ -514,6 +515,40 @@ mod tests {
             detect_dock_from_rect(PhysicalPosition::new(-1880, 400), size, &area, 48),
             "left"
         );
+    }
+
+    #[test]
+    fn magnetic_detection_captures_over_edges_and_picks_the_nearest_corner() {
+        let area = PhysicalRect {
+            position: PhysicalPosition::new(0, 0),
+            size: PhysicalSize::new(1920, 1032),
+        };
+        let size = PhysicalSize::new(300, 280);
+        for (x, y, expected) in [
+            (-45, 300, "left"),
+            (-100, 300, "left"),
+            (1660, 300, "right"),
+            (1720, 300, "right"),
+            (800, -35, "top"),
+            (800, -100, "top"),
+            (800, 795, "bottom"),
+            (800, 852, "bottom"),
+            (64, 300, "left"),
+            (65, 300, "free"),
+            (800, 350, "free"),
+            (40, 20, "top"),
+            (-20, -45, "top"),
+            (1660, -35, "right"),
+            (1660, 795, "bottom"),
+            (-45, -45, "left"),
+            (1620, 0, "right"),
+        ] {
+            assert_eq!(
+                detect_dock_from_rect(PhysicalPosition::new(x, y), size, &area, 64),
+                expected,
+                "at ({x}, {y})"
+            );
+        }
     }
 
     #[test]

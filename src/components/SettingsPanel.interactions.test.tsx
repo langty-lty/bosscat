@@ -51,6 +51,14 @@ describe("settings interactions", () => {
     rows[1].props.children[1].props.onClick();
     expect(props.onKnownAgents).toHaveBeenLastCalledWith({ dsh: recognized.dsh });
   });
+  it("keeps recognized AIs in name order as lastSeen ticks, with online AIs first", () => {
+    const known = mergeKnownAgents({}, [{ key: "t3", name: "T3 Code" }, { key: "gemini", name: "Gemini" }, { key: "codex", name: "Codex" }]);
+    const order = () => panel({ knownAgents: known, onlineAgentKeys: ["t3", "gemini"] }).tree.props.children[2].props.children[5].props.children[1].props.children.map((row: any) => row.key);
+    for (const key of ["t3", "gemini", "t3"]) {
+      known[key].lastSeen += 1200;
+      expect(order()).toEqual(["gemini", "t3", "codex"]);
+    }
+  });
   it("adds arbitrary tools and ignores empty or unusable names", () => {
     const { props } = panel();
     const addForm = () => SettingsPanel(props).props.children[2].props.children[5].props.children[2].props;

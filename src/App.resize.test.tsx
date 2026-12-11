@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
-import { currentMonitor } from "@tauri-apps/api/window";
+import { currentMonitor, getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
 import { compactWindowSize } from "./preferences";
 import { DOCK_MODES } from "./types/agent";
@@ -57,6 +57,9 @@ function openSettings() {
   tree.props.children[0].props.children[0].props.children[0].props.onClick();
   return render();
 }
+function moveWindow() {
+  vi.mocked(listen).mock.calls.filter(([event]) => event === "tauri://move").at(-1)![1]({} as never);
+}
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -104,19 +107,66 @@ describe("steady scale controls", () => {
     expect(invoke).toHaveBeenLastCalledWith("snap_window_to_edge", { dock: "free", width: 420, height: 374 });
     expect(settings(tree).dock).toBe("free");
   });
-  it("debounces magnetic dragging and ignores programmatic moves and open panels", async () => {
+  it("debounces magnetic dragging, ignores programmatic moves, and snaps with Settings open", async () => {
     vi.mocked(invoke).mockImplementation(async (command) => command === "detect_dock_edge" ? "right" : undefined);
     let tree = render();
     await Promise.resolve();
-    const move = () => vi.mocked(listen).mock.calls.filter(([event]) => event === "tauri://move").at(-1)![1]({} as never);
-    move(); vi.advanceTimersByTime(240);
+    moveWindow(); vi.advanceTimersByTime(180);
     expect(invoke).not.toHaveBeenCalledWith("detect_dock_edge");
-    vi.advanceTimersByTime(650); move(); vi.advanceTimersByTime(180); move(); vi.advanceTimersByTime(239);
+    vi.advanceTimersByTime(650); moveWindow(); vi.advanceTimersByTime(100); moveWindow(); vi.advanceTimersByTime(179);
     expect(invoke).not.toHaveBeenCalledWith("detect_dock_edge");
     vi.advanceTimersByTime(1); await Promise.resolve(); tree = render();
     expect(tree.props.className).toContain("dock-right");
     expect(invoke).toHaveBeenCalledWith("snap_window_to_edge", expect.objectContaining({ dock: "right" }));
-    tree = openSettings(); vi.mocked(invoke).mockClear(); vi.advanceTimersByTime(900); move(); vi.advanceTimersByTime(240);
+    tree = openSettings(); vi.mocked(invoke).mockClear(); vi.advanceTimersByTime(900); moveWindow(); vi.advanceTimersByTime(180);
+    await Promise.resolve();
+    expect(invoke).toHaveBeenCalledWith("detect_dock_edge");
+    const compact = compactWindowSize(1, 1, "right");
+    expect(invoke).toHaveBeenCalledWith("snap_window_to_edge", { dock: "right", width: compact.width + 432, height: compact.height });
+  });
+  it("pulls an already right-docked window flush again after moving it off the edge", async () => {
+    vi.mocked(invoke).mockImplementation(async (command) => command === "detect_dock_edge" ? "right" : undefined);
+    let tree = openSettings();
+    settings(tree).onDock("right"); tree = render();
+    settings(tree).onClose(); render();
+    await Promise.resolve();
+    vi.advanceTimersByTime(900); vi.mocked(invoke).mockClear();
+    moveWindow(); vi.advanceTimersByTime(180); await Promise.resolve();
+    expect(invoke).toHaveBeenCalledWith("snap_window_to_edge", { ...compactWindowSize(1, 1, "right"), dock: "right" });
+    vi.mocked(invoke).mockClear();
+    moveWindow(); vi.advanceTimersByTime(180);
+    expect(invoke).not.toHaveBeenCalled();
+  });
+  it.each(["shell", "cat"])("settles the %s drag immediately on release", async (surface) => {
+    let release = () => {};
+    const startDragging = vi.fn(() => new Promise<void>((resolve) => { release = resolve; }));
+    vi.mocked(getCurrentWindow).mockReturnValue({ startDragging } as unknown as ReturnType<typeof getCurrentWindow>);
+    vi.mocked(invoke).mockImplementation(async (command) => command === "detect_dock_edge" ? "right" : undefined);
+    let tree = render(); await Promise.resolve(); vi.advanceTimersByTime(900);
+    const desk = tree.props.children[0];
+    if (surface === "shell") desk.props.onPointerDown({ button: 0, target: { closest: () => null } });
+    else {
+      // CatDeskCanvas calls this forwarded callback when its native drag resolves.
+      void startDragging().then(desk.props.children[1].props.onDragEnd);
+      expect(desk.props.children[1].props.onDragEnd).toEqual(expect.any(Function));
+    }
+    expect(invoke).not.toHaveBeenCalledWith("detect_dock_edge");
+    release(); await Promise.resolve(); await Promise.resolve(); tree = render();
+    expect(invoke).toHaveBeenCalledWith("detect_dock_edge");
+    expect(tree.props.className).toContain("dock-right");
+    expect(invoke).toHaveBeenCalledWith("snap_window_to_edge", expect.objectContaining({ dock: "right" }));
+  });
+  it.each(["slider", "wheel", "report"])("skips magnetic dragging during %s interaction", async (interaction) => {
+    let tree = openSettings();
+    await Promise.resolve(); vi.advanceTimersByTime(900);
+    if (interaction === "slider") { settings(tree).onScaleDragStart(); tree = render(); }
+    if (interaction === "wheel") {
+      surface.dispatchEvent(Object.assign(new Event("wheel", { cancelable: true }), { ctrlKey: true, deltaY: 10, deltaMode: 0 }));
+      tree = render();
+    }
+    if (interaction === "report") { tree.props.children[0].props.children[0].props.children[1].props.onClick(); tree = render(); }
+    vi.mocked(invoke).mockClear();
+    await tree.props.children[0].props.children[1].props.onDragEnd();
     expect(invoke).not.toHaveBeenCalledWith("detect_dock_edge");
   });
   it("registers installed tools at startup and remembers a live AI across new sessions", async () => {

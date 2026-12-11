@@ -30,6 +30,17 @@ describe("direct cat dragging", () => {
     wrapper.props.onPointerDown({ button, target: { closest: () => interactive ? {} : null } } as unknown as PointerEvent<HTMLDivElement>);
     expect(startDragging).toHaveBeenCalledTimes(expected ? 1 : 0);
   });
+  it("notifies App as soon as the native drag finishes", async () => {
+    let release = () => {};
+    vi.mocked(isTauri).mockReturnValue(true);
+    vi.mocked(getCurrentWindow).mockReturnValue({ startDragging: () => new Promise<void>((resolve) => { release = resolve; }) } as unknown as ReturnType<typeof getCurrentWindow>);
+    const onDragEnd = vi.fn();
+    const wrapper = CatDeskCanvas({ ...createCat("drag"), language: "en", onFocusSession: vi.fn(), onDragEnd });
+    wrapper.props.onPointerDown({ button: 0, target: { closest: () => null } } as unknown as PointerEvent<HTMLDivElement>);
+    expect(onDragEnd).not.toHaveBeenCalled();
+    release(); await Promise.resolve();
+    expect(onDragEnd).toHaveBeenCalledOnce();
+  });
 });
 
 describe("sharp scaled rendering", () => {

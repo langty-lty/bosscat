@@ -142,22 +142,30 @@ export default function App() {
     return () => { disposed = true; unlisteners.forEach((cleanup) => cleanup()); };
   }, [notify, t]);
 
+  const settleDockAfterDrag = useCallback(async () => {
+    if (!isTauri() || reportOpen || scaleDragging || wheelScaling || Date.now() < ignoreMoveUntil.current) return;
+    try {
+      const edge = await invoke<DockMode>("detect_dock_edge");
+      if (Date.now() < ignoreMoveUntil.current) return;
+      if (edge !== dock) setDock(edge);
+      else if (edge !== "free") {
+        ignoreMoveUntil.current = Date.now() + 650;
+        const size = lastSentSize.current ?? compactWindowSize(renderedScale, cats.length, dock);
+        await invoke("snap_window_to_edge", { ...size, dock: edge });
+      }
+    } catch (error) { notify(`${t.windowFailed}: ${String(error)}`); }
+  }, [dock, reportOpen, scaleDragging, wheelScaling, renderedScale, cats.length, notify, t]);
+
   useEffect(() => {
     if (!isTauri()) return;
     let disposed = false;
     let timer = 0;
     const cleanup = listen("tauri://move", () => {
       window.clearTimeout(timer);
-      if (settingsOpen || reportOpen || Date.now() < ignoreMoveUntil.current) return;
-      timer = window.setTimeout(() => {
-        if (Date.now() < ignoreMoveUntil.current) return;
-        void invoke<DockMode>("detect_dock_edge").then((edge) => {
-          if (!disposed && Date.now() >= ignoreMoveUntil.current && edge !== dock) setDock(edge);
-        }).catch((error: unknown) => { if (!disposed) notify(`${t.windowFailed}: ${String(error)}`); });
-      }, 240);
+      if (!disposed) timer = window.setTimeout(() => void settleDockAfterDrag(), 180);
     }).catch((error: unknown) => { if (!disposed) notify(`${t.trayFailed}: ${String(error)}`); return () => {}; });
     return () => { disposed = true; window.clearTimeout(timer); void cleanup.then((unlisten) => unlisten()).catch(() => {}); };
-  }, [dock, settingsOpen, reportOpen, notify, t]);
+  }, [settleDockAfterDrag, notify, t]);
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -271,13 +279,13 @@ export default function App() {
   return <main ref={app} style={{ "--canvas-width": `${Math.round(deskCanvasSize(dock).width * renderedScale)}px`, "--compact-height": `${compactWindowSize(renderedScale, cats.length, dock).height}px` } as CSSProperties} className={`boss-app dock-${dock}${settingsOpen || reportOpen ? " panel-open" : ""}`}>
     <div className="desk-shell" ref={desk} onContextMenu={(event) => { event.preventDefault(); setReportOpen(false); setSettingsOpen((current) => !current); }} onPointerDown={(event) => {
       if (event.button !== 0 || (event.target as Element).closest(".cat-canvas-wrap, button") || !isTauri()) return;
-      void getCurrentWindow().startDragging().catch((error: unknown) => notify(`${t.windowFailed}: ${String(error)}`));
+      void getCurrentWindow().startDragging().then(settleDockAfterDrag).catch((error: unknown) => notify(`${t.windowFailed}: ${String(error)}`));
     }}>
       <nav className="mini-toolbar" aria-label={t.controls}>
         <button aria-label={t.settings} aria-pressed={settingsOpen} onClick={() => { setReportOpen(false); setSettingsOpen(!settingsOpen); }} title={t.settings}>⚙</button>
         <button aria-label={t.report} aria-pressed={reportOpen} onClick={() => { setSettingsOpen(false); setReportOpen(!reportOpen); }} title={t.reportTitle}>📊</button>
       </nav>
-      <CatStage language={language} live={!reel} scale={renderedScale} dock={dock} cats={cats} idleDetail={!reel && live.sessions.length > 0 ? cats[0].session.detail : undefined} activeId={active.session.id} settingsOpen={settingsOpen} onSelect={setActiveId} onOpenSettings={(id) => { setActiveId(id); setReportOpen(false); setSettingsOpen(true); }} onFocusSession={(session) => void focusSession(session)} />
+      <CatStage language={language} live={!reel} scale={renderedScale} dock={dock} cats={cats} idleDetail={!reel && live.sessions.length > 0 ? cats[0].session.detail : undefined} activeId={active.session.id} settingsOpen={settingsOpen} onDragEnd={settleDockAfterDrag} onSelect={setActiveId} onOpenSettings={(id) => { setActiveId(id); setReportOpen(false); setSettingsOpen(true); }} onFocusSession={(session) => void focusSession(session)} />
     </div>
     {settingsOpen && <SettingsPanel language={language} scale={scale} dock={dock} onDock={updateDock} character={active.character} skin={active.skin} knownAgents={knownAgents} cats={cats} activeId={active.session.id} onSelect={setActiveId} sound={sound} pinned={alwaysOnTop} windowBusy={windowBusy} reel={reel} hookInfo={live.info} liveError={live.error}
       onScale={(value) => { setWheelScaling(false); if (scaleDragging) startScaleDrag(); setScale(clampScale(value)); }} onScaleDragStart={startScaleDrag} onScaleDragEnd={endScaleDrag} onCharacter={updateCharacter} onSkin={updateSkin} onKnownAgents={setKnownAgents} onToggleHidden={toggleHidden} onlineAgentKeys={live.sessions.map(getAgentKey)}

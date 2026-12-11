@@ -470,6 +470,7 @@ impl SessionHub {
                 .then(a.id.cmp(&b.id))
         });
         list.truncate(4);
+        list.sort_by(|a, b| a.provider.cmp(&b.provider).then(a.id.cmp(&b.id)));
         list
     }
     pub fn save(&mut self, force: bool) {
@@ -871,6 +872,84 @@ mod tests {
         let _ = fs::remove_file(path);
     }
     #[test]
+    fn desk_seats_stay_stable_when_timestamps_and_states_change() {
+        let path = std::env::temp_dir().join(format!("bosscat-stable-seats-{}.json", now_ms()));
+        let mut hub = SessionHub::new(path.clone());
+        for (id, now) in [("a", 1000), ("b", 2000), ("c", 3000)] {
+            hub.update(
+                IncomingEvent {
+                    id: id.into(),
+                    provider: "codex".into(),
+                    state: "coding".into(),
+                    ..Default::default()
+                },
+                Source::Hook,
+                now,
+            )
+            .unwrap();
+        }
+        assert_eq!(
+            hub.list().iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
+            ["a", "b", "c"]
+        );
+        for (id, state, now) in [("a", "coding", 4000), ("c", "waiting", 5000)] {
+            hub.update(
+                IncomingEvent {
+                    id: id.into(),
+                    provider: "codex".into(),
+                    state: state.into(),
+                    ..Default::default()
+                },
+                Source::Hook,
+                now,
+            )
+            .unwrap();
+            assert_eq!(
+                hub.list().iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
+                ["a", "b", "c"]
+            );
+        }
+        let _ = fs::remove_file(path);
+    }
+
+    #[test]
+    fn desk_selection_still_prefers_recent_sessions_before_assigning_seats() {
+        let path = std::env::temp_dir().join(format!("bosscat-seat-selection-{}.json", now_ms()));
+        let mut hub = SessionHub::new(path.clone());
+        for (id, now) in [
+            ("a", 1000),
+            ("b", 2000),
+            ("c", 3000),
+            ("d", 4000),
+            ("e", 5000),
+            ("a", 6000),
+        ] {
+            hub.update(
+                IncomingEvent {
+                    id: id.into(),
+                    provider: "codex".into(),
+                    state: "coding".into(),
+                    ..Default::default()
+                },
+                Source::Hook,
+                now,
+            )
+            .unwrap();
+            if now >= 5000 {
+                assert_eq!(
+                    hub.list().iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
+                    if now == 5000 {
+                        ["b", "c", "d", "e"]
+                    } else {
+                        ["a", "c", "d", "e"]
+                    }
+                );
+            }
+        }
+        let _ = fs::remove_file(path);
+    }
+
+    #[test]
     fn priority_decay_privacy_and_source_precedence() {
         let path = std::env::temp_dir().join(format!("bosscat-hub-{}.json", now_ms()));
         let mut hub = SessionHub::new(path.clone());
@@ -896,7 +975,7 @@ mod tests {
         }
         assert_eq!(
             hub.list().iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
-            ["b", "c", "a", "d"]
+            ["a", "b", "c", "d"]
         );
         hub.update(
             IncomingEvent {
@@ -909,8 +988,9 @@ mod tests {
             2000,
         )
         .unwrap();
-        assert_eq!(hub.list()[0].state, "waiting");
-        assert_eq!(hub.list()[0].name.chars().count(), 96);
+        let waiting = hub.list().into_iter().find(|s| s.id == "b").unwrap();
+        assert_eq!(waiting.state, "waiting");
+        assert_eq!(waiting.name.chars().count(), 96);
         hub.tick(40_000);
         assert_eq!(hub.stats.total_active_seconds, 70);
         assert!(hub
