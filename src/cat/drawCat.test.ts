@@ -1,21 +1,24 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { drawCat } from "./drawCat";
-import { getSkin } from "./skins";
+import { getSkin, SKIN_IDS } from "./skins";
 import { createCat } from "../demo/scenarios";
 import type { Language } from "../i18n";
 import { AGENT_STATES, CHARACTER_IDS } from "../types/agent";
 import { getCharacterSkin } from "./characters";
 
+beforeEach(() => vi.stubGlobal("Path2D", class { constructor(public path: string) {} }));
+afterEach(() => vi.unstubAllGlobals());
+
 describe("canvas speech localization", () => {
   it.each(CHARACTER_IDS)("renders every state of %s with balanced context saves", (character) => {
-    for (const state of AGENT_STATES) {
+    for (const state of AGENT_STATES) for (const skin of SKIN_IDS) {
       const calls = new Map<string, ReturnType<typeof vi.fn>>();
       const context = new Proxy({}, { get: (_, key) => {
         if (key === "createLinearGradient" || key === "createRadialGradient") return () => ({ addColorStop: vi.fn() });
         const name = String(key); if (!calls.has(name)) calls.set(name, vi.fn()); return calls.get(name);
       } }) as CanvasRenderingContext2D;
       const { session } = createCat("state", "codex", state, 0.95, character);
-      drawCat(context, session, getCharacterSkin(character, "tuxedo"), 2.4, { particles: [], state, enteredAt: 0, lastSpawn: 0 }, false, "zh-CN", character);
+      drawCat(context, session, getCharacterSkin(character, skin), 2.4, { particles: [], state, enteredAt: 0, lastSpawn: 0 }, false, "zh-CN", character);
       expect(calls.get("save")?.mock.calls.length).toBe(calls.get("restore")?.mock.calls.length);
       if (state === "waiting") expect(calls.get("fillText")?.mock.calls.some(([value]) => value === "老板，等你拍板！")).toBe(true);
     }

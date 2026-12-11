@@ -20,7 +20,7 @@ BossCat is a transparent, always-on-top desktop companion for Codex, Claude Code
 
 ![Four animated BossCat characters at their desks](docs/assets/characters-showcase.png)
 
-Choose **Cast** to switch your selected desk between **Cyber Cat**, **Overtime Cat**, **Deep Whale**, and **Milk Dragon**, an original butter-yellow chibi dragon. Overtime Cat brings a headband, tired eyes, warm lamp, and coffee tower; Deep Whale types with flippers and a playful fountain; Milk Dragon wags a spiked tail and puffs warm sparks. Each character has four fur/palette options, its own state animations, and a place on your report card. The default cast is remembered locally; live sessions can each keep their own character.
+Choose **Cast** to switch your selected desk between **Cyber Cat**, **Overtime Cat**, **Whale Maid**, and **Milk Dragon**. Overtime Cat brings a headband, tired eyes, warm lamp, and coffee tower; Whale Maid has ocean-blue wavy hair, whale-fin ears, a lace headband, and a navy apron dress; Milk Dragon has a smooth golden pear-shaped body, mint-green eye rings, a cream belly, and dark typing paws. Each character has four fur/palette options, its own state animations, and a place on your report card. The default cast is remembered locally; live sessions can each keep their own character.
 
 | Cat state | What's happening on the desk |
 | --- | --- |

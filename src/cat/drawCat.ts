@@ -4,6 +4,7 @@ import { clampIntensity } from "../types/agent";
 import type { CatSkin } from "./skins";
 import { providerThemes } from "./skins";
 import { drawCharacterBody, drawOvertimeDesk } from "./drawCharacter";
+import { drawCreatureHand } from "./drawCreature";
 
 export const CAT_WIDTH = 300;
 export const CAT_HEIGHT = 280;
@@ -198,11 +199,14 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
     if (state === "error") { x = 150 + side * 55; y = 100 + Math.abs(Math.sin(t * 10)) * 8; }
     if (state === "done") { x = 150 + side * 65; y = 115 + bounce; }
     if (state === "waiting" && side === 1) { x = 214; y = 118 + Math.sin(t * 9) * 8; }
-    line([[150 + side * 31, 155 + bounce], [x, y]], skin.shade, 17);
+    if (!creature) line([[150 + side * 31, 155 + bounce], [x, y]], skin.shade, 17);
     if (typing) for (let i = 3; i > 0; i--) ellipse(x, y - i * 7, 13, 8, `${skin.muzzle}${i === 3 ? "15" : i === 2 ? "30" : "55"}`);
-    ctx.save(); ctx.translate(x, y); ctx.rotate(character === "whale" ? side * -0.45 : 0);
-    ellipse(0, 0, character === "whale" ? 11 : 14, character === "whale" ? 22 : 10, skin.fur, ink);
-    ellipse(0, 3, 8, character === "whale" ? 12 : 4, skin.muzzle); ctx.restore();
+    if (creature) drawCreatureHand(ctx, character === "whale", skin, side, x, y, bounce);
+    else {
+      ctx.save(); ctx.translate(x, y);
+      ellipse(0, 0, 14, 10, skin.fur, ink);
+      ellipse(0, 3, 8, 4, skin.muzzle); ctx.restore();
+    }
     if (state === "waiting" && side === 1) {
       ctx.save(); ctx.translate(x, y); ctx.rotate(Math.sin(t * 9) * 0.15);
       line([[0, 4], [0, -46]], "#ffe4e9", 3);
@@ -211,7 +215,7 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
   }
 
   // Laptop lid, glowing provider emblem, and terminal inspection pass.
-  ctx.save(); ctx.translate(161, 182); ctx.rotate(0.045);
+  ctx.save(); ctx.translate(creature ? 196 : 161, creature ? 194 : 182); ctx.rotate(0.045);
   rect(-30, -35, 76, 44, 6, "#111b2e", "#53617b");
   rect(-26, -31, 68, 35, 3, "#1d2c46");
   glow(8, -14, 38, 24, `${accent}35`);

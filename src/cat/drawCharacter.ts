@@ -1,6 +1,7 @@
 import type { AgentState, CharacterId } from "../types/agent";
 import type { Language } from "../i18n";
 import type { CatSkin } from "./skins";
+import { drawCreatureBody } from "./drawCreature";
 
 // All effects have fixed, small loop bounds; no offscreen images or per-frame asset loads.
 export function drawCharacterBody(ctx: CanvasRenderingContext2D, character: CharacterId, skin: CatSkin, state: AgentState, t: number, bounce: number, language: Language) {
@@ -58,96 +59,7 @@ export function drawCharacterBody(ctx: CanvasRenderingContext2D, character: Char
     ctx.restore(); return;
   }
 
-  const whale = character === "whale";
-  // The whale has a horizontal, forked fluke; the dragon a pointed, spiked tail.
-  ctx.save(); ctx.translate(199, 158); ctx.rotate(Math.sin(t * (typing ? 11 : 2.5)) * (typing ? 0.23 : 0.12));
-  ctx.beginPath(); ctx.moveTo(-9, 26);
-  if (whale) {
-    ctx.bezierCurveTo(45, 36, 51, 0, 49, -14); ctx.bezierCurveTo(21, -8, 25, -40, 37, -39);
-    ctx.quadraticCurveTo(53, -40, 57, -22); ctx.bezierCurveTo(64, -44, 91, -40, 87, -31);
-    ctx.quadraticCurveTo(78, -6, 59, -12); ctx.bezierCurveTo(71, 39, 29, 49, -9, 37);
-  } else {
-    ctx.bezierCurveTo(30, 27, 48, 19, 58, -15); ctx.bezierCurveTo(80, 26, 49, 51, -8, 41);
-  }
-  ctx.closePath(); ctx.fillStyle = skin.shade; ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 2; ctx.stroke();
-  if (!whale) for (let i = 0; i < 3; i++) {
-    ctx.save(); ctx.translate(22 + i * 13, 22 - i * 9); ctx.rotate(-0.5);
-    oval(0, -5, 5, 8, "#e89d48", true); ctx.restore();
-  }
-  ctx.restore();
-
-  const bodyGradient = ctx.createLinearGradient(90, 70, 200, 200);
-  bodyGradient.addColorStop(0, skin.fur); bodyGradient.addColorStop(1, skin.shade);
-  if (whale) {
-    ctx.beginPath(); ctx.ellipse(147, 128, 76, 67, 0, 0, Math.PI * 2); ctx.fillStyle = bodyGradient; ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 2.2; ctx.stroke();
-    oval(148, 159, 55, 36, skin.muzzle);
-    for (let i = 0; i < 3; i++) {
-      ctx.beginPath(); ctx.ellipse(148, 154 + i * 9, 42 - i * 5, 12, 0, 0.15, Math.PI - 0.15); ctx.strokeStyle = "#a9cadb"; ctx.lineWidth = 1.4; ctx.stroke();
-    }
-    oval(117, 78, 23, 6, "#ffffff29"); oval(150, 65, 7, 3, skin.shade);
-  } else {
-    ctx.beginPath(); ctx.moveTo(150, 109); ctx.bezierCurveTo(101, 108, 85, 167, 104, 190);
-    ctx.bezierCurveTo(119, 211, 183, 212, 199, 188); ctx.bezierCurveTo(216, 159, 192, 108, 150, 109);
-    ctx.fillStyle = bodyGradient; ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 2.2; ctx.stroke();
-    oval(150, 170, 33, 34, skin.muzzle);
-    for (let i = 0; i < 3; i++) stroke([[128, 161 + i * 11], [151, 164 + i * 11], [174, 161 + i * 11]], "#dec797", 1.4);
-    // Rounded horns and dorsal nubs, rather than ears or a familiar licensed outline.
-    for (const side of [-1, 1]) {
-      ctx.save(); ctx.translate(150 + side * 36, 65); ctx.rotate(side * 0.35);
-      oval(0, -13, 10, 17, "#e8a14d", true); oval(-3, -19, 3, 7, "#ffd79c"); ctx.restore();
-    }
-    for (let i = 0; i < 3; i++) oval(208 - i * 3, 135 + i * 12, 7, 7, "#e8a14d", true);
-    ctx.beginPath(); ctx.ellipse(150, 106, 62, 49, 0, 0, Math.PI * 2); ctx.fillStyle = bodyGradient; ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 2.2; ctx.stroke();
-    oval(132, 72, 19, 5, "#ffffff44");
-    oval(150, 126, 31, 22, skin.fur);
-    for (const x of [142, 158]) oval(x, 119, 2, 2, skin.shade);
-  }
-  for (const x of [105, 195]) oval(x, 125, whale ? 12 : 11, 7, "#ff9fb2aa");
-
-  for (const x of [123, 177]) {
-    if (state === "error") {
-      stroke([[x - 6, 99], [x + 6, 112]], ink, 3); stroke([[x + 6, 99], [x - 6, 112]], ink, 3);
-    } else if (state === "done" || (state === "idle" && Math.sin(t) > 0.7)) {
-      stroke([[x - 7, 109], [x, 103], [x + 7, 109]], ink, 3);
-    } else {
-      oval(x, 105, 9, state === "idle" ? 5 : 13, "#fffaf0"); oval(x + (state === "thinking" ? 2 : 0), 107, 6, state === "idle" ? 4 : 9, ink);
-      oval(x - 2, 102, 2.8, 3.5, "#fff"); oval(x + 3, 110, 1.5, 1.5, "#b4e9ff");
-      if (typing) stroke([[x - 8, 88], [x + 6, 92]], skin.shade, 3);
-    }
-  }
-  if (state === "waiting") oval(150, 133, 5, 6, ink);
-  else {
-    ctx.beginPath(); ctx.moveTo(131, 128); ctx.quadraticCurveTo(150, 139, 169, 128);
-    ctx.quadraticCurveTo(155, 153, 138, 139); ctx.closePath(); ctx.fillStyle = ink; ctx.fill();
-    oval(150, 141, 8, 3, "#f393a3");
-    if (!whale) { ctx.beginPath(); ctx.moveTo(158, 132); ctx.lineTo(165, 131); ctx.quadraticCurveTo(165, 145, 158, 132); ctx.fillStyle = "#fff"; ctx.fill(); }
-  }
-  if (whale && (typing || state === "done")) {
-    for (const side of [-1, 1]) {
-      ctx.beginPath(); ctx.moveTo(150, 62); ctx.bezierCurveTo(150 + side * 4, 14, 150 + side * 36, 19, 150 + side * 42, 44 + Math.sin(t * 5) * 4);
-      ctx.strokeStyle = "#8deaffbb"; ctx.lineWidth = 4; ctx.lineCap = "round"; ctx.stroke();
-      for (let i = 0; i < 4; i++) {
-        const p = (t * 1.4 + i / 4) % 1;
-        drop(150 + side * (23 + p * 32), 20 + p * p * 50, 2 + p, "#9beaffb0");
-      }
-    }
-  }
-  if (whale && state === "thinking") for (let i = 0; i < 4; i++) {
-    const rise = (t * 16 + i * 15) % 64;
-    ctx.save(); ctx.globalAlpha = 1 - rise / 70;
-    oval(150 + Math.sin(t + i) * 17, 58 - rise, 4 + i * 1.5, 4 + i * 1.5, "#9beaff28");
-    ctx.strokeStyle = "#b2eeff99"; ctx.lineWidth = 1; ctx.stroke(); oval(148 + Math.sin(t + i) * 17, 56 - rise, 1.5, 1.5, "#fff9"); ctx.restore();
-  }
-  if (state === "error") for (let i = 0; i < 5; i++) {
-    const rise = (t * 28 + i * 8) % 40;
-    ctx.save(); ctx.globalAlpha = (1 - rise / 40) * 0.6;
-    oval(whale ? 150 + Math.sin(i + t) * 10 : 150 + (i % 2 ? -1 : 1) * (10 + rise / 2), (whale ? 58 : 120) - rise, 5 + rise / 5, 5 + rise / 6, "#41465c"); ctx.restore();
-  }
-  if (!whale && typing) for (let i = 0; i < 6; i++) {
-    const p = (t * 2 + i / 6) % 1; const side = i % 2 ? -1 : 1;
-    ctx.save(); ctx.globalAlpha = 1 - p;
-    oval(150 + side * (57 + p * 26), 157 - p * 35, 2 + p * 3, 2 + p * 3, i % 3 ? "#ffc269" : "#ff8e60"); ctx.restore();
-  }
+  drawCreatureBody(ctx, character === "whale", skin, state, t);
   ctx.restore();
 }
 

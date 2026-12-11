@@ -18,6 +18,19 @@ export const skins: Record<CatSkinId, CatSkin> = {
 };
 
 export const SKIN_IDS = Object.keys(skins) as CatSkinId[];
+// Creature palettes reuse fur/patch/innerEar for crown or body, midtone, and accent.
+export const whalePalettes: Record<CatSkinId, Omit<CatSkin, "name" | "desk">> = {
+  tuxedo: { fur: "#2f4785", patch: "#466eb8", shade: "#242d4c", muzzle: "#ffe9df", innerEar: "#6ec4e8" },
+  calico: { fur: "#594268", patch: "#a36b8e", shade: "#303451", muzzle: "#ffeadf", innerEar: "#f3a594" },
+  "cyber-void": { fur: "#342654", patch: "#6861b0", shade: "#211c3b", muzzle: "#f4e5ef", innerEar: "#70d3eb" },
+  sakura: { fur: "#889cc9", patch: "#b7b6df", shade: "#56678f", muzzle: "#fff0e9", innerEar: "#f4c4df" },
+};
+export const dragonPalettes: Record<CatSkinId, Omit<CatSkin, "name" | "desk">> = {
+  tuxedo: { fur: "#ffd84d", patch: "#f5b623", shade: "#df9414", muzzle: "#f3e6d3", innerEar: "#8ed68c" },
+  calico: { fur: "#ffe09c", patch: "#f7b75f", shade: "#dc8c42", muzzle: "#fff0d9", innerEar: "#88cc94" },
+  "cyber-void": { fur: "#f5ef65", patch: "#e5c736", shade: "#ba8d29", muzzle: "#e6ddf5", innerEar: "#77dca5" },
+  sakura: { fur: "#ffe0d1", patch: "#f6b8b3", shade: "#d78d9f", muzzle: "#fff0df", innerEar: "#8ed6b0" },
+};
 export const providerThemes: Record<AgentProvider, { color: string; accessory: string }> = {
   codex: { color: "#63c9ff", accessory: "Cyber cap" },
   claude: { color: "#ef9a76", accessory: "Terracotta scarf" },
