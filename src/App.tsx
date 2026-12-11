@@ -5,6 +5,7 @@ import { soundEngine } from "./audio/soundEngine";
 import { SKIN_IDS } from "./cat/skins";
 import { CatStage } from "./components/CatStage";
 import { DemoConsole } from "./components/DemoConsole";
+import { BossReportModal } from "./components/BossReportModal";
 import { createCat, getPreset, getReelFrame, type DemoCat, type PresetId } from "./demo/scenarios";
 import { clampIntensity, PROVIDERS, type AgentSession, type CatSkinId } from "./types/agent";
 import { useLiveSessions } from "./hooks/useLiveSessions";
@@ -16,9 +17,11 @@ export default function App() {
   const [demoCats, setCats] = useState<DemoCat[]>(() => [createCat("cat-1")]);
   const [mode, setMode] = useState<"live" | "demo">(() => isTauri() ? "live" : "demo");
   const live = useLiveSessions();
-  const cats = mode === "live" ? liveCats(live.sessions, live.info?.port) : demoCats;
+  const [liveSkins, setLiveSkins] = useState<Record<string, CatSkinId>>({});
+  const cats = mode === "live" ? liveCats(live.sessions, live.info?.port).map((cat) => ({ ...cat, skin: liveSkins[cat.session.id] ?? cat.skin })) : demoCats;
   const [activeId, setActiveId] = useState("cat-1");
   const [consoleOpen, setConsoleOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
   const [alwaysOnTop, setAlwaysOnTop] = useState(true);
   const [windowBusy, setWindowBusy] = useState(false);
   const [sound, setSound] = useState(false);
@@ -48,11 +51,14 @@ export default function App() {
   useEffect(() => {
     if (!isTauri()) return;
     let disposed = false;
-    let unlisten: (() => void) | undefined;
-    void listen("open-demo-console", () => setConsoleOpen(true))
-      .then((cleanup) => { if (disposed) cleanup(); else unlisten = cleanup; })
+    const unlisteners: (() => void)[] = [];
+    void listen("open-demo-console", () => { setReportOpen(false); setConsoleOpen(true); })
+      .then((cleanup) => { if (disposed) cleanup(); else unlisteners.push(cleanup); })
       .catch((error: unknown) => notify(`Tray listener failed: ${String(error)}`));
-    return () => { disposed = true; unlisten?.(); };
+    void listen("open-boss-report", () => { setConsoleOpen(false); setReportOpen(true); })
+      .then((cleanup) => { if (disposed) cleanup(); else unlisteners.push(cleanup); })
+      .catch((error: unknown) => notify(`Tray listener failed: ${String(error)}`));
+    return () => { disposed = true; unlisteners.forEach((cleanup) => cleanup()); };
   }, [notify]);
 
   useEffect(() => {
@@ -62,19 +68,19 @@ export default function App() {
       window.clearTimeout(timer);
       timer = window.setTimeout(() => {
         const stage = app.current?.querySelector<HTMLElement>(".desk-shell");
-        const drawer = app.current?.querySelector<HTMLElement>(".demo-console");
+        const drawer = app.current?.querySelector<HTMLElement>(".demo-console, .boss-report");
         const contentHeight = Math.ceil((stage?.offsetHeight ?? 341) + (drawer ? drawer.offsetHeight + 12 : 0) + 32);
-        const width = Math.min(Math.max(consoleOpen ? 690 : 440, cats.length * 300 + 40), Math.max(320, window.screen.availWidth - 32));
+        const width = Math.min(Math.max(reportOpen ? 860 : consoleOpen ? 690 : 490, cats.length * 300 + 40), Math.max(320, window.screen.availWidth - 32));
         const height = Math.min(contentHeight, Math.max(360, window.screen.availHeight - 32));
         void invoke("set_window_size", { width, height })
           .catch((error: unknown) => notify(`Could not resize the window: ${String(error)}`));
       }, 80);
     };
     const observer = new ResizeObserver(resize);
-    app.current?.querySelectorAll(".desk-shell, .demo-console").forEach((element) => observer.observe(element));
+    app.current?.querySelectorAll(".desk-shell, .demo-console, .boss-report").forEach((element) => observer.observe(element));
     resize();
     return () => { observer.disconnect(); window.clearTimeout(timer); };
-  }, [cats.length, consoleOpen, notify]);
+  }, [cats.length, consoleOpen, reportOpen, notify]);
 
   useEffect(() => {
     if (!reel) return;
@@ -97,7 +103,7 @@ export default function App() {
   }
 
   function updateSkin(skin: CatSkinId) {
-    setMode("demo");
+    if (mode === "live") { setLiveSkins((current) => ({ ...current, [active.session.id]: skin })); return; }
     setReel(false);
     setCats(cats.map((cat) => cat.session.id === active.session.id ? { ...cat, skin } : cat));
   }
@@ -128,11 +134,12 @@ export default function App() {
   }
 
   const active = cats.find((cat) => cat.session.id === activeId) || cats[0];
-  return <main ref={app} className={`boss-app${consoleOpen ? " console-open" : ""}`}>
+  return <main ref={app} className={`boss-app${consoleOpen || reportOpen ? " console-open" : ""}`}>
     <div className="desk-shell">
       <nav className="mini-toolbar" aria-label="BossCat controls">
         <span className="drag-grip" data-tauri-drag-region title="Drag BossCat"><span data-tauri-drag-region>⠿</span> BossCat</span>
-        <button aria-pressed={consoleOpen} onClick={() => setConsoleOpen(!consoleOpen)} title="Director / Demo Sandbox">Director</button>
+        <button aria-pressed={consoleOpen} onClick={() => { setReportOpen(false); setConsoleOpen(!consoleOpen); }} title="Director / Demo Sandbox">Director</button>
+        <button aria-pressed={reportOpen} onClick={() => { setConsoleOpen(false); setReportOpen(!reportOpen); }} title="Daily Boss Report Card">Report</button>
         <button className={`mode-badge ${mode}`} aria-pressed={mode === "live"} onClick={() => { setReel(false); setMode(mode === "live" ? "demo" : "live"); }} title="Switch Live / Demo">{mode === "live" ? <><i />Live {live.sessions.length}</> : "Demo"}</button>
         <button onClick={() => updateSkin(SKIN_IDS[(SKIN_IDS.indexOf(active.skin) + 1) % SKIN_IDS.length])} title="Cycle selected cat fur">Fur</button>
         <button aria-label={sound ? "Mute sound" : "Enable sound"} aria-pressed={sound} onClick={() => void toggleSound()}>{sound ? "♫" : "♪"}</button>
@@ -144,6 +151,7 @@ export default function App() {
     {consoleOpen && <DemoConsole cats={cats} activeId={active.session.id} mode={mode} hookInfo={live.info} liveError={live.error} onNotify={notify} reel={reel} progress={reelInfo.progress} cue={reelInfo.cue} sound={sound} onSelect={setActiveId} onPreset={preset} onReel={() => { setMode("demo"); setReel(!reel); }} onUpdate={updateActive} onSkin={updateSkin} onSound={() => void toggleSound()} onClose={() => setConsoleOpen(false)}
       onAdd={() => { setMode("demo"); setReel(false); if (cats.length >= 4) return; const cat = createCat(`added-${nextId.current++}`, PROVIDERS[cats.length]); setCats([...cats, cat]); setActiveId(cat.session.id); }}
       onRemove={() => { setMode("demo"); setReel(false); if (cats.length <= 1) return; const remaining = cats.filter((cat) => cat.session.id !== active.session.id); setCats(remaining); setActiveId(remaining[0].session.id); }} />}
+    {reportOpen && <BossReportModal skin={active.skin} demo={mode === "demo"} onSkin={updateSkin} onClose={() => setReportOpen(false)} onNotify={notify} />}
     {toast && <div className="toast" role="status">{toast}</div>}
   </main>;
 }

@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="440" viewBox="0 0 1280 440" fill="none" role="img" aria-labelledby="title desc">
+  <title id="title">BossCat</title>
+  <desc id="desc">You sip coffee. Your AI cats smash the keyboard. An amber-eyed cyber cat at a glowing keyboard, with coffee and a terminal.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1280" y2="440" gradientUnits="userSpaceOnUse"><stop stop-color="#17120f"/><stop offset="1" stop-color="#10131d"/></linearGradient>
+    <radialGradient id="halo"><stop stop-color="#f8b44b" stop-opacity=".2"/><stop offset="1" stop-color="#f8b44b" stop-opacity="0"/></radialGradient>
+    <linearGradient id="fur" x1="870" y1="130" x2="1020" y2="295" gradientUnits="userSpaceOnUse"><stop stop-color="#41495d"/><stop offset="1" stop-color="#252a3d"/></linearGradient>
+    <linearGradient id="keys" x1="826" y1="330" x2="1102" y2="330" gradientUnits="userSpaceOnUse"><stop stop-color="#63c9ff"/><stop offset=".5" stop-color="#bd9aff"/><stop offset="1" stop-color="#ffc875"/></linearGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" stroke="#d1b087" stroke-opacity=".065"/></pattern>
+    <pattern id="keyboard" width="19" height="13" patternUnits="userSpaceOnUse"><rect x="2" y="2" width="14" height="7" rx="2" fill="#c6d8ed" fill-opacity=".55"/></pattern>
+  </defs>
+  <rect width="1280" height="440" rx="26" fill="url(#bg)"/>
+  <rect width="1280" height="440" rx="26" fill="url(#grid)"/>
+  <ellipse cx="980" cy="205" rx="335" ry="265" fill="url(#halo)"/>
+  <rect x="20.5" y="20.5" width="1239" height="399" rx="20" stroke="#ffc875" stroke-opacity=".18"/>
+  <g font-family="Segoe UI, Arial, sans-serif">
+    <rect x="68" y="75" width="212" height="29" rx="14.5" fill="#ffc875" fill-opacity=".08" stroke="#ffc875" stroke-opacity=".35"/>
+    <circle cx="85" cy="90" r="3.5" fill="#85f1ca"/><text x="98" y="95" fill="#ddc7a6" font-size="13">Your AI's tiny desk crew</text>
+    <text x="64" y="213" fill="#fff0db" font-size="100" font-weight="750" letter-spacing="-5">BossCat<tspan fill="#ffc875">.</tspan></text>
+    <text x="69" y="267" fill="#fff0db" font-size="25" font-weight="600">You sip coffee.</text>
+    <text x="69" y="303" fill="#fff0db" font-size="25" font-weight="600">Your AI cats smash the keyboard.</text>
+    <text x="69" y="369" fill="#ab9f90" font-size="15">Local-first. Open source. Paid in head pats.</text>
+  </g>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <path d="M1027 279C1145 300 1154 203 1111 201" stroke="#252a3d" stroke-width="31"/><path d="M1027 279C1145 300 1154 203 1111 201" stroke="#41495d" stroke-width="20"/>
+    <rect x="904" y="226" width="118" height="101" rx="38" fill="#242b3e" stroke="#586277" stroke-width="2"/>
+    <ellipse cx="958" cy="263" rx="57" ry="60" fill="url(#fur)"/>
+    <ellipse cx="957" cy="273" rx="35" ry="40" fill="#e6e6e9"/>
+    <path d="M878 167L876 83 931 117M982 117L1038 82 1035 172" fill="url(#fur)" stroke="#171b28" stroke-width="4"/>
+    <path d="M889 139L886 102 916 123M999 122L1029 101 1025 140" fill="#b9909b"/>
+    <ellipse cx="957" cy="173" rx="85" ry="65" fill="url(#fur)" stroke="#171b28" stroke-width="4"/>
+    <path d="M945 111L939 132 955 123 970 135 965 111" fill="#262b3c"/>
+    <ellipse cx="957" cy="201" rx="43" ry="26" fill="#ebe9e6"/>
+    <rect x="894" y="151" width="52" height="34" rx="11" fill="#111824" stroke="#ffc875" stroke-width="3"/>
+    <rect x="968" y="151" width="52" height="34" rx="11" fill="#111824" stroke="#ffc875" stroke-width="3"/>
+    <path d="M946 160H968M903 172L921 157M977 172L995 157" stroke="#ffc875" stroke-width="3"/>
+    <path d="M951 194H964L957 201Z" fill="#bf909d"/>
+    <path d="M957 202L950 209 943 205M957 202L964 209 971 205" stroke="#252a3d" stroke-width="2.5"/>
+    <path d="M910 204L872 197M910 213L873 219M1004 204L1041 197M1004 213L1043 219" stroke="#ccd0db" stroke-width="2"/>
+    <path d="M913 124L904 95 928 108 954 81 977 108 1006 95 998 124Z" fill="#ffc875" stroke="#b07e3e" stroke-width="2"/>
+    <path d="M783 306H1131L1160 355H752Z" fill="#272b3d" stroke="#5b5d6d" stroke-width="2"/>
+    <path d="M752 355H1160L1157 368H755Z" fill="#181c2a" stroke="#414859"/>
+    <path d="M764 361H1148" stroke="url(#keys)" stroke-width="3"/>
+    <path d="M783 370L778 396M1130 370L1136 396" stroke="#292c3e" stroke-width="10"/>
+    <rect x="841" y="313" width="239" height="31" rx="5" fill="#141a26" stroke="#6b7589"/>
+    <rect x="845" y="316" width="229" height="24" rx="3" fill="url(#keyboard)"/>
+    <path d="M918 263L900 311M995 263L1024 308" stroke="#2b3043" stroke-width="25"/>
+    <ellipse cx="899" cy="314" rx="22" ry="14" fill="#cdd0d9" stroke="#1c2233" stroke-width="3"/>
+    <ellipse cx="1024" cy="310" rx="22" ry="14" fill="#cdd0d9" stroke="#1c2233" stroke-width="3"/>
+    <rect x="919" y="254" width="101" height="63" rx="8" fill="#1b2538" stroke="#75849b" stroke-width="2"/>
+    <path d="M944 276L935 284 944 292M991 276L1000 284 991 292M973 273L964 296" stroke="#ffc875" stroke-width="3"/>
+    <path d="M912 319H1028" stroke="#8994a5" stroke-width="4"/>
+    <ellipse cx="806" cy="322" rx="22" ry="6" fill="#55505a"/>
+    <path d="M819 298C841 291 841 321 819 317" stroke="#ddd4c9" stroke-width="5"/>
+    <rect x="788" y="292" width="34" height="29" rx="7" fill="#eee5d8"/><ellipse cx="805" cy="293" rx="16" ry="5" fill="#7e5946"/>
+    <path d="M798 277C786 262 810 258 799 244M810 279C800 267 821 258 812 245" stroke="#d8c7b0" stroke-opacity=".6" stroke-width="2"/>
+    <path d="M864 281L858 266M1058 279L1067 266M872 299L855 292M1053 297L1072 291" stroke="#ffc875" stroke-width="3"/>
+  </g>
+</svg>

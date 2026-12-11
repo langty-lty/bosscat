@@ -1,0 +1,46 @@
+import { describe, expect, it } from "vitest";
+import { BOSS_RANKS, estimatePerks, formatCount, formatDuration, getBossRank, getProviderShares, hasActivity, SAMPLE_BOSS_STATS } from "./bossRank";
+
+const empty = { ...SAMPLE_BOSS_STATS, totalActiveSeconds: 0, totalTokens: 0, totalLinesChanged: 0, totalToolCalls: 0, errorCount: 0, waitingCount: 0, providerSeconds: {} };
+
+describe("daily boss ranks", () => {
+  it("progresses at each activity boundary in both languages", () => {
+    BOSS_RANKS.forEach((rank, i) => {
+      const stats = { ...empty, totalActiveSeconds: rank.seconds };
+      expect(getBossRank(stats)).toEqual({ level: i + 1, title: rank.en });
+      expect(getBossRank(stats, "zh-CN").title).toBe(rank["zh-CN"]);
+      if (i) expect(getBossRank({ ...stats, totalActiveSeconds: rank.seconds - 1 }).level).toBe(i);
+    });
+    expect(getBossRank(SAMPLE_BOSS_STATS).level).toBe(5);
+  });
+
+  it("formats durations and counts naturally in English and Chinese", () => {
+    expect(formatDuration(23040)).toBe("6h 24m");
+    expect(formatDuration(23040, "zh-CN")).toBe("6小时 24分");
+    expect(formatDuration(90)).toBe("1m");
+    expect(formatDuration(30, "zh-CN")).toBe("30秒");
+    expect(formatCount(486200)).toBe("486.2K");
+    expect(formatCount(486200, "zh-CN")).toBe("48.6万");
+    expect(estimatePerks(SAMPLE_BOSS_STATS)).toEqual({ coffeeCups: 19, timeSavedSeconds: 23040 });
+  });
+
+  it("rounds provider shares to 100 and folds unknown providers into Custom", () => {
+    expect(getProviderShares(SAMPLE_BOSS_STATS).map((share) => share.percent)).toEqual([42, 30, 12, 8, 6, 2]);
+    const thirds = getProviderShares({ ...empty, providerSeconds: { codex: 1, claude: 1, future: 1, cursor: -4, t3: NaN } });
+    expect(thirds.reduce((sum, share) => sum + share.percent, 0)).toBe(100);
+    expect(thirds.find((share) => share.provider === "custom")?.seconds).toBe(1);
+    expect(thirds.map((share) => share.percent)).toEqual([34, 33, 0, 0, 0, 33]);
+  });
+
+  it("handles zero and malformed numeric stats without inventing activity", () => {
+    expect(hasActivity(empty)).toBe(false);
+    expect(hasActivity({ ...empty, waitingCount: 1 })).toBe(true);
+    expect(getBossRank(empty).level).toBe(1);
+    expect(getProviderShares(empty).every((share) => share.percent === 0)).toBe(true);
+    for (const value of [-1, NaN, Infinity]) {
+      expect(formatDuration(value)).toBe("0s");
+      expect(formatCount(value)).toBe("0");
+      expect(estimatePerks({ ...empty, totalActiveSeconds: value }).coffeeCups).toBe(0);
+    }
+  });
+});

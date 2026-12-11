@@ -1,107 +1,156 @@
-# BossCat
+<p align="center"><img src="docs/assets/banner.svg" alt="BossCat — You sip coffee. Your AI cats smash the keyboard." width="100%" /></p>
 
-An animated AI desk crew built with Tauri v2, React 19, TypeScript, Vite 7, and Tailwind CSS 4.
+<p align="center">
+  <img src="https://img.shields.io/badge/Tauri-v2-24c8db?style=flat-square" alt="Tauri v2" />
+  <img src="https://img.shields.io/badge/Rust-stable-dea584?style=flat-square" alt="Rust stable" />
+  <img src="https://img.shields.io/badge/React-19-61dafb?style=flat-square" alt="React 19" />
+  <img src="https://img.shields.io/badge/TypeScript-strict-3178c6?style=flat-square" alt="TypeScript strict" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-ffc875?style=flat-square" alt="MIT License" /></a>
+  <img src="https://img.shields.io/badge/100%25-Local-85f1ca?style=flat-square" alt="100% Local" />
+</p>
+<p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a></p>
 
-## Development
+**KuroCat types when you type. BossCat types when your AI agents type.**
 
-Install Node.js, Rust stable, and the [Tauri Windows prerequisites](https://v2.tauri.app/start/prerequisites/), then open a fresh terminal:
+You're the boss now. Your tiny desk crew thinks, types, runs tools, waves for approval, and celebrates a finished turn. You get the coffee.
 
-```powershell
-npm install
+BossCat is a transparent, always-on-top desktop companion for Codex, Claude Code, Gemini, Cursor, T3, and your own tools. No account. No model keys. No cloud dashboard. Just cats that make invisible agent work feel alive.
+
+## Meet your crew
+
+| Cat state | What's happening on the desk |
+| --- | --- |
+| `idle` | A sleepy cat, a warm coffee, a quiet keyboard |
+| `thinking` | A pondering paw and floating idea dots |
+| `coding` | Flying paws, RGB keys, sparks, occasional smoke |
+| `tool` | A terminal scan and the current tool's name |
+| `waiting` | A waving flag: your human input is needed |
+| `error` | Smoke, crossed eyes, and a very relatable moment |
+| `done` | Paws up. Coffee raised. Turn complete. |
+
+- **Multi-cat crew.** Up to four visible sessions, prioritized by urgency. Six provider costumes and four independently selectable fur palettes. [Add your own skin in five minutes.](docs/SKINS.md)
+- **Zero-config local watchers.** Codex/Claude Code logs provide metadata-based state and counters. T3 and Gemini/Antigravity use recent file writes as **estimated activity**. Cursor/custom tools connect through hooks.
+- **One-click window focus.** Click a live cat's name or waiting bubble to restore its matching **Windows** window. Identical terminal titles/tabs can be ambiguous. macOS/Linux native focus is not implemented yet.
+- **Daily Boss Report Card.** A 1200 × 630 PNG in English or Chinese, with your cat's fur, boss rank, activity, tools, tokens, alerts, and provider shares. Choose live data or a clearly labeled sample.
+- **Director sandbox.** Five presets, manual controls, an 18-second looping reel, and optional procedural sound. Browser starts in Demo; desktop starts in Live.
+- **Fits your desk.** Drag, pin, hide, reset, or open the report from the tray. High-DPI canvas, reduced-motion support, and a content-sized window.
+- **Privacy by construction.** Monitoring, stats, and PNG generation happen locally. No telemetry, account, API key, or outbound upload. Sharing a report is your choice.
+
+## Quick start
+
+Install Node.js 22+ (24 recommended), Rust stable, and your platform's [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/). In a checkout:
+
+```sh
+npm ci
 npm run tauri dev
 ```
 
-Hover over the transparent `pet` window to reveal its drag handle, Director console, fur cycler, sound, always-on-top, and reset-position controls. Right-click the tray icon for show/hide, Director, reset position, or quit. `npm run dev` also runs the sandbox in a regular browser; desktop-only controls display a friendly notice.
+Browser-only Demo: `npm run dev`.
 
-## Phase 1: the desk crew
+Hover for **Director / Report / Live–Demo / Fur / Sound / Pin / Reset**. The tray also offers **Daily Report**. Sound starts muted. Open **Report → Sample preview** to see a full card before connecting agents.
 
-- High-DPI Canvas 2D cats in seven states: idle, thinking, coding, tool, waiting, error, and done. Each desk has articulated paws, RGB keys, laptop light, coffee steam, and bounded particles. Animation uses `requestAnimationFrame`, pauses rendering in hidden documents, and reduces motion when requested by the OS.
-- One to four cats, four fur palettes, and six provider costumes. Click a name pill to select the cat for manual controls and the toolbar fur cycler.
-- Director offers five showcase presets, manual state/provider/fur/intensity controls, and an 18-second looping reel. Manual edits stop choreography; closing Director keeps the reel running for recording.
-- Procedural Web Audio starts muted. Click the sound control to enable soft typing, approval chimes, error thuds, and completion notes.
-- The window measures its content when the crew or console changes, limits its size to the available screen, and allows scrolling on smaller screens.
+### Windows GNU toolchain
 
-## Phase 2: local companions
+MSVC is recommended for Windows installers. When using GNU from a checkout with non-ASCII characters in its path, set an ASCII build directory **before Cargo/Tauri commands** in that terminal:
 
-The desktop app starts in **Live**, with up to four real sessions ordered by urgency. Browser development starts in **Demo**. The toolbar badge switches modes; presets, edits and the reel enter Demo automatically. Live monitoring continues in the background. Click a waiting cat's bubble or name card to restore and focus its matching Windows window. Window matching uses the project, window hint and provider title; it cannot distinguish two terminal tabs with identical titles.
+```powershell
+$env:CARGO_TARGET_DIR = "$env:LOCALAPPDATA\BossCat\target"
+npm.cmd run tauri dev
+```
 
-No account, API key or cloud service is needed. The watcher polls every 1.2 seconds:
+Ensure MinGW's `gcc` and `dlltool` are on `PATH`. Use `npm.cmd` if PowerShell blocks `npm.ps1`. GNU may emit a non-fatal `.rsrc merge failure: multiple non-default manifests` warning; Windows release CI uses MSVC.
 
-- Codex: `~/.codex/sessions/**/*.jsonl`.
-- Claude Code: `~/.claude/projects/**/*.jsonl`.
-- T3: recent `.jsonl` / `.log` writes under `~/.t3`.
-- Gemini / Antigravity: recent `.jsonl` / `.log` writes and `brain/**/*.md` under `~/.gemini/antigravity`.
+## Connect your agents
 
-Codex and Claude adapters retain only state, tool name, session identity, project basename and counters. The watcher reads at most a 4 KB metadata head and 16 KB changed tail per file, ignoring prompt/code/tool-argument/assistant text. T3/Gemini use file metadata only and show **estimated** activity. Scans are bounded to ten directory levels and 8,192 entries per provider, skip symlinks/cache/build folders, and ignore logs older than ten minutes. Long JSONL records outside the bounded tail can be missed; Hooks provide more precise states.
+Start BossCat and use Codex/Claude Code normally. The watcher polls every 1.2 seconds. For explicit approval/error/completion events, open **Director → Connect / Hooks** and copy settings using the **actual listening port**.
 
-### Connect / Hooks
+Default: `http://127.0.0.1:19283`. Set `BOSSCAT_PORT` before launch to choose another port. When occupied, BossCat picks a free loopback port; update hook settings/scripts from Connect.
 
-Open **Director → Connect / Hooks** to copy Claude hook JSON and test commands using the actual listening port. Merge the JSON into `~/.claude/settings.json`, preserving existing hooks. The snippet uses native [Claude HTTP hooks](https://code.claude.com/docs/en/hooks). It observes permissions and never approves or denies a tool. Claude sends native hook input to the loopback adapter; BossCat discards private content immediately.
+### Claude Code
 
-The snippet explicitly sets `onFailure: "continue"` so an unavailable listener or oversized native payload cannot interrupt the agent. This failure policy requires Claude Code v2.1.295 or newer.
+Merge this minimal example into `~/.claude/settings.json`, preserving existing hooks. Connect supplies all supported events, including waiting/errors. The native [HTTP hook](https://code.claude.com/docs/en/hooks) setting `onFailure: "continue"` (Claude Code v2.1.295+) lets work continue with the companion closed.
 
-The server binds only `127.0.0.1:19283`; `BOSSCAT_PORT` overrides it. If occupied, an ephemeral loopback port is shown in Connect. Configure external scripts with that displayed port. Responses are JSON, bodies are limited to 64 KB, reads/writes have two-second timeouts, and browser-origin/cross-host requests are rejected. There is no remote listener, CORS access, outbound upload or request-body logging. Other local processes can read the metadata endpoints and submit events.
+```json
+{
+  "hooks": {
+    "PreToolUse": [{ "hooks": [{ "type": "http", "url": "http://127.0.0.1:19283/hooks/claude", "timeout": 2, "onFailure": "continue" }] }],
+    "Stop": [{ "hooks": [{ "type": "http", "url": "http://127.0.0.1:19283/hooks/claude", "timeout": 2, "onFailure": "continue" }] }]
+  }
+}
+```
 
-| Route | Purpose |
-| --- | --- |
-| `GET /health` | Listener status and displayed session count |
-| `GET /sessions` | Up to four prioritized sessions |
-| `GET /stats` | Today's aggregate counters |
-| `POST /event` | Custom metadata event |
-| `POST /hooks/claude` | Native Claude Code hook JSON |
-| `POST /hooks/codex` | Native Codex notify JSON |
+Hooks observe; they never approve/deny tools. Native request bodies may contain private content; the adapter discards it and retains metadata only.
 
-Example custom event (PowerShell):
+### Codex
+
+On Windows, add this top-level [notify setting](https://developers.openai.com/codex/config-advanced/#notifications) to `~/.codex/config.toml`, replacing the script path with your absolute checkout path:
+
+```toml
+notify = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "C:/src/bosscat/scripts/codex-notify.ps1"]
+```
+
+For another port insert `"-Port", "19284"` after the script path. The adapter forwards only type, thread ID, and cwd, ignoring failures. Notify supplies turn completion; the log watcher supplies ongoing activity. The bundled script requires PowerShell; on macOS/Linux use the watcher or a custom sender.
+
+### Cursor, custom agents, build tools
+
+PowerShell:
 
 ```powershell
 Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:19283/event' -ContentType 'application/json' -Body '{"id":"my-build","provider":"custom","state":"waiting","name":"Build","detail":"Review requested","tokensDelta":12,"linesDelta":3,"toolCallDelta":1}'
 ```
 
-`id`, `provider` and `state` are required. Use the providers/states in `src/types/agent.ts`. Optional `name`, `project`, `detail`, `toolName`, `waitingMessage`, `windowHint`, `intensity` and nonnegative counter deltas are accepted; send short status labels, never secrets, prompts or code. Display labels are stripped of controls and truncated to 96 characters (tool names: 64). The curl button provides a command for POSIX shells; use the PowerShell button on Windows.
+curl (POSIX shell; on Windows use `curl.exe` with appropriate quoting):
 
-For [Codex notify](https://developers.openai.com/codex/config-advanced/#notifications), merge this into the top level of `~/.codex/config.toml`, substituting the absolute checkout path:
-
-```toml
-notify = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "D:/小软件/bosscat/scripts/codex-notify.ps1"]
+```sh
+curl -X POST http://127.0.0.1:19283/event \
+  -H 'Content-Type: application/json' \
+  -d '{"id":"my-build","provider":"custom","state":"coding","toolName":"Build","toolCallDelta":1}'
 ```
 
-For an alternate port insert `"-Port", "19284"` after the script path. Codex appends its notification JSON as the final argument; the script forwards only type, thread id and cwd, ignores failures and exits without interrupting the agent. Codex notify supplies turn completion; the log watcher supplies ongoing activity. Fresh Hooks override overlapping watcher events for two seconds, then genuinely later log writes can start a new turn. Active states decay to idle after 35 seconds without evidence, done after 25 seconds; sessions disappear after ten minutes. Up to 256 sessions are tracked internally.
+Required: `id`, `provider`, `state`. Providers: `codex`, `claude`, `gemini`, `cursor`, `t3`, `custom`; states match the table. Optional: `name`, `project`, `detail`, `toolName`, `waitingMessage`, `windowHint`, `intensity` (0–1), and nonnegative `tokensDelta`, `linesDelta`, `toolCallDelta`. Send short labels, never secrets or code.
 
-### Daily stats and Phase 3
+| Loopback route | Purpose |
+| --- | --- |
+| `GET /health` | Listener health and displayed session count |
+| `GET /sessions` | Up to four prioritized sessions |
+| `GET /stats` | Today's aggregate counters |
+| `POST /event` | Custom metadata event |
+| `POST /hooks/claude` | Native Claude hook |
+| `POST /hooks/codex` | Native Codex notify |
 
-`get_daily_stats` and `GET /stats` expose the shared `DailyBossStats` contract. Only aggregate counters are saved in the app's local data directory as `daily-stats.json`, using throttled atomic replacement and a final shutdown flush. Windows uses the local calendar date; the non-Windows fallback currently uses UTC. Today's snapshot reloads on restart and resets on the next day. Previous days are not archived.
+## Your daily coffee receipt
 
-Daily counters start from newly observed activity, with startup log snapshots establishing a baseline rather than recounting history. Active seconds are estimates capped by inactivity decay and summed across concurrent agents. Token totals follow Codex cumulative usage; line changes require explicit custom Hook deltas. Missing/truncated log records cannot provide exact accounting. Phase 3's report card should label these estimates and use this IPC data rather than reading transcripts. PNG export, README promotion assets and installer/release packaging remain Phase 3 work.
+Open **Report**, choose a language, fur, and data source, then **Save PNG** or **Copy PNG**. Desktop saves to Downloads, falling back to Desktop/app-local data; the toast gives the full path. Browser mode downloads a file. Clipboard unavailable? Save PNG and share the file. Nothing uploads automatically.
 
-## Verification
+![English sample Boss Report Card](docs/assets/report-en.png)
 
-```powershell
+[See the Chinese sample card.](docs/assets/report-zh-CN.png)
+
+Ranks unlock at 0 / 30 minutes / 2 / 4 / 6 cumulative AI hours: **Coffee Intern → Pawject Manager → Chief Coffee Officer → Keyboard Kingdom Boss → Supreme Paw Overlord**. Active duration sums concurrent agents. “Time saved” is a playful delegation estimate equal to active time; coffee uses one cup per 20 AI minutes. Neither measures human productivity. Tokens are observed counters, not billing; line counts require explicit hook deltas. Sample cards carry a visible sample label.
+
+Only today's aggregate snapshot persists in app-local `daily-stats.json`. Startup logs establish a baseline rather than recounting history. Windows uses the local calendar date; other platforms currently use UTC. Without new evidence, active states become idle after 35 seconds, done after 25; sessions disappear after ten minutes.
+
+## What stays on your machine
+
+Watchers scan `~/.codex/sessions`, `~/.claude/projects`, `~/.t3`, and `~/.gemini/antigravity`. Codex/Claude inspect bounded metadata heads/changed tails (4 KB / 16 KB), discard prompts/code/assistant text/tool arguments, and retain identity, state, tool name, project basename, and counters. T3/Gemini inspect file metadata only. Scans skip symlinks/cache/build folders, bounded to ten levels and 8,192 entries per provider. Long/truncated records can be missed; use hooks for precise transitions.
+
+The listener binds **only to loopback**, rejects browser-origin/cross-host requests, limits bodies to 64 KB, and uses two-second socket timeouts. Other local processes can query metadata or submit events: it does not authenticate local clients. No request-body logging. PNGs contain aggregate stats, date, skin, and rank, without project names/session content. README badge images are separate from the offline app.
+
+## Build, test, contribute
+
+```sh
 npm test
 npm run build
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/codex-notify.test.ps1
 cd src-tauri
-cargo check --locked
 cargo fmt --check
 cargo test --locked --lib
-cargo build --locked
+cargo build --release --locked
 ```
 
-Frontend checks cover the Phase 1 animation/scenario contracts plus the empty Live placeholder, real metadata preservation and distinct skins stable across urgency sorting. Rust tests cover native hook mappings/privacy, synthetic incremental JSONL parsing, partial lines, Hook precedence/new turns, startup counter baselines, decay/priority/persistence, port fallback, bounded HTTP requests, and a synthetic four-provider background watcher with clean shutdown. Native foreground switching, clipboard interaction and sound quality still need desktop acceptance.
+The plain Cargo command checks compilation. For a standalone executable with embedded frontend assets, run `npm run tauri build -- --no-bundle -- --locked` from the repository root. Omit `--no-bundle` to produce platform installers. Tauri CLI enables the production `tauri/custom-protocol` feature automatically; `npm run tauri dev` keeps the live development server.
 
-## Windows environment prepared for Phase 0
+Windows adapter check: `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/codex-notify.test.ps1`.
 
-- Git 2.56.1, Node.js 24.24.0, npm 11.21.3.
-- Rust/cargo 1.100.1; default toolchain `stable-x86_64-pc-windows-gnu`.
-- WinLibs GCC 16.2.0 (MinGW-w64 UCRT/POSIX) installed per user through winget.
-- WebView2 159.0.4402.55 was already installed.
-- Node's MSI and MSVC Build Tools requested UAC, so their silent installation could not finish. Node's existing portable distribution was copied to `%LOCALAPPDATA%\Programs\nodejs` and added to the user PATH. No other project is needed to run BossCat.
+CI checks the frontend/Rust library on Windows and Ubuntu. A `v*` tag builds Windows NSIS, macOS universal DMG/app, and Linux DEB/AppImage into a **draft GitHub release**. Sync versions in both npm manifests, Cargo.toml/Cargo.lock, and tauri.conf.json before tagging. Signing/notarization requires maintainer certificates; unsigned downloads may trigger OS warnings.
 
-GNU `dlltool` cannot handle this workspace's non-ASCII target path. For GNU verification and development, set an ASCII build-output directory in the same terminal before running the commands above:
-
-```powershell
-$env:CARGO_TARGET_DIR = "$env:LOCALAPPDATA\BossCat\target"
-```
-
-Tauri's environment diagnostic still flags the missing MSVC installation. MSVC remains the recommended toolchain for release packaging; installer packaging is not part of Phase 0 verification. The icons are valid placeholder cat assets.
-
-Phase 2 verification on this machine: `npm test` (14 passing tests), `npm run build`, `cargo fmt --check`, `cargo test --locked --lib` (10 passing tests), `cargo build --locked`, and the PowerShell notify adapter self-check. The library uses the default `rlib` output for this desktop-only foundation; mobile `staticlib`/`cdylib` outputs are omitted to avoid GNU's Windows DLL export-ordinal limit. GNU linking emits a non-fatal `.rsrc merge failure: multiple non-default manifests` warning. Desktop interaction and installer packaging still require runtime acceptance.
+Bring a palette, costume, adapter, or better cat joke. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and [the skin guide](docs/SKINS.md). [MIT licensed](LICENSE).

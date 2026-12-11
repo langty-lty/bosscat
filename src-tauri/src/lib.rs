@@ -1,4 +1,5 @@
 mod focus;
+mod report;
 mod server;
 mod state;
 mod watcher;
@@ -129,6 +130,7 @@ pub fn run() {
             get_live_sessions,
             get_daily_stats,
             get_hook_info,
+            report::save_report_png,
             focus_session_window
         ])
         .setup(|app| {
@@ -179,9 +181,10 @@ pub fn run() {
             let toggle =
                 MenuItem::with_id(app, "toggle", "Show / Hide BossCat", true, None::<&str>)?;
             let demo = MenuItem::with_id(app, "demo", "Demo Console", true, None::<&str>)?;
+            let report = MenuItem::with_id(app, "report", "Daily Report", true, None::<&str>)?;
             let reset = MenuItem::with_id(app, "reset", "Reset Position", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&toggle, &demo, &reset, &quit])?;
+            let menu = Menu::with_items(app, &[&toggle, &demo, &report, &reset, &quit])?;
             TrayIconBuilder::new()
                 .icon(
                     app.default_window_icon()
@@ -210,6 +213,13 @@ pub fn run() {
                                 window.set_focus().map_err(|e| e.to_string())?;
                                 window
                                     .emit("open-demo-console", ())
+                                    .map_err(|e| e.to_string())
+                            })(),
+                            "report" => (|| {
+                                window.show().map_err(|e| e.to_string())?;
+                                window.set_focus().map_err(|e| e.to_string())?;
+                                window
+                                    .emit("open-boss-report", ())
                                     .map_err(|e| e.to_string())
                             })(),
                             "reset" => reset_window_position(window),
