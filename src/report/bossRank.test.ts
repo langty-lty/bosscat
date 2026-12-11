@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BOSS_RANKS, estimatePerks, formatCacheHitRate, formatCount, formatDuration, formatTokens, formatUsd, getBossRank, getProviderShares, hasActivity, SAMPLE_BOSS_STATS, SAMPLE_TOKEN_USAGE, usageRangeLabel } from "./bossRank";
+import { BOSS_RANKS, estimatePerks, filterTokenUsage, formatCacheHitRate, formatCount, formatDuration, formatTokens, formatUsd, getBossRank, getProviderShares, hasActivity, SAMPLE_BOSS_STATS, SAMPLE_TOKEN_USAGE, usageRangeLabel } from "./bossRank";
 
 const empty = { ...SAMPLE_BOSS_STATS, totalActiveSeconds: 0, totalTokens: 0, totalLinesChanged: 0, totalToolCalls: 0, errorCount: 0, waitingCount: 0, providerSeconds: {} };
 
@@ -30,6 +30,13 @@ describe("daily boss ranks", () => {
     expect(usage.models.reduce((sum, model) => sum + model.estimatedCostUsd, 0)).toBeCloseTo(usage.estimatedCostUsd);
     expect(usage.cachedTokens / usage.inputTokens).toBeCloseTo(usage.cacheHitRate);
     expect(usage.providers.reduce((sum, provider) => sum + provider.totalTokens, 0)).toBe(usage.totalTokens);
+    expect(usage.providers.map((entry) => entry.provider)).toEqual(["codex", "t3", "gemini", "claude"]);
+    for (const provider of usage.providers) {
+      const models = usage.models.filter((model) => model.provider === provider.provider);
+      expect(models.reduce((sum, model) => sum + model.requests, 0)).toBe(provider.requests);
+      expect(models.reduce((sum, model) => sum + model.totalTokens, 0)).toBe(provider.totalTokens);
+      expect(models.reduce((sum, model) => sum + model.estimatedCostUsd, 0)).toBeCloseTo(provider.estimatedCostUsd);
+    }
     expect(usage.quotas[0]).toMatchObject({ provider: "codex", planType: "Pro", usedPercent: 33 });
   });
   it("progresses at each activity boundary in both languages", () => {
@@ -75,5 +82,41 @@ describe("daily boss ranks", () => {
     expect(getProviderShares({ ...empty, providerSeconds: { dsh: 10, workbuddy: 20, "custom-bot": 10 } })).toEqual([
       { provider: "dsh", seconds: 10, percent: 25 }, { provider: "workbuddy", seconds: 20, percent: 50 }, { provider: "custom-bot", seconds: 10, percent: 25 },
     ]);
+  });
+});
+
+describe("token usage provider filter", () => {
+  it("keeps the complete report for all providers", () => {
+    expect(filterTokenUsage(SAMPLE_TOKEN_USAGE, "all")).toBe(SAMPLE_TOKEN_USAGE);
+  });
+  it.each([
+    ["codex", 1000000, 900000, 100000, 720000, 0, 64000, 112, 2.88],
+    ["t3", 230000, 200000, 30000, 100000, 0, 0, 32, 0.96],
+    ["gemini", 140000, 120000, 20000, 72000, 0, 0, 22, 0.58],
+    ["claude", 116200, 100000, 16200, 45200, 48000, 0, 18, 2],
+  ] as const)("recomputes tokens, cache and cost for %s", (provider, totalTokens, inputTokens, outputTokens, cachedTokens, cacheWriteTokens, reasoningTokens, requestCount, estimatedCostUsd) => {
+    const before = structuredClone(SAMPLE_TOKEN_USAGE);
+    const usage = filterTokenUsage(SAMPLE_TOKEN_USAGE, provider);
+    expect(usage).toMatchObject({ range: "today", totalTokens, inputTokens, outputTokens, cachedTokens, cacheWriteTokens, reasoningTokens, requestCount, estimatedCostUsd });
+    expect(usage.cacheHitRate).toBeCloseTo(cachedTokens / inputTokens);
+    expect(usage.models).toEqual(SAMPLE_TOKEN_USAGE.models.filter((model) => model.provider === provider));
+    expect(usage.providers).toEqual(SAMPLE_TOKEN_USAGE.providers.filter((entry) => entry.provider === provider));
+    expect(usage.quotas).toEqual(SAMPLE_TOKEN_USAGE.quotas.filter((quota) => quota.provider === provider));
+    expect(SAMPLE_TOKEN_USAGE).toEqual(before);
+  });
+  it("weights cache hits by input tokens across multiple models and includes unpriced tokens", () => {
+    const model = { ...SAMPLE_TOKEN_USAGE.models[0], provider: "future-ai" };
+    const usage = filterTokenUsage({ ...SAMPLE_TOKEN_USAGE, range: "7d", models: [model, { ...model, model: "unpriced", inputTokens: 100000, outputTokens: 20000, totalTokens: 120000, cachedTokens: 0, cacheWriteTokens: 10000, reasoningTokens: 1000, requests: 3, estimatedCostUsd: 0, priced: false }] }, "future-ai");
+    expect(usage).toMatchObject({ range: "7d", totalTokens: 1120000, inputTokens: 1000000, outputTokens: 120000, cachedTokens: 720000, cacheWriteTokens: 10000, reasoningTokens: 65000, requestCount: 115, estimatedCostUsd: 2.88, cacheHitRate: 0.72 });
+    expect(usage.models).toHaveLength(2);
+  });
+  it("returns empty totals and a finite cache rate for a missing provider", () => {
+    expect(filterTokenUsage(SAMPLE_TOKEN_USAGE, "missing")).toEqual({ range: "today", totalTokens: 0, inputTokens: 0, outputTokens: 0, cachedTokens: 0, cacheWriteTokens: 0, reasoningTokens: 0, requestCount: 0, estimatedCostUsd: 0, cacheHitRate: 0, models: [], providers: [], quotas: [] });
+  });
+  it("handles an output-only model without dividing by zero", () => {
+    const model = { ...SAMPLE_TOKEN_USAGE.models[0], inputTokens: 0, cachedTokens: 0, totalTokens: 100000 };
+    const usage = filterTokenUsage({ ...SAMPLE_TOKEN_USAGE, models: [model] }, "codex");
+    expect(usage.cacheHitRate).toBe(0);
+    expect(usage.totalTokens).toBe(100000);
   });
 });

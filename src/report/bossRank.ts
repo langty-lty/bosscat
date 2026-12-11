@@ -42,6 +42,30 @@ export function usageRangeLabel(range: UsageRange, language: ReportLanguage = "e
   return (language === "zh-CN" ? { today: "今日", "7d": "7天", "30d": "30天" } : { today: "Today", "7d": "7d", "30d": "30d" })[range];
 }
 
+export function filterTokenUsage(usage: TokenUsageReport, provider: string): TokenUsageReport {
+  if (provider === "all") return usage;
+  const filtered: TokenUsageReport = {
+    range: usage.range, totalTokens: 0, inputTokens: 0, outputTokens: 0,
+    cachedTokens: 0, cacheWriteTokens: 0, reasoningTokens: 0,
+    cacheHitRate: 0, requestCount: 0, estimatedCostUsd: 0,
+    models: usage.models.filter((model) => model.provider === provider),
+    providers: usage.providers.filter((entry) => entry.provider === provider),
+    quotas: usage.quotas.filter((quota) => quota.provider === provider),
+  };
+  for (const model of filtered.models) {
+    filtered.totalTokens += model.totalTokens;
+    filtered.inputTokens += model.inputTokens;
+    filtered.outputTokens += model.outputTokens;
+    filtered.cachedTokens += model.cachedTokens;
+    filtered.cacheWriteTokens += model.cacheWriteTokens;
+    filtered.reasoningTokens += model.reasoningTokens;
+    filtered.requestCount += model.requests;
+    filtered.estimatedCostUsd += model.estimatedCostUsd;
+  }
+  filtered.cacheHitRate = filtered.inputTokens ? filtered.cachedTokens / filtered.inputTokens : 0;
+  return filtered;
+}
+
 export function estimatePerks(stats: DailyBossStats) {
   const timeSavedSeconds = Math.floor(positive(stats.totalActiveSeconds));
   // A playful delegation estimate, not measured human time saved; one coffee per 20 AI minutes.
@@ -78,9 +102,15 @@ export const SAMPLE_TOKEN_USAGE: TokenUsageReport = {
   cacheHitRate: 0.71, requestCount: 184, estimatedCostUsd: 6.42,
   models: [
     { model: "gpt-6.1-sol", provider: "codex", requests: 112, inputTokens: 900000, outputTokens: 100000, cachedTokens: 720000, cacheWriteTokens: 0, reasoningTokens: 64000, totalTokens: 1000000, estimatedCostUsd: 2.88, priced: true },
-    { model: "claude-sonnet-4-5", provider: "claude", requests: 58, inputTokens: 340000, outputTokens: 54000, cachedTokens: 181200, cacheWriteTokens: 48000, reasoningTokens: 0, totalTokens: 394000, estimatedCostUsd: 2.96, priced: true },
-    { model: "claude-haiku-4-5", provider: "claude", requests: 14, inputTokens: 80000, outputTokens: 12200, cachedTokens: 36000, cacheWriteTokens: 0, reasoningTokens: 0, totalTokens: 92200, estimatedCostUsd: 0.58, priced: true },
+    { model: "gemini-4-neon-high", provider: "t3", requests: 32, inputTokens: 200000, outputTokens: 30000, cachedTokens: 100000, cacheWriteTokens: 0, reasoningTokens: 0, totalTokens: 230000, estimatedCostUsd: 0.96, priced: true },
+    { model: "gemini-4-neon-high", provider: "gemini", requests: 22, inputTokens: 120000, outputTokens: 20000, cachedTokens: 72000, cacheWriteTokens: 0, reasoningTokens: 0, totalTokens: 140000, estimatedCostUsd: 0.58, priced: true },
+    { model: "claude-opus-5-5", provider: "claude", requests: 18, inputTokens: 100000, outputTokens: 16200, cachedTokens: 45200, cacheWriteTokens: 48000, reasoningTokens: 0, totalTokens: 116200, estimatedCostUsd: 2, priced: true },
   ],
-  providers: [{ provider: "codex", requests: 112, totalTokens: 1000000, estimatedCostUsd: 2.88 }, { provider: "claude", requests: 72, totalTokens: 486200, estimatedCostUsd: 3.54 }],
+  providers: [
+    { provider: "codex", requests: 112, totalTokens: 1000000, estimatedCostUsd: 2.88 },
+    { provider: "t3", requests: 32, totalTokens: 230000, estimatedCostUsd: 0.96 },
+    { provider: "gemini", requests: 22, totalTokens: 140000, estimatedCostUsd: 0.58 },
+    { provider: "claude", requests: 18, totalTokens: 116200, estimatedCostUsd: 2 },
+  ],
   quotas: [{ provider: "codex", planType: "Pro", usedPercent: 33, windowMinutes: 300 }],
 };

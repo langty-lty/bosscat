@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { SKIN_IDS } from "../cat/skins";
-import { formatCacheHitRate, formatTokens, formatUsd, hasActivity, SAMPLE_BOSS_STATS, SAMPLE_TOKEN_USAGE, usageRangeLabel, type ReportLanguage } from "../report/bossRank";
+import { filterTokenUsage, formatCacheHitRate, formatTokens, formatUsd, hasActivity, SAMPLE_BOSS_STATS, SAMPLE_TOKEN_USAGE, usageRangeLabel, type ReportLanguage } from "../report/bossRank";
 import { REPORT_HEIGHT, REPORT_WIDTH, renderReportCard, SAMPLE_CREW, type CrewMember } from "../report/renderReportCard";
-import { MASCOT_CHARACTER_IDS, AI_GIRL_CHARACTER_IDS, type CatSkinId, type CharacterId, type DailyBossStats, type TokenUsageReport, type UsageRange } from "../types/agent";
+import { MASCOT_CHARACTER_IDS, AI_GIRL_CHARACTER_IDS, getProviderName, type CatSkinId, type CharacterId, type DailyBossStats, type TokenUsageReport, type UsageRange } from "../types/agent";
 
 import { characterPalettes, getCustomCharacters, loadCustomCharacterImages } from "../cat/customCharacters";
 import { defaultCharacterForProvider, getInitialKnownAgents } from "../preferences";
@@ -19,6 +19,7 @@ export function BossReportModal({ skin, character: activeCharacter, demo, crew: 
   const [source, setSource] = useState<"live" | "sample">(demo ? "sample" : "live");
   const [tab, setTab] = useState<"card" | "usage">("card");
   const [range, setRange] = useState<UsageRange>("today");
+  const [provider, setProvider] = useState("all");
   const [liveUsage, setLiveUsage] = useState<TokenUsageReport>();
   const [usageError, setUsageError] = useState("");
   const [customCharacters] = useState(getCustomCharacters);
@@ -37,6 +38,8 @@ export function BossReportModal({ skin, character: activeCharacter, demo, crew: 
   const stats = source === "sample" ? { ...SAMPLE_BOSS_STATS, date: today } : liveStats ?? empty;
 
   const usage = source === "sample" ? { ...SAMPLE_TOKEN_USAGE, range } : liveUsage?.range === range ? liveUsage : undefined;
+  const selectedProvider = usage?.providers.some((entry) => entry.provider === provider) ? provider : "all";
+  const filteredUsage = usage ? filterTokenUsage(usage, selectedProvider) : undefined;
   const defaultCrew = Object.keys(stats.providerSeconds).slice(0, 4).map((key) => ({ character: knownAgents[key]?.character ?? defaultCharacterForProvider(key), skin: knownAgents[key]?.skin ?? skin, name: knownAgents[key]?.name }));
   const crew = (source === "sample" ? SAMPLE_CREW : activeCrew?.length ? activeCrew : defaultCrew).map((member, i) => i ? member : { ...member, character: source === "sample" && !portraitOverride ? member.character : character, skin });
   const renderKey = JSON.stringify({ stats, language, skin, character, source, usage, range, crew });
@@ -50,6 +53,11 @@ export function BossReportModal({ skin, character: activeCharacter, demo, crew: 
     }).catch((error: unknown) => { if (!disposed) setUsageError(String(error)); });
     return () => { disposed = true; };
   }, [range, source]);
+
+  useEffect(() => {
+    if (provider === "all" || (!usage && isTauri() && !usageError)) return;
+    if (!usage?.providers.some((entry) => entry.provider === provider)) setProvider("all");
+  }, [usage, provider, usageError]);
 
   useEffect(() => {
     const previousFocus = document.activeElement;
@@ -165,19 +173,20 @@ export function BossReportModal({ skin, character: activeCharacter, demo, crew: 
     <footer className="report-footer"><span>{zh ? "1200 × 630 · 本地生成" : "1200 × 630 · Made on your device"}</span><div><button disabled={busy || unavailable || !!renderError} onClick={() => void copy()}>{zh ? "复制 PNG" : "Copy PNG"}</button><button className="report-save" disabled={busy || unavailable || !!renderError} onClick={() => void save()}>{zh ? "保存 PNG" : "Save PNG"}</button></div></footer>
     </div>
     {tab === "usage" && <div id="report-page-usage" className="usage-panel" role="tabpanel" aria-labelledby="report-tab-usage">
+      <div className="usage-provider-filters" role="group" aria-label={t.usageProvider}>{["all", ...new Set(usage?.providers.map((entry) => entry.provider))].map((value) => <button key={value} aria-pressed={selectedProvider === value} onClick={() => setProvider(value)}>{value === "all" ? t.usageAllProviders : getProviderName(value)}</button>)}</div>
       <div className="usage-kpis">{[
-        [zh ? "总 Token" : "Total tokens", formatTokens(usage?.totalTokens ?? 0, language)],
-        [zh ? "输入 / 输出" : "Input / Output", `${formatTokens(usage?.inputTokens ?? 0, language)} / ${formatTokens(usage?.outputTokens ?? 0, language)}`],
-        [zh ? "缓存命中率" : "Cache hit rate", formatCacheHitRate(usage?.cacheHitRate ?? 0)],
-        [zh ? "估算费用" : "Estimated cost", formatUsd(usage?.estimatedCostUsd ?? 0)],
-      ].map(([label, value]) => <div className="usage-kpi" key={label}><span>{label}</span><strong>{usage ? value : "—"}</strong></div>)}</div>
-      {!!usage?.quotas.length && <div className="usage-quotas">{usage.quotas.map((quota, index) => <div className="usage-quota" key={`${quota.provider}-${index}`}>
-        <label htmlFor={`usage-quota-${index}`}>{quota.provider === "codex" ? "Codex" : quota.provider} {quota.planType} · {zh ? "已用" : "Used"} {formatCacheHitRate(quota.usedPercent / 100)}{quota.windowMinutes ? ` · ${quota.windowMinutes} min` : ""}</label>
+        [zh ? "总 Token" : "Total tokens", formatTokens(filteredUsage?.totalTokens ?? 0, language)],
+        [zh ? "输入 / 输出" : "Input / Output", `${formatTokens(filteredUsage?.inputTokens ?? 0, language)} / ${formatTokens(filteredUsage?.outputTokens ?? 0, language)}`],
+        [zh ? "缓存命中率" : "Cache hit rate", formatCacheHitRate(filteredUsage?.cacheHitRate ?? 0)],
+        [zh ? "估算费用" : "Estimated cost", formatUsd(filteredUsage?.estimatedCostUsd ?? 0)],
+      ].map(([label, value]) => <div className="usage-kpi" key={label}><span>{label}</span><strong>{filteredUsage ? value : "—"}</strong></div>)}</div>
+      {!!filteredUsage?.quotas.length && <div className="usage-quotas">{filteredUsage.quotas.map((quota, index) => <div className="usage-quota" key={`${quota.provider}-${index}`}>
+        <label htmlFor={`usage-quota-${index}`}>{getProviderName(quota.provider)} {quota.planType} · {zh ? "已用" : "Used"} {formatCacheHitRate(quota.usedPercent / 100)}{quota.windowMinutes ? ` · ${quota.windowMinutes} min` : ""}</label>
         <progress id={`usage-quota-${index}`} value={Math.max(0, Math.min(100, quota.usedPercent))} max={100} />
       </div>)}</div>}
-      <div className="usage-table-wrap"><table className="usage-table"><caption>{zh ? "按模型排行" : "Usage by model"}</caption><thead><tr>{(zh ? ["模型", "请求数", "Token", "缓存", "估算费用"] : ["Model", "Requests", "Tokens", "Cached", "Est. cost"]).map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead><tbody>{[...(usage?.models ?? [])].sort((a, b) => b.totalTokens - a.totalTokens).map((model) => <tr key={`${model.provider}:${model.model}`}><th scope="row">{model.model}<small>{model.provider}</small></th><td>{formatTokens(model.requests, language)}</td><td>{formatTokens(model.totalTokens, language)}</td><td>{formatTokens(model.cachedTokens, language)}</td><td>{model.priced ? formatUsd(model.estimatedCostUsd) : (zh ? "未定价" : "Unpriced")}</td></tr>)}</tbody></table></div>
-      {!usage?.models.length && <p className="report-notice">{zh ? "所选范围暂无可读取的 Token 记录。" : "No token records available for this range."}</p>}
-      <p className="usage-note">{zh ? "Codex / Claude Code 本地会话日志提供精确 Token；DSH / ChatGPT 等加密桌面应用仅统计活跃时长。费用按 API 价估算，未定价模型不计费，非订阅账单。" : "Codex / Claude Code local session logs provide exact tokens; encrypted desktop apps such as DSH / ChatGPT track active time only. Costs use API prices, exclude unpriced models and are not subscription bills."}</p>
+      <div className="usage-table-wrap"><table className="usage-table"><caption>{zh ? "按模型排行" : "Usage by model"}</caption><thead><tr>{(zh ? ["模型", "请求数", "Token", "缓存", "估算费用"] : ["Model", "Requests", "Tokens", "Cached", "Est. cost"]).map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead><tbody>{[...(filteredUsage?.models ?? [])].sort((a, b) => b.totalTokens - a.totalTokens).map((model) => <tr key={`${model.provider}:${model.model}`}><th scope="row">{model.model}<small>{getProviderName(model.provider)}</small></th><td>{formatTokens(model.requests, language)}</td><td>{formatTokens(model.totalTokens, language)}</td><td>{formatTokens(model.cachedTokens, language)}</td><td>{model.priced ? formatUsd(model.estimatedCostUsd) : (zh ? "未定价" : "Unpriced")}</td></tr>)}</tbody></table></div>
+      {!filteredUsage?.models.length && <p className="report-notice">{zh ? "所选范围暂无可读取的 Token 记录。" : "No token records available for this range."}</p>}
+      <p className="usage-note">{t.usageSourceNote}</p>
     </div>}
   </section>;
 }

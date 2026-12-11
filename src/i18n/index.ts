@@ -47,6 +47,8 @@ const zh = {
   deskMate: "当前猫咪", costume: "工种配饰", catFur: "猫咪毛色", agentState: "猫咪状态", intensity: "打字火力", add: "+ 加猫", remove: "− 减猫", desks: "工位", soundOn: "♫ 音效开", soundOff: "♪ 音效关",
   trayFailed: "托盘监听失败", resizeFailed: "窗口调整失败", focusDesktop: "聚焦窗口需要打开桌面版。", focusLive: "切到实况并选择 AI 猫，即可聚焦它的窗口。", focused: "已聚焦", focusFailed: "聚焦失败", soundFailed: "音效暂不可用", controlsDesktop: "窗口控制需要打开桌面版。", backAtDesk: "已回到工位。", windowFailed: "窗口操作失败",
   reportLanguage: "战报语言", canvasUnavailable: "无法使用 Canvas 2D。", previewNotReady: "预览还没准备好。", exportFailed: "PNG 导出失败。", failedChip: "✕ 报错了",
+  usageProvider: "AI 来源", usageAllProviders: "全部",
+  usageSourceNote: "精确统计来自 Codex、Claude Code、T3 Code 与 Antigravity (Gemini) 本地日志；DSH / ChatGPT 桌面端仅统计活跃时长。",
 };
 
 const en: typeof zh = {
@@ -96,6 +98,8 @@ const en: typeof zh = {
   deskMate: "Desk mate", costume: "Costume", catFur: "Cat fur", agentState: "Agent state", intensity: "Paw power", add: "+ Cat", remove: "− Cat", desks: "desks", soundOn: "♫ Sound on", soundOff: "♪ Sound off",
   trayFailed: "Tray listener failed", resizeFailed: "Could not resize the window", focusDesktop: "Window focus is available in the desktop app.", focusLive: "Switch to Live and select an agent to focus its window.", focused: "Focused", focusFailed: "Could not focus window", soundFailed: "Sound is unavailable", controlsDesktop: "Window controls are available in the desktop app.", backAtDesk: "Back at your desk.", windowFailed: "Window action failed",
   reportLanguage: "Report language", canvasUnavailable: "Canvas 2D is unavailable.", previewNotReady: "Preview is not ready.", exportFailed: "PNG export failed.", failedChip: "✕ Failed",
+  usageProvider: "AI provider", usageAllProviders: "All",
+  usageSourceNote: "Exact tokens come from local Codex, Claude Code, T3 Code & Antigravity (Gemini) logs; encrypted desktop apps like DSH/ChatGPT track active time only.",
 };
 
 export const translations = { "zh-CN": zh, en };

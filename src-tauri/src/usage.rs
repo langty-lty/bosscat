@@ -137,6 +137,19 @@ struct Message {
 }
 
 #[derive(Deserialize)]
+struct TranscriptEntry {
+    step_index: Option<u64>,
+    created_at: String,
+    model: String,
+    #[serde(default)]
+    input_tokens: u64,
+    #[serde(default)]
+    cache_read_tokens: u64,
+    #[serde(default)]
+    output_tokens: u64,
+}
+
+#[derive(Deserialize)]
 struct RateLimits {
     primary: Option<RateWindow>,
     plan_type: Option<String>,
@@ -153,6 +166,8 @@ struct RateWindow {
 enum Provider {
     Codex,
     Claude,
+    Gemini,
+    T3,
 }
 
 impl Provider {
@@ -160,6 +175,8 @@ impl Provider {
         match self {
             Self::Codex => "codex",
             Self::Claude => "claude",
+            Self::Gemini => "gemini",
+            Self::T3 => "t3",
         }
     }
 }
@@ -184,6 +201,7 @@ impl ParsedFile {
         let needles: &[&str] = match provider {
             Provider::Codex => &["\"token_count\"", "\"turn_context\"", "\"session_meta\""],
             Provider::Claude => &["\"usage\""],
+            Provider::Gemini | Provider::T3 => &["\"output_tokens\"", "\"input_tokens\""],
         };
         // Borrow the raw UTF-8 bytes; std substring search avoids per-byte iterator overhead.
         let Ok(raw) = std::str::from_utf8(line) else {
@@ -192,12 +210,43 @@ impl ParsedFile {
         if !needles.iter().any(|needle| raw.contains(needle)) {
             return;
         }
-        let Ok(entry) = serde_json::from_slice::<LogEntry>(line) else {
+        match provider {
+            Provider::Gemini | Provider::T3 => self.transcript(line),
+            Provider::Codex | Provider::Claude => {
+                let Ok(entry) = serde_json::from_slice::<LogEntry>(line) else {
+                    return;
+                };
+                if provider == Provider::Codex {
+                    self.codex(entry);
+                } else {
+                    self.claude(entry);
+                }
+            }
+        }
+    }
+
+    fn transcript(&mut self, line: &[u8]) {
+        let Ok(entry) = serde_json::from_slice::<TranscriptEntry>(line) else {
             return;
         };
-        match provider {
-            Provider::Codex => self.codex(entry),
-            Provider::Claude => self.claude(entry),
+        let Some(timestamp) = parse_iso_timestamp_ms(&entry.created_at) else {
+            return;
+        };
+        let input_tokens = entry.input_tokens.saturating_add(entry.cache_read_tokens);
+        let total_tokens = input_tokens.saturating_add(entry.output_tokens);
+        if total_tokens > 0 {
+            self.entries.push(UsageEntry {
+                timestamp,
+                model: entry.model,
+                tokens: Tokens {
+                    input_tokens,
+                    cached_input_tokens: entry.cache_read_tokens,
+                    output_tokens: entry.output_tokens,
+                    total_tokens,
+                    ..Default::default()
+                },
+                id: entry.step_index.map(|step| step.to_string()),
+            });
         }
     }
 
@@ -326,6 +375,8 @@ impl UsageCache {
         for (path, provider) in [
             (home.join(".codex/sessions"), Provider::Codex),
             (home.join(".claude/projects"), Provider::Claude),
+            (home.join(".gemini/antigravity/brain"), Provider::Gemini),
+            (home.join(".t3/userdata"), Provider::T3),
         ] {
             collect_files(&path, provider, cutoff.saturating_sub(DAY_MS), &mut files);
         }
@@ -418,7 +469,16 @@ impl UsageCache {
                     quota = Some(latest);
                 }
             }
+            let mut transcript_steps = HashSet::new();
             for entry in &cached.parsed.entries {
+                if matches!(file.provider, Provider::Gemini | Provider::T3)
+                    && entry
+                        .id
+                        .as_deref()
+                        .is_some_and(|id| !transcript_steps.insert(id))
+                {
+                    continue;
+                }
                 if file.provider == Provider::Claude {
                     if let Some(id) = entry.id.as_deref() {
                         let previous = claude.entry(id).or_insert(entry);
@@ -548,7 +608,19 @@ fn collect_files(path: &Path, provider: Provider, cutoff: u64, files: &mut Vec<L
         let path = entry.path();
         if kind.is_dir() {
             collect_files(&path, provider, cutoff, files);
-        } else if kind.is_file() && path.extension().is_some_and(|ext| ext == "jsonl") {
+        } else if kind.is_file()
+            && match provider {
+                Provider::Codex | Provider::Claude => {
+                    path.extension().is_some_and(|ext| ext == "jsonl")
+                }
+                Provider::Gemini | Provider::T3 => {
+                    path.ends_with(".system_generated/logs/transcript.jsonl")
+                        && path.ancestors().any(|ancestor| {
+                            ancestor.file_name().is_some_and(|name| name == "brain")
+                        })
+                }
+            }
+        {
             if let Ok(metadata) = entry.metadata() {
                 if let Some(file) = log_file(path, provider, metadata, cutoff) {
                     files.push(file);
@@ -848,6 +920,246 @@ mod tests {
         })
     }
 
+    fn transcript(timestamp: &str, step: u64, model: &str) -> Value {
+        json!({
+            "step_index": step, "created_at": timestamp, "model": model,
+            "input_tokens": 2670, "cache_read_tokens": 456987, "output_tokens": 223
+        })
+    }
+
+    #[test]
+    fn antigravity_transcript_counts_uncached_and_cached_input_and_estimates_cost() {
+        let fixture = Fixture::new();
+        fixture.write(
+            ".gemini/antigravity/brain/conversation/.system_generated/logs/transcript.jsonl",
+            &[transcript("2026-12-11T09:26:37Z", 12, "gemini-4-neon-high")],
+        );
+        let report = fixture.report(0);
+        assert_eq!(report.request_count, 1);
+        assert_eq!(report.input_tokens, 459657);
+        assert_eq!(report.cached_tokens, 456987);
+        assert_eq!(report.output_tokens, 223);
+        assert_eq!(report.total_tokens, 459880);
+        assert_eq!((report.cache_write_tokens, report.reasoning_tokens), (0, 0));
+        assert!((report.cache_hit_rate - 456987.0 / 459657.0).abs() < 1e-12);
+        assert!((report.cache_hit_rate - 0.994).abs() < 0.001);
+        assert!((report.estimated_cost_usd - 0.062690875).abs() < 1e-12);
+        assert_eq!(report.models[0].model, "gemini-4-neon-high");
+        assert_eq!(report.models[0].provider, "gemini");
+        assert!(report.models[0].priced);
+        assert_eq!(report.providers[0].provider, "gemini");
+        assert!(report.quotas.is_empty());
+    }
+
+    #[test]
+    fn t3_transcripts_group_supported_models_under_t3_provider() {
+        let fixture = Fixture::new();
+        for (index, model) in [
+            "gemini-4-neon-high",
+            "gemini-4-carbon-high",
+            "gemini-4-hydrogen",
+            "gemini-pro",
+            "claude-sonnet-4-5",
+            "claude-opus-4",
+            "claude-haiku-4",
+        ]
+        .iter()
+        .enumerate()
+        {
+            fixture.write(
+                &format!(".t3/userdata/profile-{index}/antigravity/brain/conversation/.system_generated/logs/transcript.jsonl"),
+                &[transcript("2026-12-11T09:26:37Z", 12, model)],
+            );
+        }
+        let report = fixture.report(0);
+        assert_eq!(report.request_count, 7);
+        assert_eq!(report.total_tokens, 7 * 459880);
+        assert_eq!(report.models.len(), 7);
+        assert!(report
+            .models
+            .iter()
+            .all(|model| model.provider == "t3" && model.priced && model.estimated_cost_usd > 0.0));
+        assert_eq!(report.providers.len(), 1);
+        assert_eq!(report.providers[0].provider, "t3");
+        assert_eq!(report.providers[0].requests, 7);
+    }
+
+    #[test]
+    fn transcript_scanner_only_selects_exact_log_path_and_never_full_transcripts() {
+        let fixture = Fixture::new();
+        let roots = [
+            ".gemini/antigravity/brain/conversation",
+            ".t3/userdata/profile/brain/conversation",
+        ];
+        let event = transcript("2026-12-11T09:26:37Z", 12, "gemini-4-neon-high");
+        for root in roots {
+            for name in [
+                "transcript_full.jsonl",
+                "other.jsonl",
+                "transcript.jsonl.bak",
+            ] {
+                fixture.write(
+                    &format!("{root}/.system_generated/logs/{name}"),
+                    &[event.clone()],
+                );
+            }
+            fixture.write(&format!("{root}/transcript.jsonl"), &[event.clone()]);
+        }
+        fixture.write(
+            ".t3/userdata/profile/other/.system_generated/logs/transcript.jsonl",
+            &[event.clone()],
+        );
+        assert_eq!(fixture.report(0).request_count, 0);
+        for root in roots {
+            fixture.write(
+                &format!("{root}/.system_generated/logs/transcript.jsonl"),
+                &[event.clone()],
+            );
+        }
+        let mut cache = UsageCache::default();
+        let report = cache.scan(&fixture.0, "today", 0);
+        assert_eq!(report.request_count, 2);
+        assert_eq!(report.total_tokens, 2 * 459880);
+        assert_eq!(cache.files.len(), 2);
+        assert!(cache
+            .files
+            .keys()
+            .all(|path| path.file_name().unwrap() == "transcript.jsonl"));
+    }
+
+    #[test]
+    fn transcript_created_at_filters_today_seven_and_thirty_day_ranges() {
+        let fixture = Fixture::new();
+        for root in [
+            ".gemini/antigravity/brain/conversation",
+            ".t3/userdata/profile/brain/conversation",
+        ] {
+            fixture.write(
+                &format!("{root}/.system_generated/logs/transcript.jsonl"),
+                &[
+                    transcript("2026-12-11T09:26:37Z", 1, "gemini-4-neon-high"),
+                    transcript("2026-12-08T09:26:37Z", 2, "gemini-4-neon-high"),
+                    transcript("2026-11-26T09:26:37Z", 3, "gemini-4-neon-high"),
+                    transcript("2026-11-06T09:26:37Z", 4, "gemini-4-neon-high"),
+                ],
+            );
+        }
+        let mut cache = UsageCache::default();
+        for (range, days, requests) in [("today", 1, 2), ("7d", 7, 4), ("30d", 30, 6)] {
+            let cutoff = cutoff_ms(ms("2026-12-11T12:00:00Z"), days).unwrap();
+            let report = cache.scan(&fixture.0, range, cutoff);
+            assert_eq!(report.range, range);
+            assert_eq!(report.request_count, requests, "{range}");
+            assert_eq!(report.total_tokens, requests * 459880, "{range}");
+        }
+        assert_eq!(fixture.report(ms("2026-12-11T09:26:37Z")).request_count, 2);
+        assert_eq!(
+            fixture.report(ms("2026-12-11T09:26:37Z") + 1).request_count,
+            0
+        );
+    }
+
+    #[test]
+    fn transcript_output_never_exposes_content_or_thinking() {
+        let fixture = Fixture::new();
+        for root in [
+            ".gemini/antigravity/brain/conversation",
+            ".t3/userdata/profile/brain/conversation",
+        ] {
+            let mut event = transcript("2026-12-11T09:26:37Z", 12, "gemini-4-neon-high");
+            event["content"] = json!("PRIVATE CONTENT");
+            event["thinking"] = json!("PRIVATE THINKING");
+            fixture.write(
+                &format!("{root}/.system_generated/logs/transcript.jsonl"),
+                &[
+                    json!({ "content": "PRIVATE TOOL RESULT ".repeat(65536), "thinking": "PRIVATE THOUGHT" }),
+                    json!({ "created_at": "2026-12-11T09:26:37Z", "model": "gemini-4-neon-high",
+                        "content": { "input_tokens": 999, "output_tokens": 999 } }),
+                    event,
+                ],
+            );
+        }
+        let report = fixture.report(0);
+        assert_eq!(report.request_count, 2);
+        assert_eq!(report.total_tokens, 2 * 459880);
+        let output = serde_json::to_string(&report).unwrap();
+        for forbidden in ["PRIVATE", "content", "thinking", "step_index", "created_at"] {
+            assert!(!output.contains(forbidden), "{forbidden}");
+        }
+    }
+
+    #[test]
+    fn transcript_cache_reuses_offsets_and_handles_appended_partial_and_repeated_steps() {
+        for root in [
+            ".gemini/antigravity/brain/conversation",
+            ".t3/userdata/profile/brain/conversation",
+        ] {
+            let fixture = Fixture::new();
+            let first = transcript("2026-12-11T09:26:37Z", 12, "gemini-4-neon-high");
+            let path = fixture.write(
+                &format!("{root}/.system_generated/logs/transcript.jsonl"),
+                &[],
+            );
+            fs::write(&path, first.to_string()).unwrap();
+            let mut cache = UsageCache::default();
+            assert_eq!(cache.scan(&fixture.0, "today", 0).request_count, 1);
+            let offset = cache.files[&path].offset;
+            let pointer = cache.files[&path].parsed.entries.as_ptr();
+            assert_eq!(cache.scan(&fixture.0, "today", 0).request_count, 1);
+            assert_eq!(cache.files[&path].offset, offset);
+            assert_eq!(cache.files[&path].parsed.entries.as_ptr(), pointer);
+            let next = transcript("2026-12-11T10:00:00Z", 13, "claude-sonnet-4-5").to_string();
+            let split = next.len() / 2;
+            fs::OpenOptions::new()
+                .append(true)
+                .open(&path)
+                .unwrap()
+                .write_all(format!("\n{}", &next[..split]).as_bytes())
+                .unwrap();
+            assert_eq!(cache.scan(&fixture.0, "today", 0).request_count, 1);
+            fs::OpenOptions::new()
+                .append(true)
+                .open(&path)
+                .unwrap()
+                .write_all(format!("{}\n{}\n", &next[split..], first).as_bytes())
+                .unwrap();
+            let report = cache.scan(&fixture.0, "today", 0);
+            assert_eq!(report.request_count, 2);
+            assert_eq!(report.total_tokens, 2 * 459880);
+            assert_eq!(report.models.len(), 2);
+            assert!(report.models.iter().all(|model| model.priced));
+            assert_eq!(
+                cache.files[&path].offset,
+                fs::metadata(&path).unwrap().len()
+            );
+        }
+    }
+
+    #[test]
+    fn transcript_parser_skips_invalid_metadata_and_saturates_token_arithmetic() {
+        let fixture = Fixture::new();
+        let mut invalid_tokens = transcript("2026-12-11T09:26:37Z", 1, "gemini-4-neon-high");
+        invalid_tokens["input_tokens"] = json!(-1);
+        let mut overflow = transcript("2026-12-11T09:26:37Z", 2, "gemini-4-neon-high");
+        overflow["input_tokens"] = json!(u64::MAX);
+        fixture.write(
+            ".gemini/antigravity/brain/conversation/.system_generated/logs/transcript.jsonl",
+            &[
+                invalid_tokens,
+                transcript("invalid", 3, "gemini-4-neon-high"),
+                json!({ "step_index": 4, "created_at": "2026-12-11T09:26:37Z", "input_tokens": 5 }),
+                json!({ "step_index": 5, "created_at": "2026-12-11T09:26:37Z", "model": "gemini-4-neon-high", "output_tokens": 5 }),
+                json!({ "step_index": 6, "created_at": "2026-12-11T09:26:37Z", "model": "gemini-4-neon-high", "input_tokens": 0, "output_tokens": 0 }),
+                overflow,
+            ],
+        );
+        let report = fixture.report(0);
+        assert_eq!(report.request_count, 2);
+        assert_eq!(report.input_tokens, u64::MAX);
+        assert_eq!(report.total_tokens, u64::MAX);
+        assert_eq!(report.output_tokens, 228);
+    }
+
     #[test]
     fn iso_timestamp_calendar_validation_and_fractions() {
         assert_eq!(parse_iso_timestamp_ms("1970-01-01T00:00:00Z"), Some(0));
@@ -1065,6 +1377,9 @@ mod tests {
             ("gpt-6-mini", [0.5, 0.05, 0.5, 2.0]),
             ("gpt-5-nano", [0.5, 0.05, 0.5, 2.0]),
             ("gpt-6-luna", [0.5, 0.05, 0.5, 2.0]),
+            ("gemini-4-neon-high", [1.25, 0.125, 1.25, 10.0]),
+            ("gemini-4-carbon-high", [1.25, 0.125, 1.25, 10.0]),
+            ("gemini-4-hydrogen", [1.25, 0.125, 1.25, 10.0]),
             ("gemini-pro", [1.25, 0.125, 1.25, 10.0]),
             ("neon", [1.25, 0.125, 1.25, 10.0]),
         ] {

@@ -4,7 +4,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { BossReportModal } from "./BossReportModal";
 import { CHARACTER_IDS } from "../types/agent";
 import { translations } from "../i18n";
-import { SAMPLE_BOSS_STATS, SAMPLE_TOKEN_USAGE } from "../report/bossRank";
+import { filterTokenUsage, SAMPLE_BOSS_STATS, SAMPLE_TOKEN_USAGE } from "../report/bossRank";
 import { renderReportCard } from "../report/renderReportCard";
 
 const hooks = vi.hoisted(() => ({ active: false, index: 0, slots: [] as any[], pending: [] as (() => void)[] }));
@@ -111,12 +111,100 @@ describe("report usage controls", () => {
     expect(nodes(tree).filter((node) => node.props?.className === "usage-kpi")).toHaveLength(4);
     expect(markup).toContain("1,486,200"); expect(markup).toContain("71%"); expect(markup).toContain("$6.42");
     expect(markup).toContain('value="33" max="100"'); expect(markup).toContain("Codex Pro");
-    expect(markup.indexOf("gpt-6.1-sol")).toBeLessThan(markup.indexOf("claude-sonnet-4-5"));
-    expect(markup).toContain("DSH / ChatGPT");
+    expect(markup.indexOf("gpt-6.1-sol")).toBeLessThan(markup.indexOf("claude-opus-5-5"));
+    expect(nodes(tree).find((node) => node.props?.className === "usage-note").props.children).toBe(language === "en"
+      ? "Exact tokens come from local Codex, Claude Code, T3 Code & Antigravity (Gemini) logs; encrypted desktop apps like DSH/ChatGPT track active time only."
+      : "精确统计来自 Codex、Claude Code、T3 Code 与 Antigravity (Gemini) 本地日志；DSH / ChatGPT 桌面端仅统计活跃时长。");
     expect(nodes(tree).find((node) => node.props?.id === "report-page-card").props.hidden).toBe(true);
     button(language === "en" ? "Card" : "战报卡片").props.onClick();
     expect(nodes(render()).find((node) => node.props?.id === "report-page-card").props.hidden).toBe(false);
     expect(vi.mocked(renderReportCard).mock.lastCall?.[1].crew?.map((member) => member.character)).toEqual(["whale", "doubao", "lobster", "gpt-girl"]);
+  });
+  it.each(["en", "zh-CN"] as const)("renders accessible provider pills from the sample in %s", async (language) => {
+    const { render, button, flush } = report({ demo: true, language });
+    render(); button(language === "en" ? "Usage" : "Token 账单").props.onClick();
+    const filters = nodes(await flush()).find((node) => node.props?.className === "usage-provider-filters");
+    expect(filters.props.role).toBe("group");
+    expect(filters.props["aria-label"]).toBe(language === "en" ? "AI provider" : "AI 来源");
+    const pills = nodes(filters).filter((node) => node.type === "button");
+    expect(pills.map((pill) => pill.props.children)).toEqual([language === "en" ? "All" : "全部", "Codex", "T3 Code", "Gemini", "Claude Code"]);
+    expect(pills.map((pill) => pill.props["aria-pressed"])).toEqual([true, false, false, false, false]);
+  });
+  it.each([
+    ["Codex", ["1,000,000", "900,000 / 100,000", "80%", "$2.88"], "gpt-6.1-sol", true],
+    ["T3 Code", ["230,000", "200,000 / 30,000", "50%", "$0.96"], "gemini-4-neon-high", false],
+    ["Gemini", ["140,000", "120,000 / 20,000", "60%", "$0.58"], "gemini-4-neon-high", false],
+    ["Claude Code", ["116,200", "100,000 / 16,200", "45%", "$2.00"], "claude-opus-5-5", false],
+  ] as const)("filters all KPI tiles, quota and model rows when clicking %s", async (provider, values, model, quota) => {
+    const { render, button, flush } = report({ demo: true });
+    render(); button("Usage").props.onClick(); await flush(); button(provider).props.onClick();
+    const tree = render();
+    const kpis = nodes(tree).filter((node) => node.props?.className === "usage-kpi");
+    expect(kpis.map((kpi) => nodes(kpi).find((node) => node.type === "strong").props.children)).toEqual(values);
+    expect(button(provider).props["aria-pressed"]).toBe(true);
+    const rows = nodes(nodes(tree).find((node) => node.type === "tbody")).filter((node) => node.type === "tr");
+    expect(rows).toHaveLength(1);
+    expect(renderToStaticMarkup(rows[0])).toContain(model);
+    expect(renderToStaticMarkup(rows[0])).toContain(`<small>${provider}</small>`);
+    expect(nodes(tree).some((node) => node.type === "progress")).toBe(quota);
+    button("All").props.onClick();
+    const combined = render();
+    expect(button("All").props["aria-pressed"]).toBe(true);
+    expect(nodes(combined).filter((node) => node.type === "progress")).toHaveLength(1);
+    expect(nodes(nodes(combined).find((node) => node.type === "tbody")).filter((node) => node.type === "tr")).toHaveLength(4);
+    expect(renderToStaticMarkup(combined)).toContain("1,486,200");
+    expect(renderToStaticMarkup(combined)).toContain("$6.42");
+  });
+  it("keeps a provider through loading and resets to All when the new range omits it", async () => {
+    vi.mocked(isTauri).mockReturnValue(true);
+    let resolveRange!: (value: unknown) => void;
+    vi.mocked(invoke).mockImplementation((command, args: any) => {
+      if (command === "get_daily_stats") return Promise.resolve(SAMPLE_BOSS_STATS) as any;
+      if (args.range === "7d") return new Promise((resolve) => { resolveRange = resolve; }) as any;
+      return Promise.resolve({ ...SAMPLE_TOKEN_USAGE, range: args.range }) as any;
+    });
+    const { render, button, flush } = report();
+    render(); button("Usage").props.onClick(); await flush(); button("T3 Code").props.onClick();
+    button("7d").props.onClick(); render(); await flush();
+    resolveRange({ ...SAMPLE_TOKEN_USAGE, range: "7d" }); await flush();
+    expect(button("T3 Code").props["aria-pressed"]).toBe(true);
+    button("Today").props.onClick(); render(); await flush();
+    button("7d").props.onClick(); render(); await flush();
+    resolveRange({ ...filterTokenUsage(SAMPLE_TOKEN_USAGE, "codex"), range: "7d" });
+    const tree = await flush();
+    expect(button("All").props["aria-pressed"]).toBe(true);
+    expect(renderToStaticMarkup(tree)).toContain("1,000,000");
+    expect(nodes(tree).some((node) => node.type === "button" && node.props.children === "T3 Code")).toBe(false);
+    button("Today").props.onClick(); render(); await flush();
+    expect(button("All").props["aria-pressed"]).toBe(true);
+  });
+  it("resets a missing provider when switching source and does not restore a stale selection", async () => {
+    vi.mocked(isTauri).mockReturnValue(true);
+    vi.mocked(invoke).mockImplementation(async (command, args: any) => (command === "get_daily_stats" ? SAMPLE_BOSS_STATS : { ...filterTokenUsage(SAMPLE_TOKEN_USAGE, "codex"), range: args.range }) as any);
+    const { render, button, flush } = report({ demo: true });
+    render(); button("Usage").props.onClick(); await flush(); button("Gemini").props.onClick();
+    button("Today's live stats").props.onClick(); render(); await flush();
+    expect(button("All").props["aria-pressed"]).toBe(true);
+    button("Sample preview").props.onClick(); render(); await flush();
+    expect(button("All").props["aria-pressed"]).toBe(true);
+    expect(button("Gemini").props["aria-pressed"]).toBe(false);
+  });
+  it("shows only All for empty live usage and builds pills for unknown providers", async () => {
+    vi.mocked(isTauri).mockReturnValue(true);
+    vi.mocked(invoke).mockImplementation(async (command, args: any) => {
+      if (command === "get_daily_stats") return SAMPLE_BOSS_STATS as any;
+      const usage = filterTokenUsage(SAMPLE_TOKEN_USAGE, "missing");
+      return (args.range === "today" ? usage : { ...usage, range: args.range, providers: [{ provider: "future-ai", requests: 0, totalTokens: 0, estimatedCostUsd: 0 }] }) as any;
+    });
+    const { render, button, flush } = report();
+    render(); button("Usage").props.onClick();
+    const tree = await flush();
+    const filters = nodes(tree).find((node) => node.props?.className === "usage-provider-filters");
+    expect(nodes(filters).filter((node) => node.type === "button").map((node) => node.props.children)).toEqual(["All"]);
+    expect(renderToStaticMarkup(tree)).toContain("No token records");
+    button("7d").props.onClick(); render(); await flush(); button("Future-ai").props.onClick();
+    expect(button("Future-ai").props["aria-pressed"]).toBe(true);
+    expect(renderToStaticMarkup(render())).toContain("0%");
   });
   it("discards slow responses after switching timeframe", async () => {
     vi.mocked(isTauri).mockReturnValue(true);

@@ -143,6 +143,8 @@ select { display: block; width: 100%; margin-top: 5px; padding: 6px; color: #dce
 .custom-import [role="alert"] { color: #ffb4c9; }
 .report-navigation { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-top: 15px; }
 .report-tabs button[aria-selected="true"] { color: #ffdc9d; background: #ffc87516; border-color: #ffc87550; }
+.usage-provider-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.usage-provider-filters button { border-radius: 999px; padding: 6px 12px; color: #b5aa9c; }
 .usage-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 12px 0; }
 .usage-kpi { padding: 12px; border: 1px solid #ffffff12; border-radius: 11px; background: #ffffff04; min-width: 0; }
 .usage-kpi span { display: block; color: #b5aa9c; font-size: 11px; }
