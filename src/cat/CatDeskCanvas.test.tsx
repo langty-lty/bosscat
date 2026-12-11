@@ -4,6 +4,8 @@ import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { CatDeskCanvas } from "./CatDeskCanvas";
 import { createCat } from "../demo/scenarios";
+import { DOCK_MODES } from "../types/agent";
+import { dockAlertRect } from "./drawDocked";
 
 const canvasRef = vi.hoisted(() => ({ current: null as unknown }));
 vi.mock("react", () => ({ useEffect: vi.fn(), useRef: (value: unknown) => value === null ? canvasRef : { current: value } }));
@@ -12,6 +14,13 @@ vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: vi.fn() }));
 afterEach(() => { vi.resetAllMocks(); vi.unstubAllGlobals(); canvasRef.current = null; });
 
 describe("direct cat dragging", () => {
+  it.each(DOCK_MODES)("focuses the waiting alert at its scaled %s position", (dock) => {
+    const cat = createCat("waiting", "codex", "waiting"); const focus = vi.fn(); const scale = 0.75;
+    const tree = CatDeskCanvas({ ...cat, dock, scale, language: "en", onFocusSession: focus });
+    const hit = tree.props.children[1]; const alert = dockAlertRect(dock);
+    expect(hit && hit.props.style).toEqual({ left: alert.x * scale, top: alert.y * scale, width: alert.width * scale, height: alert.height * scale });
+    if (hit) hit.props.onClick(); expect(focus).toHaveBeenCalledExactlyOnceWith(cat.session);
+  });
   it.each([[true, 0, false, true], [false, 0, false, false], [true, 2, false, false], [true, 0, true, false]])("guards desktop=%s button=%s interactive=%s", (desktop, button, interactive, expected) => {
     const startDragging = vi.fn().mockResolvedValue(undefined);
     vi.mocked(isTauri).mockReturnValue(desktop);

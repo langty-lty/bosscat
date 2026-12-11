@@ -40,6 +40,10 @@ Open **Settings → Cast & palette** for two compact categories: **Mascots & mem
 - **Fits your desk.** Left-drag the character/desk to move it. Right-click for compact Settings. **Ctrl + mouse wheel** or the size slider scales pets crisply from **50% to 160%** (quick sizes: 75%, 100%, 130%). Scale is remembered, and the window shrinks when panels close or finished pets leave.
 - **Privacy by construction.** Monitoring, stats, and PNG generation happen locally. No telemetry, account, API key, or outbound upload. Sharing a report is your choice.
 
+![BossCat magnetic edge docking](docs/assets/docking-modes.png)
+
+Drag near any monitor work-area edge to snap, or choose **Settings → Dock → Free / Bottom / Top / Left / Right**. All 14 characters keep their seven live states: full desks at the taskbar, paws draped from the top, or sideways peeking heads with upright clickable approval alerts. Side crews stack vertically; Settings and Report always open inward. Docking is remembered locally, and **Free** detaches the window from the edge.
+
 ## Quick start
 
 Install Node.js 22+ (24 recommended), Rust stable, and your platform's [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/). In a checkout:

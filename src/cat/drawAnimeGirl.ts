@@ -3,7 +3,7 @@ import type { CatSkin } from "./skins";
 import { animeGirls, type AnimeGirlId } from "./animeGirls";
 import { canvasShapes } from "./canvasShapes";
 
-export function drawAnimeGirl(ctx: CanvasRenderingContext2D, character: AnimeGirlId, skin: CatSkin, state: AgentState, t: number) {
+export function drawAnimeGirl(ctx: CanvasRenderingContext2D, character: AnimeGirlId, skin: CatSkin, state: AgentState, t: number, headOnly = false) {
   const ink = "#28304b";
   const { shape, oval, curve, gradient, star } = canvasShapes(ctx, ink);
   const girl = animeGirls[character];
@@ -14,7 +14,7 @@ export function drawAnimeGirl(ctx: CanvasRenderingContext2D, character: AnimeGir
   const twin = character === "grok-girl";
 
   // Back props stay inside the same 300 × 280 footprint as the original maid.
-  if (character === "gpt-girl") {
+  if (!headOnly && character === "gpt-girl") {
     for (const side of [-1, 1]) {
       ctx.save(); ctx.translate(150, 141); ctx.scale(side, 1); ctx.rotate(Math.sin(t * 2) * 0.04);
       shape("M35 16 Q63 -2 84 -48 Q92 -14 73 6 L91 -9 Q91 19 65 25 L82 24 Q64 45 39 32 Z", "#edf6ff80", "#c3dded90", 1);
@@ -23,7 +23,7 @@ export function drawAnimeGirl(ctx: CanvasRenderingContext2D, character: AnimeGir
     curve("M191 183 C255 217 263 153 233 155 Q217 160 231 173", "#d6e0f1", 17);
     curve("M191 181 C255 215 263 151 233 153", "#f7f9ff", 11);
   }
-  if (character === "gemini-girl" || straight) {
+  if (!headOnly && (character === "gemini-girl" || straight)) {
     ctx.save(); ctx.translate(207, 174); ctx.rotate(Math.sin(t * 2.3) * 0.15);
     if (straight) {
       shape("M-15 20 C24 45 63 14 42 -22 Q37 -34 29 -35 Q35 -9 19 -3 Q32 -7 28 4 Q13 15 -15 6 Z", hair);
@@ -52,6 +52,7 @@ export function drawAnimeGirl(ctx: CanvasRenderingContext2D, character: AnimeGir
     }
   }
 
+  if (!headOnly) {
   shape("M123 141 Q150 135 177 141 L193 195 Q150 212 107 195 Z", silk);
   shape(guofeng ? "M124 141 L170 147 L177 193 Q149 204 121 191 Z" : "M131 145 Q150 154 169 145 L178 189 Q150 202 122 189 Z", "#f7f4f0", "#cad2e5", 1);
   if (guofeng) {
@@ -67,6 +68,7 @@ export function drawAnimeGirl(ctx: CanvasRenderingContext2D, character: AnimeGir
   }
   if (character === "kimi-girl" || character === "gemini-girl") for (const x of [119, 178]) star(x, 173, 3, "#e9d9ff");
 
+  }
   ctx.save(); ctx.translate(150, 113); ctx.rotate(state === "thinking" ? -0.075 : state === "tool" ? 0.035 : 0); ctx.translate(-150, -113);
   shape("M98 102 C87 73 108 48 136 46 Q185 38 202 77 L205 125 L96 125 Z", hair);
   oval(150, 112, 46, 38, skin.muzzle);

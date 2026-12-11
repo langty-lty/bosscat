@@ -1,6 +1,5 @@
-import { CAT_HEIGHT, CAT_WIDTH } from "./cat/drawCat";
 import { providerHash, SKIN_IDS } from "./cat/skins";
-import { CHARACTER_IDS, getProviderName, normalizeProvider, type AgentSession, type CatSkinId, type CharacterId, type DetectedAgent, type KnownAgent } from "./types/agent";
+import { CHARACTER_IDS, DOCK_MODES, type DockMode, getProviderName, normalizeProvider, type AgentSession, type CatSkinId, type CharacterId, type DetectedAgent, type KnownAgent } from "./types/agent";
 
 export type KnownAgentRegistry = Record<string, KnownAgent>;
 
@@ -85,14 +84,46 @@ export function persistPalette(skin: CatSkinId) {
   try { localStorage.setItem("bosscat.palette", skin); } catch { /* Keep the current palette. */ }
 }
 
-export function compactWindowSize(scale: number, count: number) {
-  const size = clampScale(scale);
-  // The scaled pill adds 22px with a -12px overlap; shell/app add 44px.
-  return { width: Math.round(CAT_WIDTH * size) * Math.max(1, Math.min(4, count)) + 40 + 12, height: Math.ceil(Math.round(CAT_HEIGHT * size) + 10 * size) + 44 + 40 };
+export function getInitialDock(): DockMode {
+  try { const saved = localStorage.getItem("bosscat.dock") as DockMode; if (DOCK_MODES.includes(saved)) return saved; } catch { /* Storage may be disabled. */ }
+  return "free";
 }
 
-export function screenFitScale(scale: number, count: number, workAreaWidth: number) {
-  if (compactWindowSize(scale, count).width <= workAreaWidth) return clampScale(scale);
-  const deskWidth = Math.floor((workAreaWidth - 40 - 12) / Math.max(1, Math.min(4, count)));
-  return Math.min(clampScale(scale), Math.max(1, deskWidth) / CAT_WIDTH);
+export function persistDock(dock: DockMode) {
+  try { localStorage.setItem("bosscat.dock", dock); } catch { /* Keep docking in this session. */ }
+}
+
+export function deskCanvasSize(dock: DockMode) {
+  if (dock === "top") return { width: 256, height: 156 };
+  if (dock === "left" || dock === "right") return { width: 162, height: 216 };
+  return { width: 300, height: 280 };
+}
+
+export function compactWindowSize(scale: number, count: number, dock: DockMode = "free") {
+  // The fitted scale may be below the slider minimum on small monitors.
+  const size = Number.isFinite(scale) ? Math.min(1.6, Math.max(0, scale)) : 1;
+  const canvas = deskCanvasSize(dock);
+  const desks = Math.max(1, Math.min(4, count));
+  const width = Math.round(canvas.width * size);
+  const height = Math.ceil(Math.round(canvas.height * size) + 10 * size);
+  const side = dock === "left" || dock === "right";
+  return { width: width * (side ? 1 : desks) + 52, height: height * (side ? desks : 1) + 84 };
+}
+
+export function screenFitScale(scale: number, count: number, workAreaWidth: number, workAreaHeight = Infinity, dock: DockMode = "free") {
+  const requested = clampScale(scale);
+  const fits = (size: number) => { const compact = compactWindowSize(size, count, dock); return compact.width <= workAreaWidth && compact.height <= workAreaHeight; };
+  if (fits(requested)) return requested;
+  const canvas = deskCanvasSize(dock);
+  const desks = Math.max(1, Math.min(4, count));
+  const side = dock === "left" || dock === "right";
+  const widthFit = Math.floor((workAreaWidth - 52) / (side ? 1 : desks)) / canvas.width;
+  let fitted = Math.max(0, Math.min(requested, widthFit));
+  if (fits(fitted)) return fitted;
+  let low = 0;
+  for (let i = 0; i < 32; i++) {
+    const middle = (low + fitted) / 2;
+    if (fits(middle)) low = middle; else fitted = middle;
+  }
+  return low;
 }

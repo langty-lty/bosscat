@@ -99,7 +99,15 @@ fn set_always_on_top(window: WebviewWindow, enabled: bool) -> Result<(), String>
 }
 
 #[tauri::command]
-fn set_window_size(window: WebviewWindow, width: f64, height: f64) -> Result<(), String> {
+fn set_window_size(
+    window: WebviewWindow,
+    width: f64,
+    height: f64,
+    dock: Option<String>,
+) -> Result<(), String> {
+    if let Some(dock) = &dock {
+        checked_dock(dock)?;
+    }
     let mut size = checked_size(width, height)?;
     let monitor = window
         .current_monitor()
@@ -118,12 +126,122 @@ fn set_window_size(window: WebviewWindow, width: f64, height: f64) -> Result<(),
     if let Some(monitor) = monitor {
         let position = window.outer_position().map_err(|e| e.to_string())?;
         let size = window.outer_size().map_err(|e| e.to_string())?;
-        let clamped = clamp_window_position(position, size, monitor.work_area());
+        let clamped = position_for_dock(
+            position,
+            size,
+            monitor.work_area(),
+            dock.as_deref().unwrap_or("free"),
+        );
         if clamped != position {
             window.set_position(clamped).map_err(|e| e.to_string())?;
         }
     }
     Ok(())
+}
+
+fn checked_dock(dock: &str) -> Result<(), String> {
+    match dock {
+        "free" | "bottom" | "top" | "left" | "right" => Ok(()),
+        _ => Err("Unknown dock mode".into()),
+    }
+}
+
+fn position_for_dock(
+    position: PhysicalPosition<i32>,
+    size: tauri::PhysicalSize<u32>,
+    area: &tauri::PhysicalRect<i32, u32>,
+    dock: &str,
+) -> PhysicalPosition<i32> {
+    let mut position = clamp_window_position(position, size, area);
+    match dock {
+        "left" => position.x = area.position.x,
+        "right" => position.x = area.position.x + area.size.width.saturating_sub(size.width) as i32,
+        "top" => position.y = area.position.y,
+        "bottom" => {
+            position.y = area.position.y + area.size.height.saturating_sub(size.height) as i32
+        }
+        _ => {}
+    }
+    position
+}
+
+fn detect_dock_from_rect(
+    position: PhysicalPosition<i32>,
+    size: tauri::PhysicalSize<u32>,
+    area: &tauri::PhysicalRect<i32, u32>,
+    threshold_px: i32,
+) -> &'static str {
+    let close = |a: i64, b: i64| (a - b).abs() <= i64::from(threshold_px.max(0));
+    let x = i64::from(position.x);
+    let y = i64::from(position.y);
+    let left = i64::from(area.position.x);
+    let top = i64::from(area.position.y);
+    if close(x, left) {
+        "left"
+    } else if close(x + i64::from(size.width), left + i64::from(area.size.width)) {
+        "right"
+    } else if close(y, top) {
+        "top"
+    } else if close(
+        y + i64::from(size.height),
+        top + i64::from(area.size.height),
+    ) {
+        "bottom"
+    } else {
+        "free"
+    }
+}
+
+#[tauri::command]
+fn snap_window_to_edge(
+    window: WebviewWindow,
+    dock: String,
+    width: f64,
+    height: f64,
+) -> Result<(), String> {
+    checked_dock(&dock)?;
+    set_window_size(window.clone(), width, height, Some(dock.clone()))?;
+    if dock == "free" {
+        if let Some(monitor) = window.current_monitor().map_err(|e| e.to_string())? {
+            let area = monitor.work_area();
+            let size = window.outer_size().map_err(|e| e.to_string())?;
+            let mut position = window.outer_position().map_err(|e| e.to_string())?;
+            let margin = (48.0 * monitor.scale_factor()).round() as i32;
+            let right = area.position.x + area.size.width.saturating_sub(size.width) as i32;
+            let bottom = area.position.y + area.size.height.saturating_sub(size.height) as i32;
+            if position.x == area.position.x {
+                position.x += margin;
+            } else if position.x == right {
+                position.x -= margin;
+            }
+            if position.y == area.position.y {
+                position.y += margin;
+            } else if position.y == bottom {
+                position.y -= margin;
+            }
+            window
+                .set_position(clamp_window_position(position, size, area))
+                .map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn detect_dock_edge(window: WebviewWindow) -> Result<String, String> {
+    let monitor = window
+        .current_monitor()
+        .map_err(|e| e.to_string())?
+        .ok_or("No monitor available")?;
+    let position = window.outer_position().map_err(|e| e.to_string())?;
+    let size = window.outer_size().map_err(|e| e.to_string())?;
+    Ok(detect_dock_from_rect(
+        position,
+        size,
+        monitor.work_area(),
+        (24.0 * monitor.scale_factor()).round() as i32,
+    )
+    .into())
 }
 
 fn clamp_window_position(
@@ -170,6 +288,8 @@ pub fn run() {
             set_click_through,
             set_always_on_top,
             set_window_size,
+            snap_window_to_edge,
+            detect_dock_edge,
             reset_window_position,
             get_live_sessions,
             get_detected_agents,
@@ -317,8 +437,74 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::{checked_size, clamp_window_position};
+    use super::{
+        checked_dock, checked_size, clamp_window_position, detect_dock_from_rect, position_for_dock,
+    };
     use tauri::{PhysicalPosition, PhysicalRect, PhysicalSize};
+
+    #[test]
+    fn all_docks_snap_and_clamp_on_offset_monitor() {
+        let area = PhysicalRect {
+            position: PhysicalPosition::new(-1920, 30),
+            size: PhysicalSize::new(1920, 1010),
+        };
+        let size = PhysicalSize::new(300, 280);
+        for (dock, x, y) in [
+            ("free", -1000, 400),
+            ("left", -1920, 400),
+            ("right", -300, 400),
+            ("top", -1000, 30),
+            ("bottom", -1000, 760),
+        ] {
+            assert_eq!(
+                position_for_dock(PhysicalPosition::new(-1000, 400), size, &area, dock),
+                PhysicalPosition::new(x, y)
+            );
+            assert!(checked_dock(dock).is_ok());
+            let clamped = position_for_dock(PhysicalPosition::new(100, -100), size, &area, dock);
+            assert!(clamped.x >= -1920 && clamped.x <= -300 && clamped.y >= 30 && clamped.y <= 760);
+            assert_eq!(
+                position_for_dock(
+                    PhysicalPosition::new(-1000, 400),
+                    PhysicalSize::new(3000, 2000),
+                    &area,
+                    dock
+                ),
+                area.position
+            );
+        }
+        assert!(checked_dock("invalid").is_err());
+    }
+
+    #[test]
+    fn magnetic_detection_handles_edges_corners_threshold_and_interior() {
+        let area = PhysicalRect {
+            position: PhysicalPosition::new(-1920, 30),
+            size: PhysicalSize::new(1920, 1010),
+        };
+        let size = PhysicalSize::new(300, 280);
+        for (x, y, expected) in [
+            (-1910, 300, "left"),
+            (-310, 300, "right"),
+            (-1000, 50, "top"),
+            (-1000, 750, "bottom"),
+            (-1000, 400, "free"),
+            (-1920, 30, "left"),
+            (-300, 30, "right"),
+            (-1896, 400, "left"),
+            (-1895, 400, "free"),
+            (-1928, 300, "left"),
+        ] {
+            assert_eq!(
+                detect_dock_from_rect(PhysicalPosition::new(x, y), size, &area, 24),
+                expected
+            );
+        }
+        assert_eq!(
+            detect_dock_from_rect(PhysicalPosition::new(-1880, 400), size, &area, 48),
+            "left"
+        );
+    }
 
     #[test]
     fn window_growth_stays_in_monitor_work_area() {

@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { currentMonitor } from "@tauri-apps/api/window";
+import { listen } from "@tauri-apps/api/event";
+import { compactWindowSize } from "./preferences";
+import { DOCK_MODES } from "./types/agent";
 import { createCat } from "./demo/scenarios";
 import App from "./App";
 
@@ -78,6 +81,44 @@ afterEach(() => {
 });
 
 describe("steady scale controls", () => {
+  it.each(DOCK_MODES.filter((dock) => dock !== "free"))("snaps %s immediately and opens Settings inward", (dock) => {
+    let tree = openSettings();
+    vi.mocked(invoke).mockClear();
+    settings(tree).onDock(dock);
+    tree = render();
+    const compact = compactWindowSize(1, 1, dock);
+    const side = dock === "left" || dock === "right";
+    expect(tree.props.className).toContain(`dock-${dock}`);
+    expect(invoke).toHaveBeenCalledWith("snap_window_to_edge", { dock, width: side ? compact.width + 432 : Math.max(420, compact.width), height: compact.height });
+    expect(localStorage.setItem).toHaveBeenCalledWith("bosscat.dock", dock);
+    settings(tree).onClose(); render();
+    expect(invoke).toHaveBeenLastCalledWith("set_window_size", { ...compact, dock });
+  });
+  it("reapplies a selected edge and detaches with the Free command", () => {
+    let tree = openSettings();
+    settings(tree).onDock("right"); tree = render();
+    vi.mocked(invoke).mockClear();
+    settings(tree).onDock("right");
+    expect(invoke).toHaveBeenCalledExactlyOnceWith("snap_window_to_edge", expect.objectContaining({ dock: "right" }));
+    settings(tree).onDock("free"); tree = render();
+    expect(invoke).toHaveBeenLastCalledWith("snap_window_to_edge", { dock: "free", width: 420, height: 374 });
+    expect(settings(tree).dock).toBe("free");
+  });
+  it("debounces magnetic dragging and ignores programmatic moves and open panels", async () => {
+    vi.mocked(invoke).mockImplementation(async (command) => command === "detect_dock_edge" ? "right" : undefined);
+    let tree = render();
+    await Promise.resolve();
+    const move = () => vi.mocked(listen).mock.calls.filter(([event]) => event === "tauri://move").at(-1)![1]({} as never);
+    move(); vi.advanceTimersByTime(240);
+    expect(invoke).not.toHaveBeenCalledWith("detect_dock_edge");
+    vi.advanceTimersByTime(650); move(); vi.advanceTimersByTime(180); move(); vi.advanceTimersByTime(239);
+    expect(invoke).not.toHaveBeenCalledWith("detect_dock_edge");
+    vi.advanceTimersByTime(1); await Promise.resolve(); tree = render();
+    expect(tree.props.className).toContain("dock-right");
+    expect(invoke).toHaveBeenCalledWith("snap_window_to_edge", expect.objectContaining({ dock: "right" }));
+    tree = openSettings(); vi.mocked(invoke).mockClear(); vi.advanceTimersByTime(900); move(); vi.advanceTimersByTime(240);
+    expect(invoke).not.toHaveBeenCalledWith("detect_dock_edge");
+  });
   it("registers installed tools at startup and remembers a live AI across new sessions", async () => {
     vi.mocked(invoke).mockImplementation(async (command) => command === "get_detected_agents" ? [{ key: "dsh", name: "DSH" }, { key: "workbuddy", name: "WorkBuddy" }] : undefined);
     let tree = openSettings();
@@ -108,7 +149,7 @@ describe("steady scale controls", () => {
   });
   it("uses the logical monitor work area for rendering while preserving the saved preference", async () => {
     hooks.sessions = [1, 2, 3, 4].map((id) => createCat(String(id)).session);
-    vi.mocked(currentMonitor).mockResolvedValue({ workArea: { size: { width: 1920 } }, scaleFactor: 1.5 } as Awaited<ReturnType<typeof currentMonitor>>);
+    vi.mocked(currentMonitor).mockResolvedValue({ workArea: { size: { width: 1920, height: 1080 } }, scaleFactor: 1.5 } as Awaited<ReturnType<typeof currentMonitor>>);
     let tree = openSettings();
     settings(tree).onScale(1.6);
     tree = render();
@@ -118,6 +159,13 @@ describe("steady scale controls", () => {
     expect(tree.props.children[0].props.children[1].props.scale).toBe(307 / 300);
     expect(localStorage.setItem).toHaveBeenCalledWith("bosscat.scale", "1.6");
     expect(vi.mocked(invoke).mock.lastCall?.[1]).toMatchObject({ width: 1280 });
+  });
+  it("leaves usable drawer space on a short monitor at maximum scale", async () => {
+    vi.mocked(currentMonitor).mockResolvedValue({ workArea: { size: { width: 960, height: 540 } }, scaleFactor: 1 } as Awaited<ReturnType<typeof currentMonitor>>);
+    let tree = openSettings(); settings(tree).onScale(1.6); render(); await Promise.resolve(); tree = render();
+    const rendered = tree.props.children[0].props.children[1].props.scale;
+    expect(settings(tree).scale).toBe(1.6);
+    expect(compactWindowSize(rendered, 1).height).toBeLessThanOrEqual(348);
   });
   it("grows immediately during dragging, including newly appearing desks", () => {
     let tree = openSettings();

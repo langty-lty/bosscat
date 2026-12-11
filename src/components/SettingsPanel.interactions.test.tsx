@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { SettingsPanel } from "./SettingsPanel";
 import { createCat } from "../demo/scenarios";
 import { mergeKnownAgents } from "../preferences";
+import { DOCK_MODES } from "../types/agent";
 
 const form = vi.hoisted(() => ({ name: "" }));
 afterEach(() => { form.name = ""; });
@@ -17,7 +18,7 @@ const recognized = mergeKnownAgents({}, [{ key: "dsh", name: "DSH" }, { key: "wo
 function panel() {
   const noop = vi.fn();
   const props = {
-    language: "en" as const, scale: 1, character: "whale" as const, skin: "tuxedo" as const,
+    language: "en" as const, scale: 1, dock: "right" as const, onDock: vi.fn(), character: "whale" as const, skin: "tuxedo" as const,
     knownAgents: recognized, onlineAgentKeys: ["dsh"], sound: false, pinned: true, windowBusy: false, reel: false, liveError: "",
     cats: [createCat("first", "t3"), createCat("second", "codex")], activeId: "second", onSelect: vi.fn(),
     onScale: vi.fn(), onScaleDragStart: vi.fn(), onScaleDragEnd: vi.fn(), onCharacter: noop, onSkin: noop,
@@ -27,6 +28,15 @@ function panel() {
 }
 
 describe("settings interactions", () => {
+  it("selects all five dock positions with one click", () => {
+    const { props, tree } = panel();
+    const buttons = tree.props.children[1].props.children[3].props.children[1].props.children;
+    expect(buttons).toHaveLength(5);
+    buttons.forEach((button: any, i: number) => {
+      expect(button.props["aria-pressed"]).toBe(DOCK_MODES[i] === "right");
+      button.props.onClick(); expect(props.onDock).toHaveBeenLastCalledWith(DOCK_MODES[i]);
+    });
+  });
   it("edits recognized characters and palettes, and only forgets offline AIs", () => {
     const { props, tree } = panel();
     const rows = tree.props.children[2].props.children[5].props.children[1].props.children;

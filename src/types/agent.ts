@@ -1,3 +1,5 @@
+export type DockMode = "free" | "bottom" | "top" | "left" | "right";
+export const DOCK_MODES: DockMode[] = ["free", "bottom", "top", "left", "right"];
 export type AgentProvider = string;
 export type AgentState = "idle" | "thinking" | "coding" | "tool" | "waiting" | "error" | "done";
 export type CatSkinId = "tuxedo" | "calico" | "cyber-void" | "sakura";

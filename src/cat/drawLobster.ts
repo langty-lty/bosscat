@@ -2,15 +2,17 @@ import type { AgentState } from "../types/agent";
 import type { CatSkin } from "./skins";
 import { canvasShapes } from "./canvasShapes";
 
-export function drawLobster(ctx: CanvasRenderingContext2D, skin: CatSkin, state: AgentState, t: number) {
+export function drawLobster(ctx: CanvasRenderingContext2D, skin: CatSkin, state: AgentState, t: number, headOnly = false) {
   const { shape, oval, curve, gradient } = canvasShapes(ctx, "#9e2f1e");
   const red = gradient(state === "error" ? "#ff634d" : skin.fur, state === "error" ? "#d92d25" : skin.patch ?? "#e85a3c");
+  if (!headOnly) {
   ctx.save(); ctx.translate(200, 162); ctx.rotate(Math.sin(t * 2.5) * 0.1);
   shape("M-13 31 C29 39 47 7 32 -18 L17 -22 C26 5 14 16 -10 13 Z", red);
   shape("M17 -19 Q4 -30 11 -43 Q23 -44 29 -32 Q24 -51 39 -51 Q51 -44 42 -29 Q56 -42 63 -30 Q61 -15 34 -11 Z", red);
   curve("M5 24 L12 37 M18 18 L29 28 M25 8 L40 14 M28 -3 L43 -1", "#9e2f1e90", 2); ctx.restore();
   oval(150, 160, 45, 43, red);
   for (let i = 0; i < 3; i++) curve(`M122 ${154 + i * 13} Q150 ${165 + i * 13} 179 ${154 + i * 13}`, "#9e2f1e70", 2);
+  }
   oval(150, 106, 57, 43, red);
   oval(132, 85, 23, 10, "#ffdfbf35");
   for (const side of [-1, 1]) {

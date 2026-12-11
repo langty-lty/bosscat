@@ -52,7 +52,7 @@ export function updateParticles(animation: CatAnimation, session: AgentSession, 
   }
 }
 
-export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, skin: CatSkin, time: number, animation: CatAnimation, reducedMotion: boolean, language: Language = "en", character: CharacterId = "cyber-cat") {
+export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, skin: CatSkin, time: number, animation: CatAnimation, reducedMotion: boolean, language: Language = "en", character: CharacterId = "cyber-cat", headOnly = false) {
   const state = session.state;
   const t = reducedMotion ? 0 : time;
   const age = time - animation.enteredAt;
@@ -64,8 +64,8 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
   const anime = isAnimeGirl(character);
   const danger = state === "waiting" || state === "error";
   const phase = t * (13 + intensity * 29);
-  const bounce = state === "done" ? -Math.abs(Math.sin(t * 5.4)) * 13 : state === "waiting" ? -Math.abs(Math.sin(t * 6)) * 7 : Math.sin(t * 2) * (character === "overtime-cat" && state === "idle" ? 4 : 1.5);
-  const shake = typing ? Math.sin(t * 83) * intensity * 1.1 : state === "error" ? Math.sin(t * 35) * 1.3 : 0;
+  const bounce = headOnly ? 0 : state === "done" ? -Math.abs(Math.sin(t * 5.4)) * 13 : state === "waiting" ? -Math.abs(Math.sin(t * 6)) * 7 : Math.sin(t * 2) * (character === "overtime-cat" && state === "idle" ? 4 : 1.5);
+  const shake = headOnly ? 0 : typing ? Math.sin(t * 83) * intensity * 1.1 : state === "error" ? Math.sin(t * 35) * 1.3 : 0;
 
   function ellipse(x: number, y: number, rx: number, ry: number, fill: string, stroke?: string) {
     ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); ctx.fillStyle = fill; ctx.fill();
@@ -95,6 +95,7 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
   }
 
   ctx.save(); ctx.translate(shake, 0);
+  if (!headOnly) {
   glow(150, 230, 139, 40, "#080c204f");
   glow(150, 160, 118, 108, danger ? `rgba(255,85,110,${0.12 + Math.sin(t * 6) * 0.045})` : `${accent}18`);
   // Tail and chair sit behind the silhouette.
@@ -106,11 +107,12 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
   }
   rect(106, 127, 87, 81, 26, "#151a30", "#41485c");
 
+  }
+
   // Cat body, ears, cheeks and muzzle are layered for a plush silhouette.
   if (!creature) {
   ctx.save(); ctx.translate(0, bounce + (state === "tool" ? 5 : 0));
-  ellipse(150, 159, 42, 48, skin.shade, ink);
-  ellipse(150, 165, 28, 34, skin.muzzle);
+  if (!headOnly) { ellipse(150, 159, 42, 48, skin.shade, ink); ellipse(150, 165, 28, 34, skin.muzzle); }
   const twitch = Math.sin(t * 1.7) > 0.94 ? Math.sin(t * 28) * 3 : 0;
   shape([[99, 91], [97 - twitch, 43], [133, 66]], skin.fur, ink);
   shape([[169, 66], [202 + twitch, 42], [202, 97]], skin.fur, ink);
@@ -176,7 +178,9 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
   }
   ctx.restore();
   }
-  if (character !== "cyber-cat") drawCharacterBody(ctx, character, skin, state, t, bounce, language);
+  if (character !== "cyber-cat") drawCharacterBody(ctx, character, skin, state, t, bounce, language, headOnly);
+
+  if (headOnly) { ctx.restore(); return; }
 
   // Desk perspective and RGB keyboard.
   line([[53, 211], [48, 256]], "#1a2137", 9); line([[244, 211], [250, 256]], "#1a2137", 9);

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { clampScale, compactWindowSize, getInitialPalette, getInitialKnownAgents, getInitialScale, persistPalette, persistKnownAgents, persistScale, screenFitScale, defaultCharacterForProvider, getAgentKey, mergeKnownAgents, sessionAgent } from "./preferences";
-import { CHARACTER_IDS, normalizeProvider } from "./types/agent";
+import { clampScale, compactWindowSize, deskCanvasSize, getInitialDock, persistDock, getInitialPalette, getInitialKnownAgents, getInitialScale, persistPalette, persistKnownAgents, persistScale, screenFitScale, defaultCharacterForProvider, getAgentKey, mergeKnownAgents, sessionAgent } from "./preferences";
+import { CHARACTER_IDS, DOCK_MODES, normalizeProvider } from "./types/agent";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -11,6 +11,31 @@ function storage() {
 }
 
 describe("automatic companion preferences", () => {
+  it("persists only supported dock modes and tolerates blocked storage", () => {
+    const values = storage();
+    expect(DOCK_MODES).toEqual(["free", "bottom", "top", "left", "right"]);
+    expect(getInitialDock()).toBe("free");
+    for (const mode of DOCK_MODES) { persistDock(mode); expect(values.get("bosscat.dock")).toBe(mode); expect(getInitialDock()).toBe(mode); }
+    values.set("bosscat.dock", "invalid"); expect(getInitialDock()).toBe("free");
+    vi.stubGlobal("localStorage", { getItem: () => { throw Error("blocked"); }, setItem: () => { throw Error("blocked"); } });
+    expect(getInitialDock()).toBe("free"); expect(() => persistDock("left")).not.toThrow();
+  });
+  it("uses rows above/below and columns at the sides, fitting both monitor dimensions", () => {
+    for (const dock of DOCK_MODES) {
+      const canvas = deskCanvasSize(dock);
+      expect(canvas).toEqual(dock === "top" ? { width: 256, height: 156 } : dock === "left" || dock === "right" ? { width: 162, height: 216 } : { width: 300, height: 280 });
+      const one = compactWindowSize(1, 1, dock); const four = compactWindowSize(1, 4, dock);
+      if (dock === "left" || dock === "right") { expect(four.width).toBe(one.width); expect(four.height - 84).toBe((one.height - 84) * 4); }
+      else { expect(four.height).toBe(one.height); expect(four.width - 52).toBe((one.width - 52) * 4); }
+      for (const [width, height] of [[320, 300], [960, 540], [1280, 720], [1536, 824], [1920, 1040]]) for (let count = 1; count <= 4; count++) for (const scale of [0.5, 0.75, 1, 1.3, 1.6]) {
+        const fitted = screenFitScale(scale, count, width, height, dock);
+        const size = compactWindowSize(fitted, count, dock);
+        expect(size.width).toBeLessThanOrEqual(width); expect(size.height).toBeLessThanOrEqual(height);
+        expect(fitted).toBeLessThanOrEqual(scale);
+        if (compactWindowSize(scale, count, dock).width <= width && compactWindowSize(scale, count, dock).height <= height) expect(fitted).toBe(scale);
+      }
+    }
+  });
   it("clamps scale and restores it from the exact persisted key", () => {
     const values = storage();
     expect(getInitialScale()).toBe(1);

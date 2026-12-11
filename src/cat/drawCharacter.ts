@@ -8,7 +8,7 @@ import { drawAnimeGirl } from "./drawAnimeGirl";
 import { isAnimeGirl } from "./animeGirls";
 
 // All effects have fixed, small loop bounds; no offscreen images or per-frame asset loads.
-export function drawCharacterBody(ctx: CanvasRenderingContext2D, character: CharacterId, skin: CatSkin, state: AgentState, t: number, bounce: number, language: Language) {
+export function drawCharacterBody(ctx: CanvasRenderingContext2D, character: CharacterId, skin: CatSkin, state: AgentState, t: number, bounce: number, language: Language, headOnly = false) {
   const ink = "#19283e";
   const typing = state === "coding";
   function oval(x: number, y: number, rx: number, ry: number, fill: string, outline = false) {
@@ -63,10 +63,10 @@ export function drawCharacterBody(ctx: CanvasRenderingContext2D, character: Char
     ctx.restore(); return;
   }
 
-  if (character === "lobster") drawLobster(ctx, skin, state, t);
-  else if (character === "doubao") drawDoubao(ctx, skin, state, t);
-  else if (isAnimeGirl(character)) drawAnimeGirl(ctx, character, skin, state, t);
-  else drawCreatureBody(ctx, character === "whale", skin, state, t);
+  if (character === "lobster") drawLobster(ctx, skin, state, t, headOnly);
+  else if (character === "doubao") drawDoubao(ctx, skin, state, t, headOnly);
+  else if (isAnimeGirl(character)) drawAnimeGirl(ctx, character, skin, state, t, headOnly);
+  else drawCreatureBody(ctx, character === "whale", skin, state, t, headOnly);
   ctx.restore();
 }
 

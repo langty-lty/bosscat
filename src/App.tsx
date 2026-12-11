@@ -8,11 +8,11 @@ import { CatStage } from "./components/CatStage";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { BossReportModal } from "./components/BossReportModal";
 import { getReelFrame, REEL_DURATION, type DemoCat } from "./demo/scenarios";
-import type { AgentSession, CatSkinId, CharacterId, DetectedAgent } from "./types/agent";
+import type { AgentSession, CatSkinId, CharacterId, DockMode, DetectedAgent } from "./types/agent";
 import { useLiveSessions } from "./hooks/useLiveSessions";
 import { liveCats } from "./hooks/liveCats";
 import { getInitialLanguage, persistLanguage, translations } from "./i18n";
-import { clampScale, compactWindowSize, getInitialPalette, getInitialKnownAgents, getInitialScale, persistPalette, persistKnownAgents, persistScale, screenFitScale, getAgentKey, mergeKnownAgents, sessionAgent } from "./preferences";
+import { clampScale, compactWindowSize, deskCanvasSize, getInitialDock, persistDock, getInitialPalette, getInitialKnownAgents, getInitialScale, persistPalette, persistKnownAgents, persistScale, screenFitScale, getAgentKey, mergeKnownAgents, sessionAgent } from "./preferences";
 
 export default function App() {
   const [language, setLanguage] = useState(getInitialLanguage);
@@ -20,6 +20,10 @@ export default function App() {
   const [character, setCharacter] = useState(getInitialCharacter);
   const [skin, setSkin] = useState(getInitialPalette);
   const [scale, setScale] = useState(getInitialScale);
+  const [dock, setDock] = useState(getInitialDock);
+  const [workAreaHeight, setWorkAreaHeight] = useState(Infinity);
+  const ignoreMoveUntil = useRef(0);
+  const lastSentDock = useRef<DockMode>("free");
   const [workAreaWidth, setWorkAreaWidth] = useState(Infinity);
   const [scaleDragging, setScaleDragging] = useState(false);
   const scaleDragTimer = useRef(0);
@@ -36,6 +40,7 @@ export default function App() {
   useEffect(() => persistCharacter(character), [character]);
   useEffect(() => persistPalette(skin), [skin]);
   useEffect(() => persistScale(scale), [scale]);
+  useEffect(() => persistDock(dock), [dock]);
   useEffect(() => persistKnownAgents(knownAgents), [knownAgents]);
   const live = useLiveSessions();
   useEffect(() => { setKnownAgents((current) => mergeKnownAgents(current, live.sessions.map(sessionAgent))); }, [live.sessions]);
@@ -54,10 +59,13 @@ export default function App() {
     const savedSkin = Object.hasOwn(knownAgents, key) ? knownAgents[key].skin : undefined;
     return { ...cat, skin: savedSkin ?? skin };
   });
-  const renderedScale = screenFitScale(scale, cats.length, workAreaWidth);
   const [activeId, setActiveId] = useState("bosscat-idle");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  const sideDock = dock === "left" || dock === "right";
+  // Leave a usable scrolling drawer when a large pet nearly fills a short monitor.
+  const panelSpace = (settingsOpen || reportOpen) && !sideDock ? Math.min(180, workAreaHeight / 2) + 12 : 0;
+  const renderedScale = screenFitScale(scale, cats.length, workAreaWidth, workAreaHeight - panelSpace, dock);
   const [alwaysOnTop, setAlwaysOnTop] = useState(true);
   const [windowBusy, setWindowBusy] = useState(false);
   const [sound, setSound] = useState(false);
@@ -114,7 +122,10 @@ export default function App() {
     const unlisteners: (() => void)[] = [];
     const refreshMonitor = () => {
       void currentMonitor().then((monitor) => {
-        if (!disposed && monitor) setWorkAreaWidth(monitor.workArea.size.width / monitor.scaleFactor);
+        if (!disposed && monitor) {
+          setWorkAreaWidth(monitor.workArea.size.width / monitor.scaleFactor);
+          setWorkAreaHeight(monitor.workArea.size.height / monitor.scaleFactor);
+        }
       }).catch((error: unknown) => { if (!disposed) notify(`${t.resizeFailed}: ${String(error)}`); });
     };
     refreshMonitor();
@@ -133,29 +144,52 @@ export default function App() {
 
   useEffect(() => {
     if (!isTauri()) return;
+    let disposed = false;
+    let timer = 0;
+    const cleanup = listen("tauri://move", () => {
+      window.clearTimeout(timer);
+      if (settingsOpen || reportOpen || Date.now() < ignoreMoveUntil.current) return;
+      timer = window.setTimeout(() => {
+        if (Date.now() < ignoreMoveUntil.current) return;
+        void invoke<DockMode>("detect_dock_edge").then((edge) => {
+          if (!disposed && Date.now() >= ignoreMoveUntil.current && edge !== dock) setDock(edge);
+        }).catch((error: unknown) => { if (!disposed) notify(`${t.windowFailed}: ${String(error)}`); });
+      }, 240);
+    }).catch((error: unknown) => { if (!disposed) notify(`${t.trayFailed}: ${String(error)}`); return () => {}; });
+    return () => { disposed = true; window.clearTimeout(timer); void cleanup.then((unlisten) => unlisten()).catch(() => {}); };
+  }, [dock, settingsOpen, reportOpen, notify, t]);
+
+  useEffect(() => {
+    if (!isTauri()) return;
     const resize = () => {
-      const compact = compactWindowSize(renderedScale, cats.length);
+      const compact = compactWindowSize(renderedScale, cats.length, dock);
       const drawer = app.current?.querySelector<HTMLElement>(".settings-panel, .boss-report");
-      let width = Math.max(compact.width, reportOpen ? 860 : settingsOpen ? 420 : 0);
-      // Measure the full drawer even when its viewport is internally scrolled.
-      let height = compact.height + (drawer ? drawer.scrollHeight + 2 + 12 : 0);
+      const drawerWidth = reportOpen ? 860 : settingsOpen ? 420 : 0;
+      const side = dock === "left" || dock === "right";
+      const drawerHeight = drawer ? drawer.scrollHeight + 2 : 0;
+      let width = side ? compact.width + (drawerWidth ? drawerWidth + 12 : 0) : Math.max(compact.width, drawerWidth);
+      // Measure full content, not the internally scrolled drawer viewport.
+      let height = side ? Math.max(compact.height, drawerHeight + 44) : compact.height + (drawer ? drawerHeight + 12 : 0);
       const previous = lastSentSize.current;
       // Grow immediately, but hold each dimension until the gesture settles.
       if (previous && (scaleDragging || wheelScaling)) {
         width = Math.max(width, previous.width);
         height = Math.max(height, previous.height);
       }
-      if (previous && width === previous.width && height === previous.height) return;
+      const dockChanged = lastSentDock.current !== dock;
+      if (previous && width === previous.width && height === previous.height && !dockChanged) return;
       const size = { width, height };
       lastSentSize.current = size;
-      void invoke("set_window_size", { width, height })
+      lastSentDock.current = dock;
+      ignoreMoveUntil.current = Date.now() + 650;
+      void invoke(dockChanged ? "snap_window_to_edge" : "set_window_size", { width, height, ...(dockChanged || dock !== "free" ? { dock } : {}) })
         .catch((error: unknown) => { if (lastSentSize.current === size) lastSentSize.current = null; notify(`${t.resizeFailed}: ${String(error)}`); });
     };
     const observer = new ResizeObserver(resize);
     app.current?.querySelectorAll(".settings-panel, .boss-report").forEach((element) => observer.observe(element));
     resize();
     return () => observer.disconnect();
-  }, [renderedScale, scaleDragging, wheelScaling, cats.length, settingsOpen, reportOpen, notify, t]);
+  }, [dock, renderedScale, scaleDragging, wheelScaling, cats.length, settingsOpen, reportOpen, notify, t]);
 
   useEffect(() => {
     if (!reel) return;
@@ -193,6 +227,14 @@ export default function App() {
     }
   }
 
+  function updateDock(next: DockMode) {
+    if (next !== dock) { setDock(next); return; }
+    if (!isTauri()) return;
+    ignoreMoveUntil.current = Date.now() + 650;
+    const size = lastSentSize.current ?? compactWindowSize(renderedScale, cats.length, dock);
+    void invoke("snap_window_to_edge", { ...size, dock }).catch((error: unknown) => notify(`${t.windowFailed}: ${String(error)}`));
+  }
+
   async function focusSession(session: AgentSession) {
     if (reel || session.id === "bosscat-idle") return;
     if (!isTauri()) { notify(t.focusDesktop); return; }
@@ -211,12 +253,12 @@ export default function App() {
     try {
       await invoke(command, command === "set_always_on_top" ? { enabled: !alwaysOnTop } : undefined);
       if (command === "set_always_on_top") setAlwaysOnTop(!alwaysOnTop);
-      else notify(t.backAtDesk);
+      else { setDock("free"); lastSentDock.current = "free"; ignoreMoveUntil.current = Date.now() + 650; notify(t.backAtDesk); }
     } catch (error) { notify(`${t.windowFailed}: ${String(error)}`); }
     finally { setWindowBusy(false); }
   }
 
-  return <main ref={app} style={{ "--compact-height": `${compactWindowSize(renderedScale, cats.length).height}px` } as CSSProperties} className={`boss-app${settingsOpen || reportOpen ? " panel-open" : ""}`}>
+  return <main ref={app} style={{ "--canvas-width": `${Math.round(deskCanvasSize(dock).width * renderedScale)}px`, "--compact-height": `${compactWindowSize(renderedScale, cats.length, dock).height}px` } as CSSProperties} className={`boss-app dock-${dock}${settingsOpen || reportOpen ? " panel-open" : ""}`}>
     <div className="desk-shell" ref={desk} onContextMenu={(event) => { event.preventDefault(); setReportOpen(false); setSettingsOpen((current) => !current); }} onPointerDown={(event) => {
       if (event.button !== 0 || (event.target as Element).closest(".cat-canvas-wrap, button") || !isTauri()) return;
       void getCurrentWindow().startDragging().catch((error: unknown) => notify(`${t.windowFailed}: ${String(error)}`));
@@ -225,9 +267,9 @@ export default function App() {
         <button aria-label={t.settings} aria-pressed={settingsOpen} onClick={() => { setReportOpen(false); setSettingsOpen(!settingsOpen); }} title={t.settings}>⚙</button>
         <button aria-label={t.report} aria-pressed={reportOpen} onClick={() => { setSettingsOpen(false); setReportOpen(!reportOpen); }} title={t.reportTitle}>📊</button>
       </nav>
-      <CatStage language={language} live={!reel} scale={renderedScale} cats={cats} activeId={active.session.id} settingsOpen={settingsOpen} onSelect={setActiveId} onOpenSettings={(id) => { setActiveId(id); setReportOpen(false); setSettingsOpen(true); }} onFocusSession={(session) => void focusSession(session)} />
+      <CatStage language={language} live={!reel} scale={renderedScale} dock={dock} cats={cats} activeId={active.session.id} settingsOpen={settingsOpen} onSelect={setActiveId} onOpenSettings={(id) => { setActiveId(id); setReportOpen(false); setSettingsOpen(true); }} onFocusSession={(session) => void focusSession(session)} />
     </div>
-    {settingsOpen && <SettingsPanel language={language} scale={scale} character={active.character} skin={active.skin} knownAgents={knownAgents} cats={cats} activeId={active.session.id} onSelect={setActiveId} sound={sound} pinned={alwaysOnTop} windowBusy={windowBusy} reel={reel} hookInfo={live.info} liveError={live.error}
+    {settingsOpen && <SettingsPanel language={language} scale={scale} dock={dock} onDock={updateDock} character={active.character} skin={active.skin} knownAgents={knownAgents} cats={cats} activeId={active.session.id} onSelect={setActiveId} sound={sound} pinned={alwaysOnTop} windowBusy={windowBusy} reel={reel} hookInfo={live.info} liveError={live.error}
       onScale={(value) => { setWheelScaling(false); if (scaleDragging) startScaleDrag(); setScale(clampScale(value)); }} onScaleDragStart={startScaleDrag} onScaleDragEnd={endScaleDrag} onCharacter={updateCharacter} onSkin={updateSkin} onKnownAgents={setKnownAgents} onlineAgentKeys={live.sessions.map(getAgentKey)}
       onSound={() => void toggleSound()} onPin={() => void windowAction("set_always_on_top")} onLanguage={() => setLanguage(language === "zh-CN" ? "en" : "zh-CN")} onReset={() => void windowAction("reset_window_position")}
       onReel={() => setReel(!reel)} onClose={() => setSettingsOpen(false)} onNotify={notify} />}

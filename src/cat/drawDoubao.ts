@@ -2,14 +2,16 @@ import type { AgentState } from "../types/agent";
 import type { CatSkin } from "./skins";
 import { canvasShapes } from "./canvasShapes";
 
-export function drawDoubao(ctx: CanvasRenderingContext2D, skin: CatSkin, state: AgentState, t: number) {
+export function drawDoubao(ctx: CanvasRenderingContext2D, skin: CatSkin, state: AgentState, t: number, headOnly = false) {
   const { shape, oval, curve, gradient } = canvasShapes(ctx, "#98671e");
   const body = ctx.createRadialGradient(125, 83, 3, 153, 137, 96);
   body.addColorStop(0, skin.fur); body.addColorStop(0.56, skin.patch ?? skin.fur); body.addColorStop(1, "#f0ad22");
+  if (!headOnly) {
   shape("M150 53 C174 51 184 63 188 85 C192 106 205 116 214 140 C227 170 217 196 197 206 C176 217 125 218 102 206 C79 194 73 172 85 142 C95 118 107 106 111 86 C114 66 125 53 150 53 Z", body, `${skin.shade}b0`, 1.2);
   const belly = ctx.createRadialGradient(138, 150, 4, 150, 163, 54);
   belly.addColorStop(0, "#f4e7d4"); belly.addColorStop(0.75, skin.muzzle); belly.addColorStop(1, "#e5d2b8");
   oval(150, 166, 51, 43, belly);
+  }
   // A continuous cheek-length bob and a separate side sweep frame the round face.
   const hair = gradient("#4a3222", "#382418", 50, 114);
   shape("M106 94 C103 65 119 45 149 46 C177 43 197 62 196 87 L202 113 Q194 123 181 115 L178 81 Q151 67 126 83 L120 116 Q107 120 99 111 Z", hair, "#382418");

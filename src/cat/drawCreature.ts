@@ -1,7 +1,7 @@
 import type { AgentState } from "../types/agent";
 import type { CatSkin } from "./skins";
 
-export function drawCreatureBody(ctx: CanvasRenderingContext2D, whale: boolean, skin: CatSkin, state: AgentState, t: number) {
+export function drawCreatureBody(ctx: CanvasRenderingContext2D, whale: boolean, skin: CatSkin, state: AgentState, t: number, headOnly = false) {
   const ink = whale ? "#283455" : "#98671e";
   const midtone = skin.patch ?? skin.fur;
   const typing = state === "coding";
@@ -20,9 +20,11 @@ export function drawCreatureBody(ctx: CanvasRenderingContext2D, whale: boolean, 
   if (whale) {
     const hair = ctx.createLinearGradient(0, 50, 0, 193);
     hair.addColorStop(0, skin.fur); hair.addColorStop(0.48, midtone); hair.addColorStop(1, skin.innerEar);
+    if (!headOnly) {
     ctx.save(); ctx.translate(210, 170); ctx.rotate(Math.sin(t * 2.5) * 0.12);
     shape("M-24 14 C15 29 36 9 31 -12 C16 -15 13 -28 15 -39 C26 -35 34 -30 36 -23 C42 -32 52 -33 62 -37 C62 -20 49 -10 40 -10 C43 22 12 42 -25 30 Z", skin.fur);
     curve("M-11 26 C14 30 33 11 34 -6", midtone, 2); ctx.restore();
+    }
     // Long waves stay behind the face and apron, with separate cyan-tipped locks.
     shape("M99 84 C77 101 90 120 78 139 C65 157 84 166 72 178 C79 183 88 181 93 177 C86 194 105 204 117 189 C129 204 142 191 150 191 C168 204 179 193 184 188 C202 203 223 189 215 178 C228 181 232 172 227 167 C211 158 226 144 214 130 C209 116 218 99 200 82 Z", hair);
     for (const side of [-1, 1]) {
@@ -30,6 +32,7 @@ export function drawCreatureBody(ctx: CanvasRenderingContext2D, whale: boolean, 
       curve("M43 103 C65 123 43 140 60 151 C68 158 56 171 62 178 M47 133 C32 150 52 162 42 181", `${skin.innerEar}85`, 2);
       ctx.restore();
     }
+    if (!headOnly) {
     shape("M122 143 Q150 134 178 143 L190 188 Q150 204 110 188 Z", skin.shade);
     shape("M130 146 Q150 151 170 146 L177 182 Q150 194 123 182 Z", "#f6f7ff", "#d6def1");
     for (let i = 0; i < 9; i++) oval(125 + i * 6.3, 183 + Math.sin(i / 8 * Math.PI) * 5, 4, 3, "#fff");
@@ -40,6 +43,7 @@ export function drawCreatureBody(ctx: CanvasRenderingContext2D, whale: boolean, 
     shape("M128 141 L149 148 L139 158 L127 150 Z M172 141 L151 148 L161 158 L173 150 Z", "#fffafa", "#d3dcee");
     shape("M150 151 Q139 143 138 151 L140 158 L149 155 L151 164 L155 163 L153 155 L162 158 L164 151 Q160 144 150 151 Z", skin.shade);
 
+    }
     ctx.save(); ctx.translate(150, 116); ctx.rotate(state === "thinking" ? -0.075 : state === "tool" ? 0.035 : 0); ctx.translate(-150, -116);
     shape("M98 103 C88 78 104 52 132 48 C163 37 193 52 204 79 L202 124 L96 124 Z", hair);
     // Whale-fin ears, feathered inner edges, and sky-blue ribbon pins.
@@ -122,10 +126,10 @@ export function drawCreatureBody(ctx: CanvasRenderingContext2D, whale: boolean, 
     // One continuous dome-to-hips outline: no neck, horns, or dorsal spikes.
     const body = ctx.createRadialGradient(125, 83, 3, 153, 137, 96);
     body.addColorStop(0, skin.fur); body.addColorStop(0.56, midtone); body.addColorStop(1, skin.shade);
-    shape("M150 53 C174 51 184 63 188 85 C192 106 205 116 214 140 C227 170 217 196 197 206 C176 217 125 218 102 206 C79 194 73 172 85 142 C95 118 107 106 111 86 C114 66 125 53 150 53 Z", body, `${skin.shade}b0`, 1.2);
+    shape(headOnly ? "M150 53 C174 51 184 63 188 85 C190 105 185 126 150 127 C115 126 109 105 111 86 C114 66 125 53 150 53 Z" : "M150 53 C174 51 184 63 188 85 C192 106 205 116 214 140 C227 170 217 196 197 206 C176 217 125 218 102 206 C79 194 73 172 85 142 C95 118 107 106 111 86 C114 66 125 53 150 53 Z", body, `${skin.shade}b0`, 1.2);
     const belly = ctx.createRadialGradient(138, 150, 4, 150, 163, 54);
     belly.addColorStop(0, skin.muzzle); belly.addColorStop(0.7, skin.muzzle); belly.addColorStop(1, "#e5d2b8");
-    oval(150, 166, 51, 43, belly);
+    if (!headOnly) oval(150, 166, 51, 43, belly);
     curve("M119 75 Q123 60 142 60", `${skin.fur}80`, 3);
     for (const x of [127, 173]) {
       oval(x, 85, 12, 15, "#77c97e"); oval(x, 84, 10.5, 13, skin.innerEar);
