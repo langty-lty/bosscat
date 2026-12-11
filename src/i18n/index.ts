@@ -2,6 +2,11 @@ export type Language = "zh-CN" | "en";
 
 const zh = {
   settings: "设置", waitingForAI: "等待 AI 开工",
+  settingsTabs: { cast: "形象", layout: "布局", ais: "AI", prefs: "设置" },
+  sound: "音效", banter: "吐槽气泡", followKeyboard: "跟随键盘", autostart: "开机自启", ghostMode: "鼠标穿透",
+  banterTitle: "偶尔冒出角色吐槽；双击摸摸头", followKeyboardTitle: "AI 空闲时，跟着你的键盘一起敲；不记录输入内容",
+  autostartTitle: "登录系统时启动 BossCat", ghostModeTitle: "鼠标可穿过宠物；从右下角托盘图标恢复",
+  ghostModeOn: "已开启鼠标穿透 · 从右下角托盘图标可恢复",
   hideAI: "隐藏", restoreAI: "恢复", hiddenAI: "已隐藏", hideAITitle: "隐藏此 AI", restoreAITitle: "恢复显示此 AI",
   hiddenCount: "{count} 已隐藏", hiddenIdleDetail: "已隐藏 {count} 个 AI · 在设置中恢复",
   agentHidden: "已隐藏 {name}，可在设置中恢复", agentRestored: "已恢复显示 {name}",
@@ -50,6 +55,11 @@ const zh = {
 
 const en: typeof zh = {
   settings: "Settings", waitingForAI: "Waiting for AI",
+  settingsTabs: { cast: "Cast", layout: "Layout", ais: "AIs", prefs: "Prefs" },
+  sound: "Sound", banter: "Banter", followKeyboard: "Follow keys", autostart: "Autostart", ghostMode: "Ghost mode",
+  banterTitle: "Occasional character banter; double-click for head pats", followKeyboardTitle: "Idle pets tap along with your keys; typed content is never recorded",
+  autostartTitle: "Start BossCat when you sign in", ghostModeTitle: "Click through pets; restore from the system tray",
+  ghostModeOn: "Ghost mode on · disable from system tray",
   hideAI: "Hide", restoreAI: "Restore", hiddenAI: "Hidden", hideAITitle: "Hide this AI", restoreAITitle: "Show this AI again",
   hiddenCount: "{count} hidden", hiddenIdleDetail: "{count} hidden · restore in Settings",
   agentHidden: "Hidden {name}. Restore it in Settings.", agentRestored: "{name} is visible again",

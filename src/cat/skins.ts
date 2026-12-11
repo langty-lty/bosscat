@@ -33,6 +33,7 @@ export const dragonPalettes: Record<CatSkinId, Omit<CatSkin, "name" | "desk">> =
 };
 export const providerThemes: Record<AgentProvider, { color: string; accessory: string }> = {
   codex: { color: "#63c9ff", accessory: "Cyber cap" },
+  chatgpt: { color: "#72dfbf", accessory: "Pearl wing pin" },
   claude: { color: "#ef9a76", accessory: "Terracotta scarf" },
   gemini: { color: "#bd9aff", accessory: "Prism visor" },
   cursor: { color: "#85f1ca", accessory: "Developer badge" },

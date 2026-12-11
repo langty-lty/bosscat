@@ -36,6 +36,11 @@ class SoundEngine {
     if (state === "done") [660, 880, 1320].forEach((note, index) => this.tone(note, 0.22, index * 0.13));
   }
 
+  pet() {
+    this.tone(660, 0.18, 0, 0.025);
+    this.tone(880, 0.24, 0.12, 0.02);
+  }
+
   tick(now: number, intensity: number) {
     if (now - this.lastClick < 190 - intensity * 85) return;
     this.lastClick = now;

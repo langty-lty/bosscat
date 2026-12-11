@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { clampScale, compactWindowSize, deskCanvasSize, getInitialDock, persistDock, getInitialPalette, getInitialKnownAgents, getInitialScale, persistPalette, persistKnownAgents, persistScale, screenFitScale, defaultCharacterForProvider, getAgentKey, isAgentHidden, mergeKnownAgents, sessionAgent, setAgentHidden } from "./preferences";
 import { CHARACTER_IDS, DOCK_MODES, normalizeProvider } from "./types/agent";
+import { getInitialBanterEnabled, persistBanterEnabled, getInitialFollowKeyboard, persistFollowKeyboard } from "./preferences";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -11,6 +12,21 @@ function storage() {
 }
 
 describe("automatic companion preferences", () => {
+  it.each([
+    ["bosscat.banter", getInitialBanterEnabled, persistBanterEnabled],
+    ["bosscat.followKeyboard", getInitialFollowKeyboard, persistFollowKeyboard],
+  ] as const)("defaults %s on, persists both values and tolerates blocked storage", (key, read, write) => {
+    const values = storage();
+    expect(read()).toBe(true);
+    for (const enabled of [false, true, false]) { write(enabled); expect(values.get(key)).toBe(String(enabled)); expect(read()).toBe(enabled); }
+    values.set(key, "garbage"); expect(read()).toBe(true);
+    vi.stubGlobal("localStorage", { getItem: () => { throw Error("blocked"); }, setItem: () => { throw Error("blocked"); } });
+    expect(read()).toBe(true); expect(() => write(false)).not.toThrow();
+  });
+  it("casts the recognized ChatGPT app as GPT Girl", () => {
+    expect(defaultCharacterForProvider("ChatGPT")).toBe("gpt-girl");
+    expect(mergeKnownAgents({}, [{ key: "chatgpt", name: "ChatGPT" }]).chatgpt.character).toBe("gpt-girl");
+  });
   it("persists only supported dock modes and tolerates blocked storage", () => {
     const values = storage();
     expect(DOCK_MODES).toEqual(["free", "bottom", "top", "left", "right"]);

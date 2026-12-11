@@ -4,15 +4,19 @@ import { listen } from "@tauri-apps/api/event";
 import { currentMonitor, getCurrentWindow } from "@tauri-apps/api/window";
 import { soundEngine } from "./audio/soundEngine";
 import { getInitialCharacter, persistCharacter } from "./cat/characters";
+import { pickBanterLine, pickPetLine, type CatReaction } from "./cat/banter";
+import { clampIntensity } from "./types/agent";
 import { CatStage } from "./components/CatStage";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { BossReportModal } from "./components/BossReportModal";
 import { getReelFrame, REEL_DURATION, type DemoCat } from "./demo/scenarios";
 import type { AgentSession, CatSkinId, CharacterId, DockMode, DetectedAgent } from "./types/agent";
 import { useLiveSessions } from "./hooks/useLiveSessions";
+import { useInteractiveRegions } from "./hooks/useInteractiveRegions";
 import { liveCats } from "./hooks/liveCats";
 import { getInitialLanguage, persistLanguage, translations } from "./i18n";
 import { clampScale, compactWindowSize, deskCanvasSize, getInitialDock, persistDock, getInitialPalette, getInitialKnownAgents, getInitialScale, persistPalette, persistKnownAgents, persistScale, screenFitScale, getAgentKey, isAgentHidden, mergeKnownAgents, sessionAgent, setAgentHidden } from "./preferences";
+import { getInitialBanterEnabled, persistBanterEnabled, getInitialFollowKeyboard, persistFollowKeyboard } from "./preferences";
 
 export default function App() {
   const [language, setLanguage] = useState(getInitialLanguage);
@@ -21,6 +25,16 @@ export default function App() {
   const [skin, setSkin] = useState(getInitialPalette);
   const [scale, setScale] = useState(getInitialScale);
   const [dock, setDock] = useState(getInitialDock);
+  const [banterEnabled, setBanterEnabled] = useState(getInitialBanterEnabled);
+  const [followKeyboard, setFollowKeyboard] = useState(getInitialFollowKeyboard);
+  const [lastUserTyping, setLastUserTyping] = useState<{ intensity: number; at: number } | null>(null);
+  const [autostart, setAutostart] = useState(false);
+  const [ghostMode, setGhostMode] = useState(false);
+  const desktopChanges = useRef({ autostart: 0, ghostMode: 0 });
+  const [reactions, setReactions] = useState<Record<string, CatReaction>>({});
+  const reactionsRef = useRef(reactions);
+  reactionsRef.current = reactions;
+  const lastBanter = useRef(new Map<string, { state: string; at: number }>());
   const [workAreaHeight, setWorkAreaHeight] = useState(Infinity);
   const ignoreMoveUntil = useRef(0);
   const lastSentDock = useRef<DockMode>("free");
@@ -41,6 +55,8 @@ export default function App() {
   useEffect(() => persistPalette(skin), [skin]);
   useEffect(() => persistScale(scale), [scale]);
   useEffect(() => persistDock(dock), [dock]);
+  useEffect(() => persistBanterEnabled(banterEnabled), [banterEnabled]);
+  useEffect(() => persistFollowKeyboard(followKeyboard), [followKeyboard]);
   useEffect(() => persistKnownAgents(knownAgents), [knownAgents]);
   const live = useLiveSessions();
   useEffect(() => { setKnownAgents((current) => mergeKnownAgents(current, live.sessions.map(sessionAgent))); }, [live.sessions]);
@@ -75,6 +91,83 @@ export default function App() {
   const previousStates = useRef(new Map<string, AgentSession["state"]>());
   const notify = useCallback((message: string) => setToast(message), []);
   const active = cats.find((cat) => cat.session.id === activeId) || cats[0];
+  // Follow keys changes only the canvas input; live sessions and reports stay authoritative.
+  const visualCats = !reel && followKeyboard && lastUserTyping && Date.now() - lastUserTyping.at < 1400
+    ? cats.map((cat) => cat.session.state === "idle" ? { ...cat, session: { ...cat.session, state: "coding" as const, intensity: lastUserTyping.intensity } } : cat)
+    : cats;
+  const banterKey = JSON.stringify(cats.map(({ session, character }) => [session.id, session.state, character]));
+  const waitingKey = JSON.stringify(cats.map(({ session }) => [session.id, session.state === "waiting"]));
+  useInteractiveRegions(app, dock, [cats.length, renderedScale, settingsOpen, reportOpen, Boolean(toast), waitingKey]);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    void invoke<void>("set_follow_keyboard", { enabled: followKeyboard }).catch((error: unknown) => notify(`${t.windowFailed}: ${String(error)}`));
+  }, [followKeyboard, notify, t]);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    let disposed = false;
+    const cleanup = listen<{ intensity: number; timestamp: number }>("user-typing-pulse", ({ payload }) => {
+      if (!disposed && Number.isFinite(payload.intensity) && Number.isFinite(payload.timestamp)) setLastUserTyping({ intensity: clampIntensity(payload.intensity), at: Date.now() });
+    }).catch((error: unknown) => { if (!disposed) notify(`${t.trayFailed}: ${String(error)}`); });
+    return () => { disposed = true; void cleanup.then((unlisten) => unlisten?.()); };
+  }, [notify, t]);
+
+  useEffect(() => {
+    if (!lastUserTyping) return;
+    const timer = window.setTimeout(() => setLastUserTyping(null), Math.max(0, lastUserTyping.at + 1400 - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [lastUserTyping]);
+
+  const applyGhostMode = useCallback((enabled: boolean) => {
+    setGhostMode(enabled);
+    if (enabled) { setSettingsOpen(false); setReportOpen(false); notify(t.ghostModeOn); }
+  }, [notify, t]);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    let disposed = false;
+    const versions = { ...desktopChanges.current };
+    const cleanup = listen<boolean>("ghost-mode-changed", ({ payload }) => { if (!disposed) { desktopChanges.current.ghostMode++; applyGhostMode(payload); } })
+      .catch((error: unknown) => { if (!disposed) notify(`${t.trayFailed}: ${String(error)}`); });
+    void invoke<boolean>("get_autostart").then((enabled) => { if (!disposed && versions.autostart === desktopChanges.current.autostart) setAutostart(enabled === true); })
+      .catch((error: unknown) => { if (!disposed) notify(`${t.windowFailed}: ${String(error)}`); });
+    void invoke<boolean>("get_ghost_mode").then((enabled) => { if (!disposed && versions.ghostMode === desktopChanges.current.ghostMode) applyGhostMode(enabled === true); })
+      .catch((error: unknown) => { if (!disposed) notify(`${t.windowFailed}: ${String(error)}`); });
+    return () => { disposed = true; void cleanup.then((unlisten) => unlisten?.()); };
+  }, [applyGhostMode, notify, t]);
+
+  useEffect(() => {
+    const ids = new Set(cats.map((cat) => cat.session.id));
+    for (const id of lastBanter.current.keys()) if (!ids.has(id)) lastBanter.current.delete(id);
+    setReactions((current) => Object.fromEntries(Object.entries(current).filter(([id, reaction]) => ids.has(id) && (banterEnabled || reaction.pet))));
+    const speak = (periodic = false) => {
+      const now = Date.now();
+      const additions: Record<string, CatReaction> = {};
+      for (const { session, character } of cats) {
+        const key = `${character}:${session.state}`;
+        const previous = lastBanter.current.get(session.id);
+        lastBanter.current.set(session.id, { state: key, at: previous?.at ?? -Infinity });
+        const reacting = reactionsRef.current[session.id];
+        if (!banterEnabled || session.state === "waiting" || (reacting?.pet && reacting.until > now) || now - (previous?.at ?? -Infinity) < 8000) continue;
+        if (!periodic && (previous?.state === key || !["coding", "error", "done"].includes(session.state))) continue;
+        additions[session.id] = { text: pickBanterLine(character, session.state, language, Math.floor(now / 1000)), until: now + 4200 };
+        lastBanter.current.set(session.id, { state: key, at: now });
+      }
+      if (Object.keys(additions).length) setReactions((current) => ({ ...current, ...additions }));
+    };
+    speak();
+    if (!banterEnabled) return;
+    const timer = window.setInterval(() => speak(true), 24000);
+    return () => window.clearInterval(timer);
+  }, [banterKey, banterEnabled, language]);
+
+  useEffect(() => {
+    const expiry = Math.min(...Object.values(reactions).map((reaction) => reaction.until));
+    if (!Number.isFinite(expiry)) return;
+    const timer = window.setTimeout(() => setReactions((current) => Object.fromEntries(Object.entries(current).filter(([, reaction]) => reaction.until > Date.now()))), Math.max(0, expiry - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [reactions]);
 
   useEffect(() => {
     if (!toast) return;
@@ -172,7 +265,7 @@ export default function App() {
     const resize = () => {
       const compact = compactWindowSize(renderedScale, cats.length, dock);
       const drawer = app.current?.querySelector<HTMLElement>(".settings-panel, .boss-report");
-      const drawerWidth = reportOpen ? 860 : settingsOpen ? 420 : 0;
+      const drawerWidth = reportOpen ? 860 : settingsOpen ? 360 : 0;
       const side = dock === "left" || dock === "right";
       const drawerHeight = drawer ? drawer.scrollHeight + 2 : 0;
       let width = side ? compact.width + (drawerWidth ? drawerWidth + 12 : 0) : Math.max(compact.width, drawerWidth);
@@ -265,6 +358,27 @@ export default function App() {
     catch (error) { notify(`${t.soundFailed}: ${String(error)}`); }
   }
 
+  function petSession(session: AgentSession) {
+    const cat = cats.find((cat) => cat.session.id === session.id);
+    if (!cat) return;
+    const now = Date.now();
+    setReactions((current) => ({ ...current, [session.id]: { text: pickPetLine(cat.character, language, now), until: now + 2600, pettedUntil: now + 1800, pet: true } }));
+    lastBanter.current.set(session.id, { state: `${cat.character}:${cat.session.state}`, at: now });
+    soundEngine.pet();
+  }
+
+  async function toggleDesktopPreference(command: "set_autostart" | "set_ghost_mode", enabled: boolean) {
+    if (!isTauri()) { notify(t.controlsDesktop); return; }
+    desktopChanges.current[command === "set_autostart" ? "autostart" : "ghostMode"]++;
+    setWindowBusy(true);
+    try {
+      const actual = await invoke<boolean>(command, { enabled });
+      if (command === "set_autostart") setAutostart(actual);
+      else applyGhostMode(actual);
+    } catch (error) { notify(`${t.windowFailed}: ${String(error)}`); }
+    finally { setWindowBusy(false); }
+  }
+
   async function windowAction(command: "set_always_on_top" | "reset_window_position") {
     if (!isTauri()) { notify(t.controlsDesktop); return; }
     setWindowBusy(true);
@@ -285,11 +399,12 @@ export default function App() {
         <button aria-label={t.settings} aria-pressed={settingsOpen} onClick={() => { setReportOpen(false); setSettingsOpen(!settingsOpen); }} title={t.settings}>⚙</button>
         <button aria-label={t.report} aria-pressed={reportOpen} onClick={() => { setSettingsOpen(false); setReportOpen(!reportOpen); }} title={t.reportTitle}>📊</button>
       </nav>
-      <CatStage language={language} live={!reel} scale={renderedScale} dock={dock} cats={cats} idleDetail={!reel && live.sessions.length > 0 ? cats[0].session.detail : undefined} activeId={active.session.id} settingsOpen={settingsOpen} onDragEnd={settleDockAfterDrag} onSelect={setActiveId} onOpenSettings={(id) => { setActiveId(id); setReportOpen(false); setSettingsOpen(true); }} onFocusSession={(session) => void focusSession(session)} />
+      <CatStage language={language} live={!reel} scale={renderedScale} dock={dock} cats={visualCats} reactions={reactions} onPet={petSession} idleDetail={!reel && live.sessions.length > 0 ? cats[0].session.detail : undefined} activeId={active.session.id} settingsOpen={settingsOpen} onDragEnd={settleDockAfterDrag} onSelect={setActiveId} onOpenSettings={(id) => { setActiveId(id); setReportOpen(false); setSettingsOpen(true); }} onFocusSession={(session) => void focusSession(session)} />
     </div>
     {settingsOpen && <SettingsPanel language={language} scale={scale} dock={dock} onDock={updateDock} character={active.character} skin={active.skin} knownAgents={knownAgents} cats={cats} activeId={active.session.id} onSelect={setActiveId} sound={sound} pinned={alwaysOnTop} windowBusy={windowBusy} reel={reel} hookInfo={live.info} liveError={live.error}
       onScale={(value) => { setWheelScaling(false); if (scaleDragging) startScaleDrag(); setScale(clampScale(value)); }} onScaleDragStart={startScaleDrag} onScaleDragEnd={endScaleDrag} onCharacter={updateCharacter} onSkin={updateSkin} onKnownAgents={setKnownAgents} onToggleHidden={toggleHidden} onlineAgentKeys={live.sessions.map(getAgentKey)}
       onSound={() => void toggleSound()} onPin={() => void windowAction("set_always_on_top")} onLanguage={() => setLanguage(language === "zh-CN" ? "en" : "zh-CN")} onReset={() => void windowAction("reset_window_position")}
+      banterEnabled={banterEnabled} followKeyboard={followKeyboard} autostart={autostart} ghostMode={ghostMode} onBanter={() => setBanterEnabled(!banterEnabled)} onFollowKeyboard={() => setFollowKeyboard(!followKeyboard)} onAutostart={() => void toggleDesktopPreference("set_autostart", !autostart)} onGhostMode={() => void toggleDesktopPreference("set_ghost_mode", !ghostMode)}
       onReel={() => setReel(!reel)} onClose={() => setSettingsOpen(false)} onNotify={notify} />}
     {reportOpen && <BossReportModal language={language} skin={active.skin} character={active.character} demo={reel} onSkin={updateSkin} onClose={() => setReportOpen(false)} onNotify={notify} />}
     {toast && <div className="toast" role="status">{toast}</div>}

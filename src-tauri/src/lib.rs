@@ -1,4 +1,7 @@
+mod autostart;
 mod focus;
+mod input_pulse;
+mod passthrough;
 mod presence;
 mod report;
 mod server;
@@ -19,6 +22,11 @@ struct AppState {
     hub: server::SharedHub,
     info: state::HookConnectionInfo,
     stop: Arc<AtomicBool>,
+    follow_keyboard: Arc<AtomicBool>,
+    ghost_mode: Arc<AtomicBool>,
+    interactive_regions: Arc<Mutex<Vec<passthrough::InteractiveRegion>>>,
+    cursor_events_ignored: AtomicBool,
+    ghost_menu: MenuItem<tauri::Wry>,
     workers: Mutex<Vec<std::thread::JoinHandle<()>>>,
 }
 
@@ -97,10 +105,90 @@ fn focus_session_window(
 }
 
 #[tauri::command]
-fn set_click_through(window: WebviewWindow, ignore: bool) -> Result<(), String> {
+fn get_autostart() -> Result<bool, String> {
+    autostart::is_enabled()
+}
+
+#[tauri::command]
+fn set_autostart(enabled: bool) -> Result<bool, String> {
+    autostart::set_enabled(enabled)
+}
+
+#[tauri::command]
+fn set_follow_keyboard(state: tauri::State<'_, AppState>, enabled: bool) -> Result<(), String> {
+    state.follow_keyboard.store(enabled, Ordering::Relaxed);
+    Ok(())
+}
+
+fn ghost_mode_label(enabled: bool) -> &'static str {
+    if enabled {
+        "✓ 鼠标穿透中 (Exit Ghost Mode)"
+    } else {
+        "鼠标穿透 (Ghost Mode)"
+    }
+}
+
+fn apply_ghost_mode(
+    app: &tauri::AppHandle,
+    window: &WebviewWindow,
+    ghost_flag: &AtomicBool,
+    enabled: bool,
+) -> Result<bool, String> {
+    window
+        .set_ignore_cursor_events(enabled)
+        .map_err(|e| e.to_string())?;
+    ghost_flag.store(enabled, Ordering::Relaxed);
+    app.state::<AppState>()
+        .cursor_events_ignored
+        .store(enabled, Ordering::Relaxed);
+    let menu_result = app
+        .state::<AppState>()
+        .ghost_menu
+        .set_text(ghost_mode_label(enabled));
+    app.emit("ghost-mode-changed", enabled)
+        .map_err(|e| e.to_string())?;
+    menu_result.map_err(|e| e.to_string())?;
+    Ok(enabled)
+}
+
+#[tauri::command]
+fn set_ghost_mode(
+    window: WebviewWindow,
+    state: tauri::State<'_, AppState>,
+    enabled: bool,
+) -> Result<bool, String> {
+    apply_ghost_mode(window.app_handle(), &window, &state.ghost_mode, enabled)
+}
+
+#[tauri::command]
+fn get_ghost_mode(state: tauri::State<'_, AppState>) -> bool {
+    state.ghost_mode.load(Ordering::Relaxed)
+}
+
+#[tauri::command]
+fn set_interactive_regions(
+    state: tauri::State<'_, AppState>,
+    regions: Vec<passthrough::InteractiveRegion>,
+) -> Result<(), String> {
+    *state
+        .interactive_regions
+        .lock()
+        .map_err(|_| "Interactive regions unavailable")? = passthrough::sanitize_regions(regions);
+    Ok(())
+}
+
+#[tauri::command]
+fn set_click_through(
+    window: WebviewWindow,
+    state: tauri::State<'_, AppState>,
+    ignore: bool,
+) -> Result<(), String> {
+    let ignore = ignore || state.ghost_mode.load(Ordering::Relaxed);
     window
         .set_ignore_cursor_events(ignore)
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    state.cursor_events_ignored.store(ignore, Ordering::Relaxed);
+    Ok(())
 }
 
 #[tauri::command]
@@ -296,6 +384,12 @@ fn reset_window_position(window: WebviewWindow) -> Result<(), String> {
 pub fn run() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
+            get_autostart,
+            set_autostart,
+            set_follow_keyboard,
+            set_ghost_mode,
+            get_ghost_mode,
+            set_interactive_regions,
             set_click_through,
             set_always_on_top,
             set_window_size,
@@ -310,10 +404,15 @@ pub fn run() {
             focus_session_window
         ])
         .setup(|app| {
+            let ghost =
+                MenuItem::with_id(app, "ghost", ghost_mode_label(false), true, None::<&str>)?;
             let hub = Arc::new(Mutex::new(state::SessionHub::new(
                 app.path().app_local_data_dir()?.join("daily-stats.json"),
             )));
             let stop = Arc::new(AtomicBool::new(false));
+            let follow_keyboard = Arc::new(AtomicBool::new(false));
+            let ghost_mode = Arc::new(AtomicBool::new(false));
+            let interactive_regions = Arc::new(Mutex::new(Vec::new()));
             let handle = app.handle().clone();
             let notify: server::Notify = Arc::new(move || {
                 let _ = handle.emit("sessions-updated", ());
@@ -348,10 +447,28 @@ pub fn run() {
                     notify,
                 ));
             }
+            workers.push(input_pulse::watch(
+                app.handle().clone(),
+                follow_keyboard.clone(),
+                stop.clone(),
+            ));
+            if let Some(window) = app.get_webview_window("pet") {
+                workers.push(passthrough::spawn(
+                    window,
+                    ghost_mode.clone(),
+                    interactive_regions.clone(),
+                    stop.clone(),
+                ));
+            }
             app.manage(AppState {
                 hub,
                 info,
                 stop,
+                follow_keyboard,
+                ghost_mode,
+                interactive_regions,
+                cursor_events_ignored: AtomicBool::new(false),
+                ghost_menu: ghost.clone(),
                 workers: Mutex::new(workers),
             });
             let toggle = MenuItem::with_id(
@@ -380,8 +497,10 @@ pub fn run() {
                 None::<&str>,
             )?;
             let quit = MenuItem::with_id(app, "quit", "退出 (Quit)", true, None::<&str>)?;
-            let menu =
-                Menu::with_items(app, &[&toggle, &settings, &report, &preview, &reset, &quit])?;
+            let menu = Menu::with_items(
+                app,
+                &[&toggle, &settings, &ghost, &report, &preview, &reset, &quit],
+            )?;
             TrayIconBuilder::new()
                 .icon(
                     app.default_window_icon()
@@ -397,6 +516,16 @@ pub fn run() {
                     }
                     if let Some(window) = app.get_webview_window("pet") {
                         let result = match event.id.as_ref() {
+                            "ghost" => {
+                                let state = app.state::<AppState>();
+                                apply_ghost_mode(
+                                    app,
+                                    &window,
+                                    &state.ghost_mode,
+                                    !state.ghost_mode.load(Ordering::Relaxed),
+                                )
+                                .map(|_| ())
+                            }
                             "toggle" => (|| {
                                 if window.is_visible().map_err(|e| e.to_string())? {
                                     window.hide().map_err(|e| e.to_string())

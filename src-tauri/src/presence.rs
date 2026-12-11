@@ -30,6 +30,7 @@ pub fn classify_open_window(exe_stem: &str, title: &str) -> Option<OpenAgent> {
     let app = match exe {
         "t3code" | "t3-code" => Some(("t3", "T3 Code")),
         "codex" => Some(("codex", "Codex")),
+        _ if exe.contains("chatgpt") => Some(("chatgpt", "ChatGPT")),
         _ if exe.contains("dsh") => Some(("dsh", "DSH")),
         _ if exe.contains("workbuddy") => Some(("workbuddy", "WorkBuddy")),
         "claude" => Some(("claude", "Claude Code")),
@@ -194,6 +195,33 @@ mod tests {
     use super::*;
 
     #[test]
+    fn identifies_real_windows_desktop_processes() {
+        for (exe, title, provider, name) in [
+            (
+                "Antigravity.exe",
+                "前端 - Ai获客助手 - Antigravity",
+                "gemini",
+                "Gemini",
+            ),
+            (
+                "DeepSeek Harness.exe",
+                "获客助手 — DeepSeek Harness",
+                "dsh",
+                "DSH",
+            ),
+            ("T3 Code (Beta).exe", "T3 Code (Beta)", "t3", "T3 Code"),
+            ("ChatGPT.exe", "ChatGPT", "chatgpt", "ChatGPT"),
+            ("ChatGPT-desktop.exe", "Conversation", "chatgpt", "ChatGPT"),
+        ] {
+            let agent =
+                classify_open_window(exe, title).unwrap_or_else(|| panic!("{exe}: {title}"));
+            assert_eq!(agent.provider, provider, "{exe}");
+            assert_eq!(agent.name, name, "{exe}");
+            assert_eq!(agent.window_hint, title, "{exe}");
+        }
+    }
+
+    #[test]
     fn identifies_dedicated_apps_by_executable() {
         for (exe, provider, name) in [
             ("T3Code.exe", "t3", "T3 Code"),
@@ -263,7 +291,15 @@ mod tests {
             "vivaldi",
             "arc",
         ] {
-            for title in ["Codex", "DSH", "DeepSeek", "Claude", "T3 Code", "WorkBuddy"] {
+            for title in [
+                "Codex",
+                "DSH",
+                "DeepSeek",
+                "Claude",
+                "T3 Code",
+                "WorkBuddy",
+                "ChatGPT",
+            ] {
                 assert!(classify_open_window(exe, title).is_none(), "{exe}: {title}");
             }
         }

@@ -9,15 +9,15 @@ import { updateParticles, type CatAnimation } from "./drawCat";
 import { deskCanvasSize } from "../preferences";
 import { drawDocked, dockAlertRect } from "./drawDocked";
 
-interface Props { session: AgentSession; skin: CatSkinId; character: CharacterId; language: Language; scale?: number; dock?: DockMode; onDragEnd?: () => void; onFocusSession: (session: AgentSession) => void }
+interface Props { session: AgentSession; skin: CatSkinId; character: CharacterId; language: Language; scale?: number; dock?: DockMode; pettedUntil?: number; banterText?: string; onPet?: (session: AgentSession) => void; onDragEnd?: () => void; onFocusSession: (session: AgentSession) => void }
 
-export function CatDeskCanvas({ session, skin, character, language, scale = 1, dock = "free", onDragEnd, onFocusSession }: Props) {
+export function CatDeskCanvas({ session, skin, character, language, scale = 1, dock = "free", pettedUntil = 0, banterText, onPet, onDragEnd, onFocusSession }: Props) {
   const t = translations[language];
   const { width: canvasWidth, height: canvasHeight } = deskCanvasSize(dock);
   const alert = dockAlertRect(dock);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const current = useRef({ session, skin, character, language, scale, dock });
-  current.current = { session, skin, character, language, scale, dock };
+  const current = useRef({ session, skin, character, language, scale, dock, pettedUntil, banterText });
+  current.current = { session, skin, character, language, scale, dock, pettedUntil, banterText };
 
   useEffect(() => {
     const element = canvas.current;
@@ -40,8 +40,8 @@ export function CatDeskCanvas({ session, skin, character, language, scale = 1, d
       const width = Math.round(Math.round(canvasSize.width * scale) * dpr); const height = Math.round(Math.round(canvasSize.height * scale) * dpr);
       if (element.width !== width || element.height !== height) { element.width = width; element.height = height; }
       ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0); ctx.clearRect(0, 0, width / (dpr * scale), height / (dpr * scale));
-      updateParticles(animation, active, now / 1000, dt);
-      drawDocked(ctx, current.current.dock, active, getCharacterSkin(current.current.character, fur), now / 1000, animation, media.matches, current.current.language, current.current.character);
+      updateParticles(animation, active, now / 1000, dt, current.current.pettedUntil);
+      drawDocked(ctx, current.current.dock, active, getCharacterSkin(current.current.character, fur), now / 1000, animation, media.matches, current.current.language, current.current.character, current.current.pettedUntil, current.current.banterText);
       if (active.state === "coding") soundEngine.tick(now, active.intensity);
     };
     frame = requestAnimationFrame(paint);
@@ -52,6 +52,9 @@ export function CatDeskCanvas({ session, skin, character, language, scale = 1, d
     <div className="cat-canvas-wrap" style={{ width: Math.round(canvasWidth * scale), height: Math.round(canvasHeight * scale) }} onPointerDown={(event) => {
       if (event.button !== 0 || (event.target as Element).closest(".alert-hit, .session-pill") || !isTauri()) return;
       void getCurrentWindow().startDragging().then(onDragEnd).catch(console.error);
+    }} onDoubleClick={(event) => {
+      if ((event.target as Element).closest(".alert-hit, .session-pill")) return;
+      onPet?.(session);
     }}>
       <canvas ref={canvas} className="cat-canvas" style={{ width: Math.round(canvasWidth * scale), height: Math.round(canvasHeight * scale) }} width={Math.round(canvasWidth * scale)} height={Math.round(canvasHeight * scale)} role="img" aria-label={`${session.name}, ${t.characters[character]}, ${t.states[session.state]}, ${t.palettes[character][skin]} ${t.canvas}`} />
       {session.state === "waiting" && <button className="alert-hit" aria-label={`${waitingText(session.waitingMessage, language)} ${t.focus}: ${session.name}`} style={{ left: alert.x * scale, top: alert.y * scale, width: alert.width * scale, height: alert.height * scale }} onClick={() => onFocusSession(session)} />}

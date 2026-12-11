@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { currentMonitor, getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
 import { compactWindowSize } from "./preferences";
 import { DOCK_MODES } from "./types/agent";
 import { createCat } from "./demo/scenarios";
 import App from "./App";
+import { soundEngine } from "./audio/soundEngine";
+import { useInteractiveRegions } from "./hooks/useInteractiveRegions";
 
 // Run App's hooks without a DOM; child canvases are deliberately not mounted.
 const hooks = vi.hoisted(() => ({ index: 0, slots: [] as any[], pending: [] as (() => void)[], sessions: [] as any[] }));
@@ -30,10 +32,11 @@ vi.mock("react", async (original) => ({
     }
   },
 }));
-vi.mock("@tauri-apps/api/core", () => ({ isTauri: () => true, invoke: vi.fn().mockResolvedValue(undefined) }));
+vi.mock("@tauri-apps/api/core", () => ({ isTauri: vi.fn(() => true), invoke: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn().mockResolvedValue(() => {}) }));
 vi.mock("@tauri-apps/api/window", () => ({ currentMonitor: vi.fn(), getCurrentWindow: vi.fn() }));
 vi.mock("./hooks/useLiveSessions", () => ({ useLiveSessions: () => ({ sessions: hooks.sessions, error: "" }) }));
+vi.mock("./hooks/useInteractiveRegions", () => ({ useInteractiveRegions: vi.fn() }));
 
 let surface: EventTarget;
 let observerCallback: () => void;
@@ -60,14 +63,20 @@ function openSettings() {
 function moveWindow() {
   vi.mocked(listen).mock.calls.filter(([event]) => event === "tauri://move").at(-1)![1]({} as never);
 }
+function stage(tree: ReturnType<typeof App>) { return tree.props.children[0].props.children[1].props; }
+function emit(event: string, payload: unknown) {
+  const callback = vi.mocked(listen).mock.calls.filter(([name]) => name === event).at(-1)![1];
+  callback({ payload } as never);
+}
 
 beforeEach(() => {
   vi.useFakeTimers();
+  vi.mocked(isTauri).mockReturnValue(true);
   hooks.sessions = [];
   vi.mocked(currentMonitor).mockResolvedValue(null);
   surface = new EventTarget();
   const windowEvents = new EventTarget();
-  vi.stubGlobal("window", Object.assign(windowEvents, { setTimeout, clearTimeout }));
+  vi.stubGlobal("window", Object.assign(windowEvents, { setTimeout, clearTimeout, setInterval, clearInterval }));
   vi.stubGlobal("document", { documentElement: { lang: "" } });
   vi.stubGlobal("localStorage", { getItem: () => null, setItem: vi.fn() });
   vi.stubGlobal("navigator", { language: "en" });
@@ -80,10 +89,19 @@ beforeEach(() => {
 afterEach(() => {
   hooks.slots.forEach((slot) => slot?.cleanup?.());
   hooks.slots = []; hooks.pending = [];
-  vi.clearAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers();
+  vi.clearAllMocks(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers();
 });
 
 describe("steady scale controls", () => {
+  it("passes layout, waiting-session and toast changes to interactive region measurement", () => {
+    let tree = openSettings();
+    expect(useInteractiveRegions).toHaveBeenLastCalledWith(tree.props.ref, "free", [1, 1, true, false, false, '[["bosscat-idle",false]]']);
+    hooks.sessions = [createCat("approval", "codex", "waiting").session];
+    tree = render();
+    settings(tree).onNotify("Updated");
+    tree = render();
+    expect(useInteractiveRegions).toHaveBeenLastCalledWith(tree.props.ref, "free", [1, 1, true, false, true, '[["approval",true]]']);
+  });
   it.each(DOCK_MODES.filter((dock) => dock !== "free"))("snaps %s immediately and opens Settings inward", (dock) => {
     let tree = openSettings();
     vi.mocked(invoke).mockClear();
@@ -92,7 +110,7 @@ describe("steady scale controls", () => {
     const compact = compactWindowSize(1, 1, dock);
     const side = dock === "left" || dock === "right";
     expect(tree.props.className).toContain(`dock-${dock}`);
-    expect(invoke).toHaveBeenCalledWith("snap_window_to_edge", { dock, width: side ? compact.width + 432 : Math.max(420, compact.width), height: compact.height });
+    expect(invoke).toHaveBeenCalledWith("snap_window_to_edge", { dock, width: side ? compact.width + 372 : Math.max(360, compact.width), height: compact.height });
     expect(localStorage.setItem).toHaveBeenCalledWith("bosscat.dock", dock);
     settings(tree).onClose(); render();
     expect(invoke).toHaveBeenLastCalledWith("set_window_size", { ...compact, dock });
@@ -104,7 +122,7 @@ describe("steady scale controls", () => {
     settings(tree).onDock("right");
     expect(invoke).toHaveBeenCalledExactlyOnceWith("snap_window_to_edge", expect.objectContaining({ dock: "right" }));
     settings(tree).onDock("free"); tree = render();
-    expect(invoke).toHaveBeenLastCalledWith("snap_window_to_edge", { dock: "free", width: 420, height: 374 });
+    expect(invoke).toHaveBeenLastCalledWith("snap_window_to_edge", { dock: "free", width: 360, height: 374 });
     expect(settings(tree).dock).toBe("free");
   });
   it("debounces magnetic dragging, ignores programmatic moves, and snaps with Settings open", async () => {
@@ -122,7 +140,7 @@ describe("steady scale controls", () => {
     await Promise.resolve();
     expect(invoke).toHaveBeenCalledWith("detect_dock_edge");
     const compact = compactWindowSize(1, 1, "right");
-    expect(invoke).toHaveBeenCalledWith("snap_window_to_edge", { dock: "right", width: compact.width + 432, height: compact.height });
+    expect(invoke).toHaveBeenCalledWith("snap_window_to_edge", { dock: "right", width: compact.width + 372, height: compact.height });
   });
   it("pulls an already right-docked window flush again after moving it off the edge", async () => {
     vi.mocked(invoke).mockImplementation(async (command) => command === "detect_dock_edge" ? "right" : undefined);
@@ -281,7 +299,7 @@ describe("steady scale controls", () => {
     }
     window.dispatchEvent(new Event(event));
     render();
-    expect(invoke).toHaveBeenCalledExactlyOnceWith("set_window_size", { width: 420, height: 229 });
+    expect(invoke).toHaveBeenCalledExactlyOnceWith("set_window_size", { width: 360, height: 229 });
     observerCallback(); observerCallback();
     expect(invoke).toHaveBeenCalledTimes(1);
   });
@@ -298,7 +316,7 @@ describe("steady scale controls", () => {
     vi.advanceTimersByTime(399); render();
     expect(invoke).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1); render();
-    expect(invoke).toHaveBeenCalledExactlyOnceWith("set_window_size", { width: 420, height: 229 });
+    expect(invoke).toHaveBeenCalledExactlyOnceWith("set_window_size", { width: 360, height: 229 });
   });
   it("targets the second live cat from Settings and persists its provider character", () => {
     hooks.sessions = [createCat("first", "t3").session, createCat("second", "codex").session];
@@ -339,5 +357,180 @@ describe("steady scale controls", () => {
     expect(invoke).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1); render();
     expect(invoke).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("companion interactions and desktop preferences", () => {
+  it.each(["resting", "standby"])("follows keys on a %s idle pet, renews the timeout, and leaves live data intact", (kind) => {
+    if (kind === "standby") hooks.sessions = [createCat("standby", "codex", "idle").session];
+    const original = JSON.stringify(hooks.sessions);
+    let tree = render();
+    expect(invoke).toHaveBeenCalledWith("set_follow_keyboard", { enabled: true });
+    emit("user-typing-pulse", { intensity: 0.85, timestamp: Date.now() });
+    tree = render();
+    expect(stage(tree).cats[0].session).toMatchObject({ state: "coding", intensity: 0.85 });
+    expect(JSON.stringify(hooks.sessions)).toBe(original);
+    tree = openSettings();
+    expect(settings(tree).cats[0].session.state).toBe("idle");
+    vi.advanceTimersByTime(1300); render();
+    emit("user-typing-pulse", { intensity: 2, timestamp: Date.now() });
+    tree = render();
+    expect(stage(tree).cats[0].session.intensity).toBe(1);
+    vi.advanceTimersByTime(1399); tree = render(); expect(stage(tree).cats[0].session.state).toBe("coding");
+    vi.advanceTimersByTime(1); tree = render(); expect(stage(tree).cats[0].session.state).toBe("idle");
+    expect(JSON.stringify(hooks.sessions)).toBe(original);
+    expect(vi.mocked(invoke).mock.calls.some(([command]) => /stats|report/.test(command))).toBe(false);
+  });
+  it.each(["coding", "thinking", "tool", "waiting", "error", "done"] as const)("never overrides real AI %s with user typing", (state) => {
+    hooks.sessions = [createCat("active", "codex", state, 0.2).session, createCat("standby", "claude", "idle").session];
+    render();
+    emit("user-typing-pulse", { intensity: 0.95, timestamp: Date.now() });
+    const tree = render();
+    expect(stage(tree).cats[0].session).toBe(hooks.sessions[0]);
+    expect(stage(tree).cats[0].session).toMatchObject({ state, intensity: 0.2 });
+    expect(stage(tree).cats[1].session.state).toBe("coding");
+    vi.advanceTimersByTime(1400);
+    expect(stage(render()).cats[0].session.state).toBe(state);
+  });
+  it("honors saved keyboard/banter preferences and their exact IPC toggles", () => {
+    vi.stubGlobal("localStorage", { getItem: (key: string) => ["bosscat.followKeyboard", "bosscat.banter"].includes(key) ? "false" : null, setItem: vi.fn() });
+    let tree = openSettings();
+    expect(settings(tree).followKeyboard).toBe(false); expect(settings(tree).banterEnabled).toBe(false);
+    expect(invoke).toHaveBeenCalledWith("set_follow_keyboard", { enabled: false });
+    emit("user-typing-pulse", { intensity: 1, timestamp: Date.now() });
+    expect(stage(render()).cats[0].session.state).toBe("idle");
+    settings(tree).onFollowKeyboard(); settings(tree).onBanter(); tree = render();
+    expect(invoke).toHaveBeenCalledWith("set_follow_keyboard", { enabled: true });
+    expect(localStorage.setItem).toHaveBeenCalledWith("bosscat.followKeyboard", "true");
+    expect(localStorage.setItem).toHaveBeenCalledWith("bosscat.banter", "true");
+    expect(stage(tree).cats[0].session.state).toBe("coding");
+    settings(tree).onFollowKeyboard(); tree = render();
+    expect(stage(tree).cats[0].session.state).toBe("idle");
+    emit("user-typing-pulse", { intensity: NaN, timestamp: 0 });
+    expect(stage(render()).cats[0].session.state).toBe("idle");
+  });
+  it("pets immediately, protects the pet bubble from banter, and clears it after 2.6 seconds", () => {
+    const pet = vi.spyOn(soundEngine, "pet");
+    let tree = render();
+    stage(tree).onPet(stage(tree).cats[0].session);
+    tree = render();
+    const reaction = stage(tree).reactions["bosscat-idle"];
+    expect(reaction).toMatchObject({ pet: true, pettedUntil: Date.now() + 1800, until: Date.now() + 2600, text: expect.any(String) });
+    expect(pet).toHaveBeenCalledOnce();
+    vi.advanceTimersByTime(1801); tree = render();
+    expect(stage(tree).reactions["bosscat-idle"].text).toBe(reaction.text);
+    vi.advanceTimersByTime(799); tree = render();
+    expect(stage(tree).reactions["bosscat-idle"]).toBeUndefined();
+  });
+  it("shows tasteful periodic/state banter, expires it, and still allows petting when banter is muted", () => {
+    let tree = render();
+    expect(stage(tree).reactions).toEqual({});
+    vi.advanceTimersByTime(24000); tree = render();
+    expect(stage(tree).reactions["bosscat-idle"].until).toBe(Date.now() + 4200);
+    vi.advanceTimersByTime(4200); tree = render();
+    expect(stage(tree).reactions).toEqual({});
+    hooks.sessions = [createCat("active", "codex", "coding").session];
+    tree = render(); tree = render();
+    expect(stage(tree).reactions.active.text).not.toBe("");
+    const until = stage(tree).reactions.active.until;
+    hooks.sessions = [{ ...hooks.sessions[0], state: "error" }]; tree = render(); tree = render();
+    expect(stage(tree).reactions.active.until).toBe(until);
+    tree = openSettings(); settings(tree).onBanter(); tree = render(); tree = render();
+    expect(stage(tree).reactions).toEqual({});
+    stage(tree).onPet(stage(tree).cats[0].session); tree = render();
+    expect(stage(tree).reactions.active.pet).toBe(true);
+  });
+  it("loads OS preferences and uses backend-returned autostart and ghost values", async () => {
+    vi.mocked(invoke).mockImplementation(async (command, args: any) => {
+      if (command === "get_detected_agents") return [];
+      if (command === "get_autostart") return true;
+      if (command === "get_ghost_mode") return false;
+      if (command === "set_autostart" || command === "set_ghost_mode") return args.enabled;
+    });
+    let tree = openSettings(); await Promise.resolve(); tree = render();
+    expect(settings(tree).autostart).toBe(true); expect(settings(tree).ghostMode).toBe(false);
+    settings(tree).onAutostart(); await Promise.resolve(); tree = render();
+    expect(invoke).toHaveBeenCalledWith("set_autostart", { enabled: false });
+    expect(settings(tree).autostart).toBe(false);
+    settings(tree).onGhostMode(); await Promise.resolve(); tree = render();
+    expect(invoke).toHaveBeenCalledWith("set_ghost_mode", { enabled: true });
+    expect(tree.props.children[1]).toBe(false);
+    expect(tree.props.children[3].props.children).toBe("Ghost mode on · disable from system tray");
+    emit("ghost-mode-changed", false); tree = openSettings();
+    expect(settings(tree).ghostMode).toBe(false);
+  });
+  it("keeps a tray change newer than a delayed startup ghost query", async () => {
+    let finish = (_enabled: boolean) => {};
+    vi.mocked(invoke).mockImplementation(async (command) => {
+      if (command === "get_detected_agents") return [];
+      if (command === "get_ghost_mode") return new Promise<boolean>((resolve) => { finish = resolve; });
+      return false;
+    });
+    let tree = openSettings();
+    emit("ghost-mode-changed", true); render();
+    finish(false); await Promise.resolve(); await Promise.resolve();
+    tree = openSettings();
+    expect(settings(tree).ghostMode).toBe(true);
+  });
+  it.each(["autostart", "ghost_mode"] as const)("keeps a new %s toggle newer than a delayed startup query", async (preference) => {
+    let finish = (_enabled: boolean) => {};
+    vi.mocked(invoke).mockImplementation(async (command, args: any) => {
+      if (command === "get_detected_agents") return [];
+      if (command === `get_${preference}`) return new Promise<boolean>((resolve) => { finish = resolve; });
+      if (command === `set_${preference}`) return args.enabled;
+      return false;
+    });
+    let tree = openSettings();
+    settings(tree)[preference === "autostart" ? "onAutostart" : "onGhostMode"]();
+    await Promise.resolve(); render();
+    finish(false); await Promise.resolve(); await Promise.resolve();
+    tree = preference === "ghost_mode" ? openSettings() : render();
+    expect(settings(tree)[preference === "autostart" ? "autostart" : "ghostMode"]).toBe(true);
+  });
+  it("reports IPC failures without claiming OS preferences changed", async () => {
+    vi.mocked(invoke).mockImplementation(async (command) => {
+      if (command === "get_detected_agents") return [];
+      if (command === "set_autostart" || command === "set_ghost_mode") throw new Error("denied");
+      return false;
+    });
+    let tree = openSettings(); await Promise.resolve(); tree = render();
+    settings(tree).onAutostart(); await Promise.resolve(); tree = render();
+    expect(settings(tree).autostart).toBe(false);
+    expect(settings(tree).windowBusy).toBe(false);
+    expect(tree.props.children[3].props.children).toContain("denied");
+    settings(tree).onGhostMode(); await Promise.resolve(); tree = render();
+    expect(settings(tree).ghostMode).toBe(false);
+    expect(settings(tree).windowBusy).toBe(false);
+  });
+  it("cleans each late-resolving keyboard and ghost subscription exactly once", async () => {
+    const releases: (() => void)[] = [];
+    const cleanups = [vi.fn(), vi.fn()];
+    vi.mocked(listen).mockImplementation((event) => {
+      const index = ["user-typing-pulse", "ghost-mode-changed"].indexOf(event);
+      if (index < 0) return Promise.resolve(() => {});
+      return new Promise((resolve) => releases.push(() => resolve(cleanups[index])));
+    });
+    render();
+    hooks.slots.forEach((slot) => slot?.cleanup?.());
+    hooks.slots = [];
+    releases.forEach((release) => release());
+    await Promise.resolve(); await Promise.resolve();
+    cleanups.forEach((cleanup) => expect(cleanup).toHaveBeenCalledOnce());
+    vi.mocked(listen).mockResolvedValue(() => {});
+  });
+  it.each(["settings", "report"])("closes the %s panel on a tray ghost event and shows the recovery toast", async (panel) => {
+    let tree = render(); await Promise.resolve();
+    tree.props.children[0].props.children[0].props.children[panel === "settings" ? 0 : 1].props.onClick();
+    tree = render();
+    emit("ghost-mode-changed", true); tree = render();
+    expect(tree.props.children[1]).toBe(false); expect(tree.props.children[2]).toBe(false);
+    expect(tree.props.children[3].props.children).toBe("Ghost mode on · disable from system tray");
+    tree = openSettings(); expect(settings(tree).ghostMode).toBe(true);
+  });
+  it("keeps desktop IPC guarded in a browser preview", () => {
+    vi.mocked(isTauri).mockReturnValue(false);
+    const tree = openSettings();
+    settings(tree).onAutostart(); settings(tree).onGhostMode(); settings(tree).onFollowKeyboard(); render();
+    expect(invoke).not.toHaveBeenCalled(); expect(listen).not.toHaveBeenCalled();
   });
 });

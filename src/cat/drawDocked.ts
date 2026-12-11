@@ -2,7 +2,7 @@ import type { AgentSession, CharacterId, DockMode } from "../types/agent";
 import { waitingText, type Language } from "../i18n";
 import type { CatSkin } from "./skins";
 import { getProviderTheme } from "./skins";
-import { ALERT_RECT, drawCat, type CatAnimation } from "./drawCat";
+import { ALERT_RECT, drawCat, drawBanterBubble, drawPetHearts, type CatAnimation } from "./drawCat";
 import { canvasShapes } from "./canvasShapes";
 import { isAnimeGirl } from "./animeGirls";
 
@@ -12,16 +12,17 @@ export function dockAlertRect(dock: DockMode) {
   return dock === "bottom" ? { ...ALERT_RECT, y: ALERT_RECT.y + 22 } : ALERT_RECT;
 }
 
-export function drawDocked(ctx: CanvasRenderingContext2D, dock: DockMode, session: AgentSession, skin: CatSkin, time: number, animation: CatAnimation, reducedMotion: boolean, language: Language, character: CharacterId) {
+export function drawDocked(ctx: CanvasRenderingContext2D, dock: DockMode, session: AgentSession, skin: CatSkin, time: number, animation: CatAnimation, reducedMotion: boolean, language: Language, character: CharacterId, pettedUntil = 0, banterText?: string) {
   if (dock === "free" || dock === "bottom") {
     ctx.save();
     if (dock === "bottom") ctx.translate(0, 22);
-    drawCat(ctx, session, skin, time, animation, reducedMotion, language, character);
+    drawCat(ctx, session, skin, time, animation, reducedMotion, language, character, false, pettedUntil, banterText);
     ctx.restore(); return;
   }
   const t = reducedMotion ? 0 : time;
   const state = session.state;
   const side = dock === "left" || dock === "right";
+  const typing = state === "coding" || state === "tool";
   const accent = getProviderTheme(session.provider).color;
   const { oval, curve, shape } = canvasShapes(ctx, "#26334d");
   const round = (x: number, y: number, w: number, h: number, color: string, radius = 4) => {
@@ -45,21 +46,32 @@ export function drawDocked(ctx: CanvasRenderingContext2D, dock: DockMode, sessio
   // Reuse the original face, ears, horns and headwear; hide the torso behind the edge.
   ctx.beginPath(); ctx.roundRect(60, 12, 200, 145, [18, 18, 35, 35]); ctx.clip();
   ctx.translate(150, 100); ctx.rotate(state === "thinking" ? Math.sin(t * 1.2) * 0.035 : 0); ctx.translate(-150, -100);
-  drawCat(ctx, session, skin, t, animation, reducedMotion, language, character, true);
+  drawCat(ctx, session, skin, t, animation, reducedMotion, language, character, true, pettedUntil);
   ctx.restore();
 
-  if (state === "coding" || state === "tool") {
-    for (let i = 0; i < 8; i++) {
-      const lit = Math.sin(t * 35 - i) > 0;
-      round(82 + i * 12, (side ? 80 : 112) + (lit ? 1 : 0), 9, 5, lit ? "#e4fbff" : accent + "90", 2);
-    }
+  // An opaque housing keeps resting keycaps visible even over a white title bar.
+  ctx.save(); ctx.shadowColor = "#080c2055"; ctx.shadowBlur = 4; ctx.shadowOffsetY = 2;
+  round(side ? 48 : 70, side ? 72 : 94, side ? 160 : 116, side ? 22 : 24, "#172036", 5);
+  ctx.shadowBlur = 0; ctx.shadowOffsetY = 0; ctx.strokeStyle = "#3b4b75"; ctx.lineWidth = 1.5; ctx.stroke();
+  for (let row = 0; row < 2; row++) for (let key = 0; key < (side ? 12 : 8); key++) {
+    const lit = typing && Math.sin(t * 35 - key * 0.9 - row * 2) > 0.45;
+    const x = (side ? 54 : 77) + key * (side ? 12.2 : 13);
+    const y = (side ? 77 : 99) + row * 8 + (lit ? 1.5 : 0);
+    const rgb = [accent, "#c1a2ff", "#ff9dc8"][(key + row) % 3];
+    if (lit) { ctx.shadowColor = rgb; ctx.shadowBlur = 7; }
+    round(x, y, side ? 9 : 10, 5.5, lit ? "#effaff" : "#66799c", 1.5);
+    ctx.shadowBlur = 0;
+    round(x + 1, y + 4, side ? 7 : 8, 1, lit ? rgb : "#a0b3d0", 0.5);
+  }
+  ctx.restore();
+  if (typing) {
     for (let i = 0; i < 5; i++) {
-      const travel = (t * 35 + i * 9) % 28;
+      const travel = (t * 35 + i * 9) % 20;
       label(state === "tool" ? "⌕" : "✦", 83 + i * 22, inward(119 + travel), accent, 7 + i % 3);
     }
   }
   for (const hand of [-1, 1]) {
-    const tap = state === "coding" ? Math.sin(t * 39 + hand * 2) * 3 : Math.sin(t * 2);
+    const tap = typing ? Math.sin(t * 39 + hand * 2) * 3 : Math.sin(t * 2);
     const x = 128 + hand * (side ? 64 : 30);
     const y = (side ? 79 : 98) + tap;
     ctx.save(); ctx.translate(x, y); ctx.rotate(hand * 0.14);
@@ -98,11 +110,12 @@ export function drawDocked(ctx: CanvasRenderingContext2D, dock: DockMode, sessio
     round(-1, -2, 3, 5, [accent, "#ff9dc8", "#ffd780", "#85f1ca"][i % 4], 1); ctx.restore();
   }
   ctx.restore();
+  drawPetHearts(ctx, animation, side ? 81 : 128, side ? 96 : 55, 0.66);
   // Text and its matching DOM hit target stay upright on both side edges.
   if (state === "waiting") {
     const alert = dockAlertRect(dock);
     round(alert.x, alert.y, alert.width, alert.height, "#422439", 10);
     ctx.strokeStyle = "#ff819a"; ctx.lineWidth = 1; ctx.stroke();
     label(waitingText(session.waitingMessage, language), alert.x + alert.width / 2, alert.y + alert.height / 2, "#ffe2ea", side ? 10 : 12, alert.width - 12);
-  }
+  } else if (banterText) drawBanterBubble(ctx, banterText, side ? { x: 8, y: 182, width: 146, height: 22 } : { x: 18, y: 120, width: 220, height: 22 });
 }

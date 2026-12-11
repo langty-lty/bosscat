@@ -6,10 +6,86 @@ import { getCharacterSkin } from "./characters";
 import { dockAlertRect, drawDocked } from "./drawDocked";
 import { SKIN_IDS } from "./skins";
 
+function recordingContext() {
+  type Matrix = [number, number, number, number, number, number];
+  let matrix: Matrix = [1, 0, 0, 1, 0, 0];
+  let clipped = false;
+  const stack: { matrix: Matrix; clipped: boolean }[] = [];
+  let path = { x: 0, y: 0, width: 0, height: 0, matrix, clipped };
+  const fills: (typeof path & { color: string })[] = [];
+  const strokes: { color: string; width: number }[] = [];
+  const texts: { value: string; x: number; y: number; maxWidth?: number; matrix: Matrix }[] = [];
+  const props: Record<string, any> = {};
+  const ctx = new Proxy(props, { get: (target, key: string) => {
+    if (key in target) return target[key];
+    if (key === "save") return () => stack.push({ matrix: [...matrix], clipped });
+    if (key === "restore") return () => { const saved = stack.pop()!; matrix = saved.matrix; clipped = saved.clipped; };
+    if (key === "translate") return (x: number, y: number) => { matrix = [...matrix.slice(0, 4), matrix[4] + matrix[0] * x + matrix[2] * y, matrix[5] + matrix[1] * x + matrix[3] * y] as Matrix; };
+    if (key === "scale") return (x: number, y: number) => { matrix = [matrix[0] * x, matrix[1] * x, matrix[2] * y, matrix[3] * y, matrix[4], matrix[5]]; };
+    if (key === "rotate") return (angle: number) => {
+      const [a, b, c, d, e, f] = matrix; const cos = Math.cos(angle); const sin = Math.sin(angle);
+      matrix = [a * cos + c * sin, b * cos + d * sin, c * cos - a * sin, d * cos - b * sin, e, f];
+    };
+    if (key === "roundRect") return (x: number, y: number, width: number, height: number) => { path = { x, y, width, height, matrix: [...matrix], clipped }; };
+    if (key === "fill") return () => fills.push({ ...path, color: props.fillStyle });
+    if (key === "stroke") return () => strokes.push({ color: props.strokeStyle, width: props.lineWidth });
+    if (key === "clip") return () => { clipped = true; };
+    if (key === "fillText") return (value: string, x: number, y: number, maxWidth?: number) => texts.push({ value, x, y, maxWidth, matrix: [...matrix] });
+    if (key === "createLinearGradient" || key === "createRadialGradient") return () => ({ addColorStop() {} });
+    return () => {};
+  } }) as CanvasRenderingContext2D;
+  return { ctx, fills, strokes, texts };
+}
+
 beforeEach(() => vi.stubGlobal("Path2D", class { constructor(path: string) { expect(path).not.toMatch(/NaN|undefined|Infinity/); } }));
 afterEach(() => vi.unstubAllGlobals());
 
 describe("all-character edge poses", () => {
+  it.each(["top", "left", "right"] as const)("keeps the opaque %s deck and both key rows inside the canvas in every palette", (dock) => {
+    for (const skin of SKIN_IDS) for (const state of ["idle", "thinking", "coding", "tool"] as const) {
+      const { ctx, fills, strokes } = recordingContext();
+      const { session, character } = createCat("keys", "codex", state);
+      drawDocked(ctx, dock, session, getCharacterSkin(character, skin), 2.4, { particles: [], lastSpawn: 0, state, enteredAt: 0 }, false, "en", character);
+      const decks = fills.filter((fill) => fill.color === "#172036");
+      expect(decks).toHaveLength(1);
+      const deck = decks[0];
+      expect(deck.clipped).toBe(false);
+      expect(strokes).toContainEqual({ color: "#3b4b75", width: 1.5 });
+      const size = deskCanvasSize(dock);
+      for (const x of [deck.x, deck.x + deck.width]) for (const y of [deck.y, deck.y + deck.height]) {
+        const [a, b, c, d, e, f] = deck.matrix;
+        expect(a * x + c * y + e).toBeGreaterThan(1);
+        expect(a * x + c * y + e).toBeLessThan(size.width - 1);
+        expect(b * x + d * y + f).toBeGreaterThan(1);
+        expect(b * x + d * y + f).toBeLessThan(size.height - 1);
+      }
+      const caps = fills.filter((fill) => fill.height === 5.5 && ["#effaff", "#66799c"].includes(fill.color));
+      expect(caps).toHaveLength(dock === "top" ? 16 : 24);
+      for (const cap of caps) {
+        expect(cap.x).toBeGreaterThan(deck.x); expect(cap.y).toBeGreaterThan(deck.y);
+        expect(cap.x + cap.width).toBeLessThan(deck.x + deck.width);
+        expect(cap.y + cap.height).toBeLessThan(deck.y + deck.height);
+        expect(cap.clipped).toBe(false);
+      }
+      expect(caps.some((cap) => cap.color === "#effaff")).toBe(state === "coding" || state === "tool");
+    }
+  });
+  it.each(DOCK_MODES)("keeps %s banter upright, inside the canvas, and out of approvals", (dock) => {
+    for (const state of ["idle", "waiting"] as const) {
+      const { ctx, texts } = recordingContext();
+      const { session, character } = createCat("bubble", "codex", state);
+      drawDocked(ctx, dock, session, getCharacterSkin(character, "tuxedo"), 2.4, { particles: [], lastSpawn: 0, state, enteredAt: 0 }, false, "en", character, Date.now() + 1800, "Happy paws!");
+      const bubble = texts.find((text) => text.value === "Happy paws!");
+      if (state === "waiting") { expect(bubble).toBeUndefined(); continue; }
+      expect(bubble).toBeDefined();
+      expect(bubble!.matrix.slice(0, 4)).toEqual([1, 0, 0, 1]);
+      const size = deskCanvasSize(dock);
+      expect(bubble!.x - bubble!.maxWidth! / 2).toBeGreaterThan(0);
+      expect(bubble!.x + bubble!.maxWidth! / 2).toBeLessThan(size.width);
+      expect(bubble!.y + bubble!.matrix[5] - 11).toBeGreaterThanOrEqual(0);
+      expect(bubble!.y + bubble!.matrix[5] + 11).toBeLessThan(size.height);
+    }
+  });
   it.each(CHARACTER_IDS)("renders all dock modes, states and palettes for %s", (character) => {
     for (const dock of DOCK_MODES) for (const state of AGENT_STATES) for (const skin of SKIN_IDS) {
       const calls = new Map<string, ReturnType<typeof vi.fn>>();

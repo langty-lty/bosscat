@@ -12,7 +12,7 @@ export interface KnownAgent { key: string; name: string; character: CharacterId;
 export interface DetectedAgent { key: string; name: string }
 
 export const KNOWN_PROVIDERS: Record<string, string> = {
-  codex: "Codex", claude: "Claude Code", gemini: "Gemini", cursor: "Cursor", t3: "T3 Code",
+  codex: "Codex", chatgpt: "ChatGPT", claude: "Claude Code", gemini: "Gemini", cursor: "Cursor", t3: "T3 Code",
   dsh: "DSH", deepseek: "DeepSeek", workbuddy: "WorkBuddy", opencode: "OpenCode", windsurf: "Windsurf",
   trae: "Trae", kiro: "Kiro", kimi: "Kimi", qwen: "Qwen", glm: "GLM", grok: "Grok", ernie: "ERNIE", doubao: "Doubao", custom: "Custom",
 };

@@ -5,7 +5,7 @@ export type KnownAgentRegistry = Record<string, KnownAgent>;
 
 export function defaultCharacterForProvider(provider: string): CharacterId {
   const defaults: Record<string, CharacterId> = {
-    dsh: "whale", deepseek: "whale", t3: "whale", claude: "lobster", codex: "milk-dragon", gpt: "milk-dragon", openai: "milk-dragon",
+    dsh: "whale", deepseek: "whale", t3: "whale", claude: "lobster", codex: "milk-dragon", gpt: "milk-dragon", openai: "milk-dragon", chatgpt: "gpt-girl",
     gemini: "gemini-girl", kimi: "kimi-girl", qwen: "qwen-girl", glm: "glm-girl", grok: "grok-girl", ernie: "ernie-girl",
     doubao: "doubao", workbuddy: "overtime-cat", cursor: "overtime-cat",
   };
@@ -100,6 +100,22 @@ export function getInitialDock(): DockMode {
 
 export function persistDock(dock: DockMode) {
   try { localStorage.setItem("bosscat.dock", dock); } catch { /* Keep docking in this session. */ }
+}
+
+export function getInitialBanterEnabled() {
+  try { return localStorage.getItem("bosscat.banter") !== "false"; } catch { return true; }
+}
+
+export function persistBanterEnabled(enabled: boolean) {
+  try { localStorage.setItem("bosscat.banter", String(enabled)); } catch { /* Keep banter in this session. */ }
+}
+
+export function getInitialFollowKeyboard() {
+  try { return localStorage.getItem("bosscat.followKeyboard") !== "false"; } catch { return true; }
+}
+
+export function persistFollowKeyboard(enabled: boolean) {
+  try { localStorage.setItem("bosscat.followKeyboard", String(enabled)); } catch { /* Keep following in this session. */ }
 }
 
 export function deskCanvasSize(dock: DockMode) {

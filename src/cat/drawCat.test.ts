@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { drawCat } from "./drawCat";
+import { drawCat, updateParticles, type CatAnimation } from "./drawCat";
 import { getSkin, SKIN_IDS } from "./skins";
 import { createCat } from "../demo/scenarios";
 import type { Language } from "../i18n";
@@ -7,9 +7,26 @@ import { AGENT_STATES, CHARACTER_IDS } from "../types/agent";
 import { getCharacterSkin } from "./characters";
 
 beforeEach(() => vi.stubGlobal("Path2D", class { constructor(public path: string) { expect(path).not.toMatch(/NaN|undefined|Infinity/); } }));
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe("canvas speech localization", () => {
+  it("spawns one pink/gold heart burst per pet, keeps it across state changes, and expires it", () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(1000);
+    const { session } = createCat("pet");
+    const animation: CatAnimation = { particles: [], state: "idle", enteredAt: 0, lastSpawn: 0 };
+    updateParticles(animation, session, 1, 0.016, 2800);
+    expect(animation.particles.filter((p) => p.kind === "heart")).toHaveLength(14);
+    expect(new Set(animation.particles.filter((p) => p.kind === "heart").map((p) => p.color))).toEqual(new Set(["#ff9dc8", "#ffd780"]));
+    updateParticles(animation, session, 1.016, 0.016, 2800);
+    expect(animation.particles.filter((p) => p.kind === "heart")).toHaveLength(14);
+    session.state = "coding";
+    updateParticles(animation, session, 1.032, 0.016, 2800);
+    expect(animation.particles.filter((p) => p.kind === "heart")).toHaveLength(14);
+    clock.mockReturnValue(2801);
+    updateParticles(animation, session, 3, 2, 2800);
+    expect(animation.particles.some((p) => p.kind === "heart")).toBe(false);
+    clock.mockRestore();
+  });
   it.each(CHARACTER_IDS)("renders every state of %s with balanced context saves", (character) => {
     for (const state of AGENT_STATES) for (const skin of SKIN_IDS) {
       const calls = new Map<string, ReturnType<typeof vi.fn>>();

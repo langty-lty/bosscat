@@ -12,12 +12,12 @@ import { isAnimeGirl } from "./animeGirls";
 export const CAT_WIDTH = 300;
 export const CAT_HEIGHT = 280;
 export const ALERT_RECT = { x: 28, y: 4, width: 244, height: 36 };
-export interface Particle { x: number; y: number; vx: number; vy: number; life: number; maxLife: number; size: number; color: string; text?: string; kind: "chip" | "smoke" | "spark" | "confetti" }
-export interface CatAnimation { particles: Particle[]; lastSpawn: number; state: AgentSession["state"]; enteredAt: number }
+export interface Particle { x: number; y: number; vx: number; vy: number; life: number; maxLife: number; size: number; color: string; text?: string; kind: "chip" | "smoke" | "spark" | "confetti" | "heart" }
+export interface CatAnimation { particles: Particle[]; lastSpawn: number; state: AgentSession["state"]; enteredAt: number; lastPet?: number }
 
-export function updateParticles(animation: CatAnimation, session: AgentSession, now: number, dt: number) {
+export function updateParticles(animation: CatAnimation, session: AgentSession, now: number, dt: number, pettedUntil = 0) {
   const changed = animation.state !== session.state;
-  if (changed) { animation.state = session.state; animation.enteredAt = now; animation.lastSpawn = -1; animation.particles.length = 0; }
+  if (changed) { animation.state = session.state; animation.enteredAt = now; animation.lastSpawn = -1; animation.particles = animation.particles.filter((p) => p.kind === "heart"); }
   const state = session.state;
   const intensity = clampIntensity(session.intensity);
   const palette = ["#63ddff", "#ff9dc8", "#ffd780", "#ad99ff", "#85f1ca"];
@@ -32,6 +32,15 @@ export function updateParticles(animation: CatAnimation, session: AgentSession, 
       color: state === "error" ? "#6e718c" : palette[Math.floor(Math.random() * palette.length)] });
   };
   if (changed && state === "done") for (let i = 0; i < 42; i++) spawn("confetti");
+  if (pettedUntil > Date.now() && pettedUntil !== animation.lastPet) {
+    animation.lastPet = pettedUntil;
+    for (let i = 0; i < 14; i++) {
+      if (animation.particles.length >= 65) animation.particles.shift();
+      animation.particles.push({ kind: "heart", x: 115 + Math.random() * 70, y: 100 + Math.random() * 20,
+        vx: (Math.random() - 0.5) * 35, vy: -30 - Math.random() * 15, life: 1.8, maxLife: 1.8,
+        size: 10 + Math.random() * 5, color: i % 3 ? "#ff9dc8" : "#ffd780" });
+    }
+  }
   const interval = state === "coding" ? 0.12 - intensity * 0.065 : state === "error" ? 0.1 : 1.5;
   if (now - animation.lastSpawn >= interval) {
     animation.lastSpawn = now;
@@ -52,7 +61,27 @@ export function updateParticles(animation: CatAnimation, session: AgentSession, 
   }
 }
 
-export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, skin: CatSkin, time: number, animation: CatAnimation, reducedMotion: boolean, language: Language = "en", character: CharacterId = "cyber-cat", headOnly = false) {
+export function drawBanterBubble(ctx: CanvasRenderingContext2D, value: string, rect: { x: number; y: number; width: number; height: number }) {
+  ctx.save(); ctx.shadowColor = "#080c2030"; ctx.shadowBlur = 5; ctx.shadowOffsetY = 2;
+  ctx.beginPath(); ctx.roundRect(rect.x, rect.y, rect.width, rect.height, rect.height / 2);
+  ctx.fillStyle = "#172036f5"; ctx.fill(); ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+  ctx.strokeStyle = "#788bb7"; ctx.lineWidth = 1; ctx.stroke();
+  ctx.fillStyle = "#f4f7ff"; ctx.font = `600 ${rect.width < 160 ? 10 : 11}px "Segoe UI", "Microsoft YaHei", sans-serif`;
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(value, rect.x + rect.width / 2, rect.y + rect.height / 2, rect.width - 16); ctx.restore();
+}
+
+export function drawPetHearts(ctx: CanvasRenderingContext2D, animation: CatAnimation, x = 150, y = 100, scale = 1) {
+  ctx.save(); ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  for (const p of animation.particles) if (p.kind === "heart") {
+    ctx.globalAlpha = Math.min(1, p.life * 2, (p.maxLife - p.life) * 10);
+    ctx.fillStyle = p.color; ctx.font = `${p.size * scale}px "Segoe UI", sans-serif`;
+    ctx.fillText("♥", x + (p.x - 150) * scale, y + (p.y - 100) * scale);
+  }
+  ctx.restore();
+}
+
+export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, skin: CatSkin, time: number, animation: CatAnimation, reducedMotion: boolean, language: Language = "en", character: CharacterId = "cyber-cat", headOnly = false, pettedUntil = 0, banterText?: string) {
   const state = session.state;
   const t = reducedMotion ? 0 : time;
   const age = time - animation.enteredAt;
@@ -64,7 +93,8 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
   const anime = isAnimeGirl(character);
   const danger = state === "waiting" || state === "error";
   const phase = t * (13 + intensity * 29);
-  const bounce = headOnly ? 0 : state === "done" ? -Math.abs(Math.sin(t * 5.4)) * 13 : state === "waiting" ? -Math.abs(Math.sin(t * 6)) * 7 : Math.sin(t * 2) * (character === "overtime-cat" && state === "idle" ? 4 : 1.5);
+  const petted = pettedUntil > Date.now();
+  const bounce = (headOnly ? 0 : state === "done" ? -Math.abs(Math.sin(t * 5.4)) * 13 : state === "waiting" ? -Math.abs(Math.sin(t * 6)) * 7 : Math.sin(t * 2) * (character === "overtime-cat" && state === "idle" ? 4 : 1.5)) - (petted ? 2 + Math.abs(Math.sin(t * 8)) * 4 : 0);
   const shake = headOnly ? 0 : typing ? Math.sin(t * 83) * intensity * 1.1 : state === "error" ? Math.sin(t * 35) * 1.3 : 0;
 
   function ellipse(x: number, y: number, rx: number, ry: number, fill: string, stroke?: string) {
@@ -126,7 +156,9 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
   ellipse(150, 129, 32, 20, skin.muzzle);
   ellipse(119, 126, 10, 4, `${skin.innerEar}8c`); ellipse(182, 126, 10, 4, `${skin.innerEar}8c`);
   const blink = Math.sin(t * 0.95) > 0.994;
-  if (state === "error") {
+  if (petted) {
+    for (const x of [124, 177]) { ctx.beginPath(); ctx.moveTo(x - 7, 111); ctx.quadraticCurveTo(x, 97, x + 7, 111); ctx.strokeStyle = ink; ctx.lineWidth = 3; ctx.stroke(); }
+  } else if (state === "error") {
     for (const x of [124, 177]) { line([[x - 6, 102], [x + 6, 114]], "#ff8496", 3); line([[x + 6, 102], [x - 6, 114]], "#ff8496", 3); }
   } else if (state === "done") {
     for (const x of [124, 177]) { line([[x - 7, 111], [x, 103], [x + 7, 111]], ink, 3); text("✦", x + 10, 95, "#ffd780", 12); }
@@ -159,8 +191,9 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
       rect(-37, -5, 74, 12, 6, accent); shape([[15, 3], [34, 4], [39, 30], [19, 25]], "#d97b59");
       line([[23, 10], [33, 11]], "#f8c8a8", 2); ctx.restore(); break;
     case "gemini":
+      ctx.save(); if (petted) ctx.translate(0, -23);
       rect(110, 96, 81, 22, 9, "#282843", accent);
-      line([[119, 111], [133, 100]], "#65e5ff", 3); line([[159, 112], [176, 99]], "#bd9aff", 3); break;
+      line([[119, 111], [133, 100]], "#65e5ff", 3); line([[159, 112], [176, 99]], "#bd9aff", 3); ctx.restore(); break;
     case "cursor":
       line([[123, 147], [147, 183], [177, 147]], accent, 4); rect(137, 172, 24, 29, 4, "#e0fff3");
       text("⌁", 149, 181, "#246c61", 16); rect(141, 190, 16, 3, 1, "#67b69f"); break;
@@ -171,14 +204,18 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
       ctx.beginPath(); ctx.ellipse(150, 96, 54, 43, 0, Math.PI, Math.PI * 2); ctx.strokeStyle = accent; ctx.lineWidth = 7; ctx.stroke();
       rect(91, 91, 15, 31, 7, ink, accent); rect(195, 91, 15, 31, 7, ink, accent); break;
   }
-  if (typing && session.provider !== "gemini" && character === "cyber-cat") {
+  if (typing && !petted && session.provider !== "gemini" && character === "cyber-cat") {
     ctx.save(); ctx.translate(0, -Math.max(0, 1 - age * 5) * 33);
     rect(111, 99, 32, 19, 6, "#141c32", accent); rect(157, 99, 32, 19, 6, "#141c32", accent);
     line([[143, 103], [157, 103]], ink, 4); line([[116, 111], [128, 102]], "#d0f3ff", 2); line([[162, 111], [174, 102]], "#d0f3ff", 2); ctx.restore();
   }
   ctx.restore();
   }
-  if (character !== "cyber-cat") drawCharacterBody(ctx, character, skin, state, t, bounce, language, headOnly);
+  if (character !== "cyber-cat") drawCharacterBody(ctx, character, skin, petted ? "done" : state, t, bounce, language, headOnly);
+  if (petted) {
+    const cheekY = character === "milk-dragon" || character === "doubao" || character === "lobster" ? 102 : creature ? 132 : 126;
+    ellipse(119, cheekY + bounce, 10, 4, "#ff8eb69c"); ellipse(181, cheekY + bounce, 10, 4, "#ff8eb69c");
+  }
 
   if (headOnly) { ctx.restore(); return; }
 
@@ -263,6 +300,7 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
   }
   if (state === "error") { text("!", 222, 55 + Math.sin(t * 8) * 3, "#ff7c92", 29); }
   for (const p of animation.particles) {
+    if (p.kind === "heart") continue;
     ctx.save(); ctx.globalAlpha = Math.min(1, p.life * 2, (p.maxLife - p.life) * 8);
     if (p.kind === "smoke") {
       const size = p.size * (1 + (p.maxLife - p.life) * 0.8);
@@ -276,10 +314,11 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
     ctx.restore();
   }
   ctx.restore();
+  drawPetHearts(ctx, animation);
   if (state === "waiting") {
     const { x, y, width, height } = ALERT_RECT;
     rect(x, y, width, height, 13, "#ff748b", "#ffd3db");
     shape([[141, 39], [150, 47], [157, 39]], "#ff748b");
     text(waitingText(session.waitingMessage, language), 150, 22, "#301b2d", 12, 218);
-  }
+  } else if (banterText) drawBanterBubble(ctx, banterText, { x: 28, y: 4, width: 244, height: 28 });
 }
