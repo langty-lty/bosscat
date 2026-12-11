@@ -4,8 +4,10 @@ import { getCharacterSkin } from "../cat/characters";
 import { MASCOT_CHARACTER_IDS, AI_GIRL_CHARACTER_IDS, PROVIDERS, type CatSkinId, type CharacterId, type HookConnectionInfo } from "../types/agent";
 import { translations, type Language } from "../i18n";
 import type { ProviderCharacters } from "../preferences";
+import type { DemoCat } from "../demo/scenarios";
 
 interface Props {
+  cats?: DemoCat[]; activeId?: string; onSelect?: (id: string) => void;
   language: Language; scale: number; character: CharacterId; skin: CatSkinId; providerCharacters: ProviderCharacters;
   sound: boolean; pinned: boolean; windowBusy: boolean; reel: boolean; hookInfo?: HookConnectionInfo; liveError: string;
   onScale: (scale: number) => void; onCharacter: (character: CharacterId) => void; onSkin: (skin: CatSkinId) => void;
@@ -36,10 +38,11 @@ export function SettingsPanel(props: Props) {
     <section className="settings-section">
       <div className="setting-row"><label htmlFor="pet-scale">{zh ? "尺寸" : "Size"}</label><output htmlFor="pet-scale">{Math.round(props.scale * 100)}%</output></div>
       <div className="size-presets">{[[0.75, zh ? "小" : "Small"], [1, zh ? "中" : "Medium"], [1.3, zh ? "大" : "Large"]].map(([scale, label]) => <button key={scale} aria-pressed={Math.abs(props.scale - Number(scale)) < 0.005} onClick={() => props.onScale(Number(scale))}>{label} <span>{Number(scale) * 100}%</span></button>)}</div>
-      <input id="pet-scale" className="scale-slider" aria-label={zh ? "尺寸" : "Size"} type="range" min="50" max="160" value={Math.round(props.scale * 100)} onPointerDown={props.onScaleDragStart} onPointerUp={props.onScaleDragEnd} onPointerCancel={props.onScaleDragEnd} onChange={(event) => props.onScale(Number(event.target.value) / 100)} />
+      <input id="pet-scale" className="scale-slider" aria-label={zh ? "尺寸" : "Size"} type="range" min="50" max="160" value={Math.round(props.scale * 100)} onPointerDown={props.onScaleDragStart} onPointerUp={props.onScaleDragEnd} onPointerCancel={props.onScaleDragEnd} onLostPointerCapture={props.onScaleDragEnd} onMouseUp={props.onScaleDragEnd} onBlur={props.onScaleDragEnd} onChange={(event) => props.onScale(Number(event.target.value) / 100)} />
     </section>
     <section className="settings-section">
       <h3>{zh ? "形象与配色" : "Cast & palette"}</h3>
+      {props.cats && props.cats.length > 1 && <div className="target-switcher" role="group" aria-label={zh ? "选择桌位" : "Choose desk"}>{props.cats.map(({ session }, index) => <button key={session.id} aria-pressed={session.id === props.activeId} onClick={() => props.onSelect?.(session.id)} title={session.name}>{index + 1}. {session.name}</button>)}</div>}
       <div className="character-tabs" role="group" aria-label={t.cast}>{groups.map(([id, label, ids]) => <button key={id} aria-pressed={group === id} aria-controls="character-choices" onClick={() => setGroup(id)}>{label} ({ids.length})</button>)}</div>
       <div id="character-choices" className="character-pills">{(group === "mascots" ? MASCOT_CHARACTER_IDS : AI_GIRL_CHARACTER_IDS).map((id) => <button key={id} aria-pressed={props.character === id} title={t.characterHints[id]} onClick={() => props.onCharacter(id)}>{t.characters[id]}</button>)}</div>
       <div className="palette-dots" role="group" aria-label={t.palette}>{SKIN_IDS.map((id) => <button className="palette-dot" key={id} aria-label={t.palettes[props.character][id]} title={t.palettes[props.character][id]} aria-pressed={props.skin === id} style={{ background: getCharacterSkin(props.character, id).fur }} onClick={() => props.onSkin(id)} />)}</div>

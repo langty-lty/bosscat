@@ -110,9 +110,10 @@ fn set_window_size(window: WebviewWindow, width: f64, height: f64) -> Result<(),
     if let Some(monitor) = monitor {
         let position = window.outer_position().map_err(|e| e.to_string())?;
         let size = window.outer_size().map_err(|e| e.to_string())?;
-        window
-            .set_position(clamp_window_position(position, size, monitor.work_area()))
-            .map_err(|e| e.to_string())?;
+        let clamped = clamp_window_position(position, size, monitor.work_area());
+        if clamped != position {
+            window.set_position(clamped).map_err(|e| e.to_string())?;
+        }
     }
     Ok(())
 }

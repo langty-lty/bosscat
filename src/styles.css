@@ -10,13 +10,19 @@ button[aria-pressed="true"], button[aria-checked="true"] { color: #a9ecff; backg
 button:disabled { opacity: 0.35; cursor: default; }
 button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid #93e2ff; outline-offset: 3px; }
 .boss-app { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 14px 20px 18px; }
-.boss-app.panel-open { justify-content: flex-start; }
+.boss-app.panel-open { justify-content: flex-start; align-items: flex-start; }
+.panel-open .cat-stage { justify-content: flex-start; }
 .desk-shell { position: relative; width: 100%; padding-top: 12px; flex-shrink: 0; cursor: grab; }
 .mini-toolbar { position: absolute; top: 0; left: 50%; transform: translate(-50%, -3px); z-index: 3; display: flex; gap: 2px; width: max-content; padding: 3px; background: #171d31e8; border: 1px solid #ffffff12; border-radius: 12px; backdrop-filter: blur(16px); opacity: 0; pointer-events: none; transition: opacity 160ms, transform 160ms; }
 .desk-shell:hover .mini-toolbar, .mini-toolbar:focus-within { opacity: 1; pointer-events: auto; transform: translate(-50%, 0); }
 .mini-toolbar button { width: 29px; height: 27px; padding: 3px; border-color: transparent; font-size: 14px; }
 .cat-stage { display: flex; align-items: flex-end; justify-content: safe center; width: 100%; overflow: visible; }
-.cat-desk { display: flex; align-items: center; flex-direction: column; }
+.cat-desk { display: flex; align-items: center; flex-direction: column; flex-shrink: 0; }
+.cat-desk.settings-target { border-radius: 18px; outline: 1px solid #93e2ff50; outline-offset: 2px; }
+.settings-panel, .mini-toolbar, .boss-report { user-select: none; }
+pre, code { user-select: text; }
+.target-switcher { display: flex; gap: 4px; margin-bottom: 10px; overflow-x: auto; }
+.target-switcher button { flex: 1; min-width: 0; padding: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cat-canvas-wrap { position: relative; cursor: grab; flex-shrink: 0; }
 .cat-canvas-wrap:active, .desk-shell:active { cursor: grabbing; }
 .cat-canvas { display: block; }

@@ -22,6 +22,13 @@ export default function App() {
   const [scale, setScale] = useState(getInitialScale);
   const [workAreaWidth, setWorkAreaWidth] = useState(Infinity);
   const [scaleDragging, setScaleDragging] = useState(false);
+  const scaleDragTimer = useRef(0);
+  const endScaleDrag = useCallback(() => { window.clearTimeout(scaleDragTimer.current); setScaleDragging(false); }, []);
+  const startScaleDrag = useCallback(() => {
+    window.clearTimeout(scaleDragTimer.current);
+    setScaleDragging(true);
+    scaleDragTimer.current = window.setTimeout(endScaleDrag, 400);
+  }, [endScaleDrag]);
   const [wheelScaling, setWheelScaling] = useState(false);
   const lastSentSize = useRef<{ width: number; height: number } | null>(null);
   const [providerCharacters, setProviderCharacters] = useState(getInitialProviderCharacters);
@@ -82,16 +89,13 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const endDrag = () => setScaleDragging(false);
-    window.addEventListener("pointerup", endDrag);
-    window.addEventListener("pointercancel", endDrag);
-    window.addEventListener("blur", endDrag);
+    const events = ["pointerup", "mouseup", "pointercancel", "blur"];
+    events.forEach((event) => window.addEventListener(event, endScaleDrag, true));
     return () => {
-      window.removeEventListener("pointerup", endDrag);
-      window.removeEventListener("pointercancel", endDrag);
-      window.removeEventListener("blur", endDrag);
+      events.forEach((event) => window.removeEventListener(event, endScaleDrag, true));
+      window.clearTimeout(scaleDragTimer.current);
     };
-  }, []);
+  }, [endScaleDrag]);
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -117,15 +121,20 @@ export default function App() {
   }, [notify, t]);
 
   useEffect(() => {
-    if (!isTauri() || scaleDragging || wheelScaling) return;
+    if (!isTauri()) return;
     const resize = () => {
       const compact = compactWindowSize(renderedScale, cats.length);
       const drawer = app.current?.querySelector<HTMLElement>(".settings-panel, .boss-report");
-      const width = Math.max(compact.width, reportOpen ? 860 : settingsOpen ? 420 : 0);
+      let width = Math.max(compact.width, reportOpen ? 860 : settingsOpen ? 420 : 0);
       // Measure the full drawer even when its viewport is internally scrolled.
-      const height = compact.height + (drawer ? drawer.scrollHeight + 2 + 12 : 0);
+      let height = compact.height + (drawer ? drawer.scrollHeight + 2 + 12 : 0);
       const previous = lastSentSize.current;
-      if (previous && Math.abs(width - previous.width) < 2 && Math.abs(height - previous.height) < 2) return;
+      // Grow immediately, but hold each dimension until the gesture settles.
+      if (previous && (scaleDragging || wheelScaling)) {
+        width = Math.max(width, previous.width);
+        height = Math.max(height, previous.height);
+      }
+      if (previous && width === previous.width && height === previous.height) return;
       const size = { width, height };
       lastSentSize.current = size;
       void invoke("set_window_size", { width, height })
@@ -161,7 +170,10 @@ export default function App() {
 
   function updateCharacter(character: CharacterId) {
     setCharacter(character);
-    if (!reel && active.session.id !== "bosscat-idle") setLiveCharacters((current) => ({ ...current, [active.session.id]: character }));
+    if (!reel && active.session.id !== "bosscat-idle") {
+      setLiveCharacters((current) => ({ ...current, [active.session.id]: character }));
+      setProviderCharacters((current) => ({ ...current, [active.session.provider]: character }));
+    }
   }
 
   async function focusSession(session: AgentSession) {
@@ -196,10 +208,10 @@ export default function App() {
         <button aria-label={t.settings} aria-pressed={settingsOpen} onClick={() => { setReportOpen(false); setSettingsOpen(!settingsOpen); }} title={t.settings}>⚙</button>
         <button aria-label={t.report} aria-pressed={reportOpen} onClick={() => { setSettingsOpen(false); setReportOpen(!reportOpen); }} title={t.reportTitle}>📊</button>
       </nav>
-      <CatStage language={language} live={!reel} scale={renderedScale} cats={cats} activeId={active.session.id} onSelect={setActiveId} onFocusSession={(session) => void focusSession(session)} />
+      <CatStage language={language} live={!reel} scale={renderedScale} cats={cats} activeId={active.session.id} settingsOpen={settingsOpen} onSelect={setActiveId} onOpenSettings={(id) => { setActiveId(id); setReportOpen(false); setSettingsOpen(true); }} onFocusSession={(session) => void focusSession(session)} />
     </div>
-    {settingsOpen && <SettingsPanel language={language} scale={scale} character={active.character} skin={active.skin} providerCharacters={providerCharacters} sound={sound} pinned={alwaysOnTop} windowBusy={windowBusy} reel={reel} hookInfo={live.info} liveError={live.error}
-      onScale={(value) => { setWheelScaling(false); setScale(clampScale(value)); }} onScaleDragStart={() => setScaleDragging(true)} onScaleDragEnd={() => setScaleDragging(false)} onCharacter={updateCharacter} onSkin={updateSkin} onProviderCharacters={(characters) => { setProviderCharacters(characters); setLiveCharacters({}); }}
+    {settingsOpen && <SettingsPanel language={language} scale={scale} character={active.character} skin={active.skin} providerCharacters={providerCharacters} cats={cats} activeId={active.session.id} onSelect={setActiveId} sound={sound} pinned={alwaysOnTop} windowBusy={windowBusy} reel={reel} hookInfo={live.info} liveError={live.error}
+      onScale={(value) => { setWheelScaling(false); if (scaleDragging) startScaleDrag(); setScale(clampScale(value)); }} onScaleDragStart={startScaleDrag} onScaleDragEnd={endScaleDrag} onCharacter={updateCharacter} onSkin={updateSkin} onProviderCharacters={(characters) => { setProviderCharacters(characters); setLiveCharacters({}); }}
       onSound={() => void toggleSound()} onPin={() => void windowAction("set_always_on_top")} onLanguage={() => setLanguage(language === "zh-CN" ? "en" : "zh-CN")} onReset={() => void windowAction("reset_window_position")}
       onReel={() => setReel(!reel)} onClose={() => setSettingsOpen(false)} onNotify={notify} />}
     {reportOpen && <BossReportModal language={language} skin={active.skin} character={active.character} demo={reel} onSkin={updateSkin} onClose={() => setReportOpen(false)} onNotify={notify} />}

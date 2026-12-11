@@ -87,38 +87,91 @@ describe("steady scale controls", () => {
     await Promise.resolve();
     tree = render();
     expect(settings(tree).scale).toBe(1.6);
-    expect(tree.props.children[0].props.children[1].props.scale).toBe(308 / 300);
+    expect(tree.props.children[0].props.children[1].props.scale).toBe(307 / 300);
     expect(localStorage.setItem).toHaveBeenCalledWith("bosscat.scale", "1.6");
     expect(vi.mocked(invoke).mock.lastCall?.[1]).toMatchObject({ width: 1280 });
   });
-  it.each(["pointerup", "pointercancel", "blur"])("defers window sizing until global %s and deduplicates observer notifications", (event) => {
+  it("grows immediately during dragging, including newly appearing desks", () => {
     let tree = openSettings();
-    vi.mocked(invoke).mockClear();
     settings(tree).onScaleDragStart();
     tree = render();
-    for (const scale of [0.5, 0.8, 1.3, 1.6]) {
+    vi.mocked(invoke).mockClear();
+    settings(tree).onScale(1.6);
+    tree = render();
+    expect(invoke).toHaveBeenCalledExactlyOnceWith("set_window_size", { width: 532, height: 548 });
+    hooks.sessions = [1, 2, 3, 4].map((id) => createCat(String(id)).session);
+    render();
+    expect(vi.mocked(invoke).mock.lastCall).toEqual(["set_window_size", { width: 1972, height: 548 }]);
+    window.dispatchEvent(new Event("pointerup"));
+    render();
+    observerCallback(); observerCallback();
+    expect(invoke).toHaveBeenCalledTimes(2);
+  });
+  it.each(["pointerup", "mouseup", "pointercancel", "blur"])("holds smaller dimensions until global %s and deduplicates observer notifications", (event) => {
+    let tree = openSettings();
+    settings(tree).onScale(1.6);
+    tree = render();
+    settings(tree).onScaleDragStart();
+    tree = render();
+    vi.mocked(invoke).mockClear();
+    for (const scale of [1.3, 0.8, 0.5]) {
       settings(tree).onScale(scale);
       tree = render();
-      expect(tree.props.children[0].props.children[1].props.scale).toBe(scale);
       expect(invoke).not.toHaveBeenCalled();
     }
     window.dispatchEvent(new Event(event));
     render();
-    expect(invoke).toHaveBeenCalledExactlyOnceWith("set_window_size", { width: 528, height: 548 });
+    expect(invoke).toHaveBeenCalledExactlyOnceWith("set_window_size", { width: 420, height: 229 });
     observerCallback(); observerCallback();
     expect(invoke).toHaveBeenCalledTimes(1);
   });
-  it("resizes presets immediately and waits 160ms after the last Ctrl+wheel", () => {
-    const tree = openSettings();
+  it("settles after 400ms without pointer release and resets the idle timer on changes", () => {
+    let tree = openSettings();
+    settings(tree).onScaleDragStart();
+    tree = render();
+    settings(tree).onScale(0.8);
+    tree = render();
+    vi.mocked(invoke).mockClear();
+    vi.advanceTimersByTime(300);
+    settings(tree).onScale(0.5);
+    render();
+    vi.advanceTimersByTime(399); render();
+    expect(invoke).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1); render();
+    expect(invoke).toHaveBeenCalledExactlyOnceWith("set_window_size", { width: 420, height: 229 });
+  });
+  it("targets the second live cat from Settings and persists its provider character", () => {
+    hooks.sessions = [createCat("first", "t3").session, createCat("second", "codex").session];
+    let tree = openSettings();
+    settings(tree).onSelect("second");
+    tree = render();
+    expect(settings(tree).activeId).toBe("second");
+    settings(tree).onCharacter("lobster");
+    tree = render();
+    const stage = tree.props.children[0].props.children[1].props;
+    expect(stage.cats[0].character).toBe("whale");
+    expect(stage.cats[1].character).toBe("lobster");
+    expect(settings(tree).providerCharacters.codex).toBe("lobster");
+    expect(localStorage.setItem).toHaveBeenCalledWith("bosscat.providerCharacters", expect.stringContaining('"codex":"lobster"'));
+    stage.onOpenSettings("first");
+    tree = render();
+    expect(settings(tree).activeId).toBe("first");
+    expect(tree.props.children[0].props.children[1].props.settingsOpen).toBe(true);
+  });
+  it("resizes presets and Ctrl+wheel growth immediately, holding shrink until 160ms idle", () => {
+    let tree = openSettings();
     vi.mocked(invoke).mockClear();
     settings(tree).onScale(1.3);
     render();
     expect(invoke).toHaveBeenCalledTimes(1);
     vi.mocked(invoke).mockClear();
-    const wheel = () => surface.dispatchEvent(Object.assign(new Event("wheel", { cancelable: true }), { ctrlKey: true, deltaY: -100, deltaMode: 0 }));
-    wheel(); render();
+    const wheel = (deltaY: number) => surface.dispatchEvent(Object.assign(new Event("wheel", { cancelable: true }), { ctrlKey: true, deltaY, deltaMode: 0 }));
+    wheel(-100); render();
+    expect(invoke).toHaveBeenCalledTimes(1);
+    vi.mocked(invoke).mockClear();
+    wheel(100); render();
     vi.advanceTimersByTime(100);
-    wheel(); render();
+    wheel(100); render();
     vi.advanceTimersByTime(159); render();
     expect(invoke).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1); render();

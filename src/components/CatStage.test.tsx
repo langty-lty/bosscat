@@ -6,6 +6,17 @@ import { AGENT_STATES, CHARACTER_IDS } from "../types/agent";
 import { translations } from "../i18n";
 
 describe("live session pills", () => {
+  it("opens settings for the right-clicked second desk and highlights only its target", () => {
+    const onOpenSettings = vi.fn();
+    const stage = CatStage({ cats: [createCat("first"), createCat("second")], activeId: "second", settingsOpen: true, language: "en", live: true, onOpenSettings, onSelect: vi.fn(), onFocusSession: vi.fn() });
+    const event = { preventDefault: vi.fn(), stopPropagation: vi.fn() };
+    stage.props.children[1].props.onContextMenu(event);
+    expect(onOpenSettings).toHaveBeenCalledExactlyOnceWith("second");
+    expect(event.preventDefault).toHaveBeenCalledOnce();
+    expect(event.stopPropagation).toHaveBeenCalledOnce();
+    expect(stage.props.children[0].props.className).toBe("cat-desk");
+    expect(stage.props.children[1].props.className).toBe("cat-desk settings-target");
+  });
   it.each(CHARACTER_IDS)("passes %s and its palette into the accessible canvas", (character) => {
     const cat = createCat("character", "codex", "coding", 0.9, character);
     const markup = renderToStaticMarkup(<CatStage cats={[cat]} activeId="character" language="en" live={false} onSelect={vi.fn()} onFocusSession={vi.fn()} />);
