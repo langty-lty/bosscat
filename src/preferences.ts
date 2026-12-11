@@ -45,5 +45,13 @@ export function persistPalette(skin: CatSkinId) {
 }
 
 export function compactWindowSize(scale: number, count: number) {
-  return { width: Math.round(CAT_WIDTH * clampScale(scale)) * Math.max(1, Math.min(4, count)) + 40, height: Math.ceil((CAT_HEIGHT + 10) * clampScale(scale)) + 44 };
+  const size = clampScale(scale);
+  // The scaled pill adds 22px with a -12px overlap; shell/app add 44px.
+  return { width: Math.round(CAT_WIDTH * size) * Math.max(1, Math.min(4, count)) + 48, height: Math.ceil(Math.round(CAT_HEIGHT * size) + 10 * size) + 44 + 40 };
+}
+
+export function screenFitScale(scale: number, count: number, workAreaWidth: number) {
+  if (compactWindowSize(scale, count).width <= workAreaWidth) return clampScale(scale);
+  const deskWidth = Math.floor((workAreaWidth - 48) / Math.max(1, Math.min(4, count)));
+  return Math.min(clampScale(scale), Math.max(1, deskWidth) / CAT_WIDTH);
 }

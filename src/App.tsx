@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { currentMonitor, getCurrentWindow } from "@tauri-apps/api/window";
 import { soundEngine } from "./audio/soundEngine";
 import { getInitialCharacter, persistCharacter } from "./cat/characters";
 import { CatStage } from "./components/CatStage";
@@ -12,7 +12,7 @@ import type { AgentSession, CatSkinId, CharacterId } from "./types/agent";
 import { useLiveSessions } from "./hooks/useLiveSessions";
 import { liveCats } from "./hooks/liveCats";
 import { getInitialLanguage, persistLanguage, translations } from "./i18n";
-import { clampScale, compactWindowSize, getInitialPalette, getInitialProviderCharacters, getInitialScale, persistPalette, persistProviderCharacters, persistScale } from "./preferences";
+import { clampScale, compactWindowSize, getInitialPalette, getInitialProviderCharacters, getInitialScale, persistPalette, persistProviderCharacters, persistScale, screenFitScale } from "./preferences";
 
 export default function App() {
   const [language, setLanguage] = useState(getInitialLanguage);
@@ -20,6 +20,10 @@ export default function App() {
   const [character, setCharacter] = useState(getInitialCharacter);
   const [skin, setSkin] = useState(getInitialPalette);
   const [scale, setScale] = useState(getInitialScale);
+  const [workAreaWidth, setWorkAreaWidth] = useState(Infinity);
+  const [scaleDragging, setScaleDragging] = useState(false);
+  const [wheelScaling, setWheelScaling] = useState(false);
+  const lastSentSize = useRef<{ width: number; height: number } | null>(null);
   const [providerCharacters, setProviderCharacters] = useState(getInitialProviderCharacters);
   useEffect(() => { document.documentElement.lang = language; persistLanguage(language); }, [language]);
   useEffect(() => persistCharacter(character), [character]);
@@ -32,6 +36,7 @@ export default function App() {
   const [reel, setReel] = useState(false);
   const [demoCats, setDemoCats] = useState<DemoCat[]>([]);
   const cats = reel && demoCats.length ? demoCats : liveCats(live.sessions, live.info?.port, language, character, providerCharacters, liveCharacters).map((cat) => ({ ...cat, skin: liveSkins[cat.session.id] ?? skin }));
+  const renderedScale = screenFitScale(scale, cats.length, workAreaWidth);
   const [activeId, setActiveId] = useState("bosscat-idle");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
@@ -62,24 +67,48 @@ export default function App() {
 
   useEffect(() => {
     const element = desk.current;
+    let timer = 0;
     const resize = (event: WheelEvent) => {
       if (!event.ctrlKey) return;
       event.preventDefault();
+      setWheelScaling(true);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setWheelScaling(false), 160);
       const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 280 : 1);
       setScale((current) => clampScale(current - delta * 0.001));
     };
     element?.addEventListener("wheel", resize, { passive: false });
-    return () => element?.removeEventListener("wheel", resize);
+    return () => { element?.removeEventListener("wheel", resize); window.clearTimeout(timer); };
+  }, []);
+
+  useEffect(() => {
+    const endDrag = () => setScaleDragging(false);
+    window.addEventListener("pointerup", endDrag);
+    window.addEventListener("pointercancel", endDrag);
+    window.addEventListener("blur", endDrag);
+    return () => {
+      window.removeEventListener("pointerup", endDrag);
+      window.removeEventListener("pointercancel", endDrag);
+      window.removeEventListener("blur", endDrag);
+    };
   }, []);
 
   useEffect(() => {
     if (!isTauri()) return;
     let disposed = false;
     const unlisteners: (() => void)[] = [];
+    const refreshMonitor = () => {
+      void currentMonitor().then((monitor) => {
+        if (!disposed && monitor) setWorkAreaWidth(monitor.workArea.size.width / monitor.scaleFactor);
+      }).catch((error: unknown) => { if (!disposed) notify(`${t.resizeFailed}: ${String(error)}`); });
+    };
+    refreshMonitor();
     for (const [event, action] of [
       ["open-settings", () => { setReportOpen(false); setSettingsOpen(true); }],
       ["open-boss-report", () => { setSettingsOpen(false); setReportOpen(true); }],
       ["preview-reel", () => { setSettingsOpen(false); setReportOpen(false); setReel((current) => !current); }],
+      ["tauri://move", refreshMonitor],
+      ["tauri://scale-change", refreshMonitor],
     ] as const) {
       void listen(event, action).then((cleanup) => { if (disposed) cleanup(); else unlisteners.push(cleanup); })
         .catch((error: unknown) => notify(`${t.trayFailed}: ${String(error)}`));
@@ -88,24 +117,25 @@ export default function App() {
   }, [notify, t]);
 
   useEffect(() => {
-    if (!isTauri()) return;
-    let timer = 0;
+    if (!isTauri() || scaleDragging || wheelScaling) return;
     const resize = () => {
-      window.clearTimeout(timer);
-      timer = window.setTimeout(() => {
-        const compact = compactWindowSize(scale, cats.length);
-        const drawer = app.current?.querySelector<HTMLElement>(".settings-panel, .boss-report");
-        const width = Math.max(compact.width, reportOpen ? 860 : settingsOpen ? 420 : 0);
-        const height = compact.height + (drawer ? drawer.offsetHeight + 12 : 0);
-        void invoke("set_window_size", { width, height })
-          .catch((error: unknown) => notify(`${t.resizeFailed}: ${String(error)}`));
-      }, 60);
+      const compact = compactWindowSize(renderedScale, cats.length);
+      const drawer = app.current?.querySelector<HTMLElement>(".settings-panel, .boss-report");
+      const width = Math.max(compact.width, reportOpen ? 860 : settingsOpen ? 420 : 0);
+      // Measure the full drawer even when its viewport is internally scrolled.
+      const height = compact.height + (drawer ? drawer.scrollHeight + 2 + 12 : 0);
+      const previous = lastSentSize.current;
+      if (previous && Math.abs(width - previous.width) < 2 && Math.abs(height - previous.height) < 2) return;
+      const size = { width, height };
+      lastSentSize.current = size;
+      void invoke("set_window_size", { width, height })
+        .catch((error: unknown) => { if (lastSentSize.current === size) lastSentSize.current = null; notify(`${t.resizeFailed}: ${String(error)}`); });
     };
     const observer = new ResizeObserver(resize);
-    app.current?.querySelectorAll(".desk-shell, .settings-panel, .boss-report").forEach((element) => observer.observe(element));
+    app.current?.querySelectorAll(".settings-panel, .boss-report").forEach((element) => observer.observe(element));
     resize();
-    return () => { observer.disconnect(); window.clearTimeout(timer); };
-  }, [scale, cats.length, settingsOpen, reportOpen, notify, t]);
+    return () => observer.disconnect();
+  }, [renderedScale, scaleDragging, wheelScaling, cats.length, settingsOpen, reportOpen, notify, t]);
 
   useEffect(() => {
     if (!reel) return;
@@ -157,7 +187,7 @@ export default function App() {
     finally { setWindowBusy(false); }
   }
 
-  return <main ref={app} className={`boss-app${settingsOpen || reportOpen ? " panel-open" : ""}`}>
+  return <main ref={app} style={{ "--compact-height": `${compactWindowSize(renderedScale, cats.length).height}px` } as CSSProperties} className={`boss-app${settingsOpen || reportOpen ? " panel-open" : ""}`}>
     <div className="desk-shell" ref={desk} onContextMenu={(event) => { event.preventDefault(); setReportOpen(false); setSettingsOpen((current) => !current); }} onPointerDown={(event) => {
       if (event.button !== 0 || (event.target as Element).closest(".cat-canvas-wrap, button") || !isTauri()) return;
       void getCurrentWindow().startDragging().catch((error: unknown) => notify(`${t.windowFailed}: ${String(error)}`));
@@ -165,12 +195,11 @@ export default function App() {
       <nav className="mini-toolbar" aria-label={t.controls}>
         <button aria-label={t.settings} aria-pressed={settingsOpen} onClick={() => { setReportOpen(false); setSettingsOpen(!settingsOpen); }} title={t.settings}>⚙</button>
         <button aria-label={t.report} aria-pressed={reportOpen} onClick={() => { setSettingsOpen(false); setReportOpen(!reportOpen); }} title={t.reportTitle}>📊</button>
-        <button aria-label={t.pin} disabled={windowBusy} aria-pressed={alwaysOnTop} onClick={() => void windowAction("set_always_on_top")} title={t.pinTitle}>📌</button>
       </nav>
-      <CatStage language={language} live={!reel} scale={scale} cats={cats} activeId={active.session.id} onSelect={setActiveId} onFocusSession={(session) => void focusSession(session)} />
+      <CatStage language={language} live={!reel} scale={renderedScale} cats={cats} activeId={active.session.id} onSelect={setActiveId} onFocusSession={(session) => void focusSession(session)} />
     </div>
     {settingsOpen && <SettingsPanel language={language} scale={scale} character={active.character} skin={active.skin} providerCharacters={providerCharacters} sound={sound} pinned={alwaysOnTop} windowBusy={windowBusy} reel={reel} hookInfo={live.info} liveError={live.error}
-      onScale={(value) => setScale(clampScale(value))} onCharacter={updateCharacter} onSkin={updateSkin} onProviderCharacters={(characters) => { setProviderCharacters(characters); setLiveCharacters({}); }}
+      onScale={(value) => { setWheelScaling(false); setScale(clampScale(value)); }} onScaleDragStart={() => setScaleDragging(true)} onScaleDragEnd={() => setScaleDragging(false)} onCharacter={updateCharacter} onSkin={updateSkin} onProviderCharacters={(characters) => { setProviderCharacters(characters); setLiveCharacters({}); }}
       onSound={() => void toggleSound()} onPin={() => void windowAction("set_always_on_top")} onLanguage={() => setLanguage(language === "zh-CN" ? "en" : "zh-CN")} onReset={() => void windowAction("reset_window_position")}
       onReel={() => setReel(!reel)} onClose={() => setSettingsOpen(false)} onNotify={notify} />}
     {reportOpen && <BossReportModal language={language} skin={active.skin} character={active.character} demo={reel} onSkin={updateSkin} onClose={() => setReportOpen(false)} onNotify={notify} />}

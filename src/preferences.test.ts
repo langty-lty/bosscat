@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DEFAULT_PROVIDER_CHARACTERS, clampScale, compactWindowSize, getInitialPalette, getInitialProviderCharacters, getInitialScale, persistPalette, persistProviderCharacters, persistScale } from "./preferences";
+import { DEFAULT_PROVIDER_CHARACTERS, clampScale, compactWindowSize, getInitialPalette, getInitialProviderCharacters, getInitialScale, persistPalette, persistProviderCharacters, persistScale, screenFitScale } from "./preferences";
 import { CHARACTER_IDS } from "./types/agent";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -48,10 +48,37 @@ describe("automatic companion preferences", () => {
     expect(() => { persistScale(1.2); persistProviderCharacters(DEFAULT_PROVIDER_CHARACTERS); persistPalette("sakura"); }).not.toThrow();
   });
   it("fits the scaled crew and returns to the same compact size", () => {
-    expect(compactWindowSize(1, 1)).toEqual({ width: 340, height: 334 });
-    expect(compactWindowSize(0.75, 1)).toEqual({ width: 265, height: 262 });
-    expect(compactWindowSize(1.6, 4)).toEqual({ width: 1960, height: 508 });
+    expect(compactWindowSize(1, 1)).toEqual({ width: 348, height: 374 });
+    expect(compactWindowSize(0.75, 1)).toEqual({ width: 273, height: 302 });
+    expect(compactWindowSize(1.6, 4)).toEqual({ width: 1968, height: 548 });
     expect(compactWindowSize(1, 0)).toEqual(compactWindowSize(1, 1));
     expect(compactWindowSize(1, 9)).toEqual(compactWindowSize(1, 4));
+  });
+  it("leaves room for every desk, pill, shell and app padding at every slider step", () => {
+    for (let percent = 50; percent <= 160; percent++) {
+      const scale = percent / 100;
+      for (let count = 1; count <= 4; count++) {
+        const size = compactWindowSize(scale, count);
+        expect(size.width).toBeGreaterThanOrEqual(Math.round(300 * scale) * count + 48);
+        const desksAndPills = Math.round(280 * scale) + (12 + 8 + 2 - 12) * scale;
+        expect(size.height).toBeGreaterThanOrEqual(desksAndPills + 12 + 14 + 18 + 40);
+      }
+    }
+  });
+  it("fits a four-cat row into the monitor without changing an already fitting scale", () => {
+    for (const width of [960, 1280, 1536, 1920, 2560]) {
+      for (let count = 1; count <= 4; count++) {
+        for (let percent = 50; percent <= 160; percent++) {
+          const requested = percent / 100;
+          const rendered = screenFitScale(requested, count, width);
+          expect(compactWindowSize(rendered, count).width).toBeLessThanOrEqual(width);
+          expect(rendered).toBeLessThanOrEqual(requested);
+          if (compactWindowSize(requested, count).width <= width) expect(rendered).toBe(requested);
+        }
+      }
+    }
+    expect(screenFitScale(1.6, 4, 1920)).toBe(1.56);
+    expect(screenFitScale(1.6, 4, Infinity)).toBe(1.6);
+    expect(screenFitScale(0.761, 4, 960)).toBe(0.761);
   });
 });

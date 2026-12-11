@@ -9,6 +9,7 @@ interface Props {
   language: Language; scale: number; character: CharacterId; skin: CatSkinId; providerCharacters: ProviderCharacters;
   sound: boolean; pinned: boolean; windowBusy: boolean; reel: boolean; hookInfo?: HookConnectionInfo; liveError: string;
   onScale: (scale: number) => void; onCharacter: (character: CharacterId) => void; onSkin: (skin: CatSkinId) => void;
+  onScaleDragStart: () => void; onScaleDragEnd: () => void;
   onProviderCharacters: (characters: ProviderCharacters) => void; onSound: () => void; onPin: () => void;
   onLanguage: () => void; onReset: () => void; onReel: () => void; onClose: () => void; onNotify: (message: string) => void;
 }
@@ -35,7 +36,7 @@ export function SettingsPanel(props: Props) {
     <section className="settings-section">
       <div className="setting-row"><label htmlFor="pet-scale">{zh ? "尺寸" : "Size"}</label><output htmlFor="pet-scale">{Math.round(props.scale * 100)}%</output></div>
       <div className="size-presets">{[[0.75, zh ? "小" : "Small"], [1, zh ? "中" : "Medium"], [1.3, zh ? "大" : "Large"]].map(([scale, label]) => <button key={scale} aria-pressed={Math.abs(props.scale - Number(scale)) < 0.005} onClick={() => props.onScale(Number(scale))}>{label} <span>{Number(scale) * 100}%</span></button>)}</div>
-      <input id="pet-scale" className="scale-slider" aria-label={zh ? "尺寸" : "Size"} type="range" min="50" max="160" value={Math.round(props.scale * 100)} onChange={(event) => props.onScale(Number(event.target.value) / 100)} />
+      <input id="pet-scale" className="scale-slider" aria-label={zh ? "尺寸" : "Size"} type="range" min="50" max="160" value={Math.round(props.scale * 100)} onPointerDown={props.onScaleDragStart} onPointerUp={props.onScaleDragEnd} onPointerCancel={props.onScaleDragEnd} onChange={(event) => props.onScale(Number(event.target.value) / 100)} />
     </section>
     <section className="settings-section">
       <h3>{zh ? "形象与配色" : "Cast & palette"}</h3>
