@@ -21,7 +21,6 @@ export function CatStage({ cats, activeId, language, live, scale = 1, dock = "fr
         <span className={`status-dot state-${session.state}`} style={{ background: getProviderTheme(session.provider).color }} />
         <strong>{session.id === "bosscat-idle" ? "BossCat" : session.name}</strong>{projectBadge && <span className="project-badge" title={projectBadge}>{projectBadge}</span>}<span aria-hidden="true">·</span><span className="state-label" title={session.id === "bosscat-idle" ? idleDetail : undefined}>{session.id === "bosscat-idle" ? idleDetail ?? t.waitingForAI : t.states[session.state]}</span>
       </button>
-      {onOpenSettings && <button type="button" className="desk-settings-hit" aria-label={`${t.settings}: ${session.id === "bosscat-idle" ? "BossCat" : session.name}`} title={t.settings} onClick={(event) => { event.stopPropagation(); onOpenSettings(session.id); }}>⚙</button>}
     </article>;
     })}
   </section>;

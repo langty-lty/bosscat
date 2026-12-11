@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { currentMonitor, getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
-import { compactWindowSize, removeSlotAppearance, screenFitScale, setSlotAppearance } from "./preferences";
+import { compactWindowSize, deskCanvasSize, deskGridDimensions, removeSlotAppearance, screenFitScale, setSlotAppearance } from "./preferences";
 import { DOCK_MODES } from "./types/agent";
 import { createCat } from "./demo/scenarios";
 import App from "./App";
@@ -287,7 +287,7 @@ describe("steady scale controls", () => {
     shell.onPointerMove({ ...pointer, clientX: 120 });
     expect(getCurrentWindow).not.toHaveBeenCalled();
   });
-  it.each([".cat-canvas-wrap", ".desk-settings-hit", "button", "secondary button", "browser"])("ignores shell dragging from %s", (target) => {
+  it.each([".cat-canvas-wrap", "button", "secondary button", "browser"])("ignores shell dragging from %s", (target) => {
     if (target === "browser") vi.mocked(isTauri).mockReturnValue(false);
     const shell = render().props.children[0].props;
     const pointer = shellPointer({
@@ -719,6 +719,30 @@ describe("companion interactions and desktop preferences", () => {
 
 
 describe("eight-desk layouts and activity filters", () => {
+  it.each(DOCK_MODES)("keeps pet-column sizing independent of the open settings panel in %s mode", (dock) => {
+    for (const count of [1, 4, 8]) {
+      hooks.sessions = Array.from({ length: count }, (_, index) => createCat(String(index), "codex", "coding").session);
+      let tree = openSettings();
+      settings(tree).onDock(dock); tree = render();
+      for (const layout of ["single", "multi"] as const) {
+        settings(tree).onLayoutRows(layout); tree = render();
+        for (const scale of [0.55, 1]) {
+          settings(tree).onScale(scale); tree = render();
+          const expectedWidth = `${Math.round(deskCanvasSize(dock).width * scale)}px`;
+          const expectedColumns = String(deskGridDimensions(count, dock, layout).cols);
+          expect(tree.props.className).toContain("panel-open");
+          expect(tree.props.style["--canvas-width"]).toBe(expectedWidth);
+          expect(tree.props.style["--grid-cols"]).toBe(expectedColumns);
+          settings(tree).onClose(); tree = render();
+          expect(tree.props.className).not.toContain("panel-open");
+          expect(tree.props.style["--canvas-width"]).toBe(expectedWidth);
+          expect(tree.props.style["--grid-cols"]).toBe(expectedColumns);
+          tree = openSettings();
+        }
+      }
+      settings(tree).onClose(); render();
+    }
+  });
   it.each(DOCK_MODES)("resizes single and multi-row eight-pet layouts immediately in %s mode", (dock) => {
     hooks.sessions = Array.from({ length: 8 }, (_, index) => createCat(String(index), "codex", "coding").session);
     let tree = openSettings();

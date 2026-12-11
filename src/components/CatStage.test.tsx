@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { CatStage } from "./CatStage";
 import { createCat } from "../demo/scenarios";
-import { AGENT_STATES, CHARACTER_IDS } from "../types/agent";
+import { AGENT_STATES, CHARACTER_IDS, DOCK_MODES } from "../types/agent";
 import { translations } from "../i18n";
 
 describe("live session pills", () => {
@@ -22,23 +22,18 @@ describe("live session pills", () => {
     expect(stage.props.children[0].props.className).toBe("cat-desk");
     expect(stage.props.children[1].props.className).toBe("cat-desk settings-target");
   });
-  it.each(["zh-CN", "en"] as const)("opens each cat's nearby settings without selecting or focusing its session in %s", (language) => {
+  it.each(["zh-CN", "en"] as const)("opens each cat's settings on right-click without selecting or focusing its session in %s", (language) => {
     const onOpenSettings = vi.fn(); const onSelect = vi.fn(); const onFocusSession = vi.fn();
     const cats = [createCat("first"), createCat("second"), createCat("bosscat-idle")];
     const stage = CatStage({ cats, activeId: "first", language, dock: "right", live: true, onOpenSettings, onSelect, onFocusSession });
     stage.props.children.forEach((desk: any, index: number) => {
       const session = cats[index].session;
       const pill = desk.props.children[1];
-      const button = desk.props.children[2];
       expect(pill.props.className).toBe("session-pill");
       expect(pill.props["aria-pressed"]).toBe(index === 0);
-      expect(button.type).toBe("button");
-      expect(button.props.type).toBe("button");
-      expect(button.props.className).toBe("desk-settings-hit");
-      expect(button.props["aria-label"]).toBe(`${translations[language].settings}: ${session.id === "bosscat-idle" ? "BossCat" : session.name}`);
-      expect(button.props.title).toBe(translations[language].settings);
-      const event = { stopPropagation: vi.fn() };
-      button.props.onClick(event);
+      const event = { preventDefault: vi.fn(), stopPropagation: vi.fn() };
+      desk.props.onContextMenu(event);
+      expect(event.preventDefault).toHaveBeenCalledOnce();
       expect(event.stopPropagation).toHaveBeenCalledOnce();
       expect(onOpenSettings).toHaveBeenNthCalledWith(index + 1, session.id);
     });
@@ -46,12 +41,16 @@ describe("live session pills", () => {
     expect(onSelect).not.toHaveBeenCalled();
     expect(onFocusSession).not.toHaveBeenCalled();
   });
-  it("renders nearby settings only when a settings handler is provided", () => {
+  it.each(DOCK_MODES)("keeps nameplates free of nearby settings buttons in %s mode", (dock) => {
     const props = { cats: [createCat("demo")], activeId: "demo", language: "en" as const, live: false, onSelect: vi.fn(), onFocusSession: vi.fn() };
-    expect(renderToStaticMarkup(<CatStage {...props} />)).not.toContain("desk-settings-hit");
-    const markup = renderToStaticMarkup(<CatStage {...props} onOpenSettings={vi.fn()} />);
-    expect(markup.match(/class="desk-settings-hit"/g)).toHaveLength(1);
-    expect(markup.match(/class="session-pill"/g)).toHaveLength(1);
+    for (const onOpenSettings of [undefined, vi.fn()]) {
+      const markup = renderToStaticMarkup(<CatStage {...props} dock={dock} onOpenSettings={onOpenSettings} />);
+      expect(markup).not.toContain("desk-settings-hit");
+      expect(markup.match(/class="session-pill"/g)).toHaveLength(1);
+      const desk = CatStage({ ...props, dock, onOpenSettings }).props.children[0];
+      expect(desk.props.children).toHaveLength(2);
+      expect(desk.props.onContextMenu === undefined).toBe(onOpenSettings === undefined);
+    }
   });
   it.each(CHARACTER_IDS)("passes %s and its palette into the accessible canvas", (character) => {
     const cat = createCat("character", "codex", "coding", 0.9, character);
@@ -110,7 +109,7 @@ describe("project nameplates and urgent desks", () => {
     const cat = createCat("first"); cat.session.project = "  /work/long-project  ";
     const desk = CatStage({ ...props, cats: [cat] }).props.children[0];
     expect(desk.props.children[1].props.className).toBe("session-pill");
-    expect(desk.props.children[2].props.className).toBe("desk-settings-hit");
+    expect(desk.props.children).toHaveLength(2);
     const markup = renderToStaticMarkup(<CatStage {...props} cats={[cat]} />);
     expect(markup).toContain('<strong>Codex</strong><span class="project-badge" title="/work/long-project">/work/long-project</span>');
     expect(markup).toContain('title="Focus window: Codex · /work/long-project"');
