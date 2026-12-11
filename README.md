@@ -7,6 +7,7 @@
   <img src="https://img.shields.io/badge/TypeScript-strict-3178c6?style=flat-square" alt="TypeScript strict" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-ffc875?style=flat-square" alt="MIT License" /></a>
   <img src="https://img.shields.io/badge/100%25-Local-85f1ca?style=flat-square" alt="100% Local" />
+  <img src="https://img.shields.io/badge/QQ-673102075-12b7f5?style=flat-square" alt="Author QQ 673102075" />
 </p>
 <p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a></p>
 
@@ -191,3 +192,7 @@ Adapter checks: Windows uses `powershell.exe -NoProfile -ExecutionPolicy Bypass 
 CI checks the frontend/Rust library on Windows, macOS, and Ubuntu, plus the PowerShell adapter on Windows and the shell adapter on macOS/Linux. A `v*` tag builds Windows NSIS, macOS universal DMG/app, and Linux DEB/AppImage into a **draft GitHub release**. Sync versions in both npm manifests, Cargo.toml/Cargo.lock, and tauri.conf.json before tagging. Signing/notarization requires maintainer certificates; unsigned downloads may trigger OS warnings.
 
 Bring a palette, costume, adapter, or better cat joke. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and [the skin guide](docs/SKINS.md). [MIT licensed](LICENSE).
+
+## Contact
+
+- **Author QQ**: `673102075` (feedback, ideas, and fellow cat bosses welcome)

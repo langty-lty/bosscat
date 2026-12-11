@@ -173,6 +173,10 @@ export function SettingsPanel(props: Props) {
           </div><p>{t.hookHelp}</p><details><summary>{t.viewCommands}</summary><pre>{[props.hookInfo.claudeHookSnippet, props.hookInfo.codexNotifySnippet?.trim() ? props.hookInfo.codexNotifySnippet : undefined, props.hookInfo.powershellTestCommand, props.hookInfo.curlTestCommand].filter(Boolean).join("\n\n")}</pre></details>
         </> : <p>{props.hookInfo ? t.serverUnavailable : t.openDesktop}</p>}
       </details>
+      <div className="author-contact">
+        <span>{zh ? "联系作者 · QQ: 673102075" : "Contact author · QQ: 673102075"}</span>
+        <button type="button" onClick={() => void copy("673102075", "QQ 673102075")}>{zh ? "复制 QQ" : "Copy QQ"}</button>
+      </div>
     </section>}
     </div>
   </aside>;

@@ -7,6 +7,7 @@
   <img src="https://img.shields.io/badge/TypeScript-strict-3178c6?style=flat-square" alt="TypeScript strict" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-ffc875?style=flat-square" alt="MIT License" /></a>
   <img src="https://img.shields.io/badge/100%25-Local-85f1ca?style=flat-square" alt="100% 本地" />
+  <img src="https://img.shields.io/badge/QQ-673102075-12b7f5?style=flat-square" alt="作者 QQ 673102075" />
 </p>
 <p align="center"><a href="README.md">English</a> · <b>简体中文</b></p>
 
@@ -191,3 +192,7 @@ cargo build --release --locked
 CI 在 Windows、macOS、Ubuntu 检查前端和 Rust 库，并分别在 Windows 检查 PowerShell 适配器、在 macOS/Linux 检查 Shell 适配器。`v*` 标签触发 Windows NSIS、macOS 通用 DMG/app、Linux DEB/AppImage 构建，上传至 **GitHub Release 草稿**。打标签前同步两个 npm 清单、Cargo.toml/Cargo.lock、tauri.conf.json 的版本。签名与公证需要维护者证书；未签名下载可能触发系统提示。
 
 欢迎贡献毛色、装扮、适配器或更好笑的猫梗。从 [CONTRIBUTING.md](CONTRIBUTING.md) 和[皮肤指南](docs/SKINS.md) 开始。[MIT 协议](LICENSE)。
+
+## 联系作者
+
+- **作者 QQ**：`673102075`（问题反馈、体验建议或一起养猫欢迎交流）

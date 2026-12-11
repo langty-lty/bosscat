@@ -131,6 +131,9 @@ select { display: block; width: 100%; margin-top: 5px; padding: 6px; color: #dce
 .connect-actions { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 10px; }
 .connect-actions button { padding: 6px; font-size: 10px; }
 .connect-panel pre { max-height: 140px; overflow: auto; scrollbar-width: none; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; font-size: 10px; }
+.author-contact { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; padding-top: 9px; border-top: 1px solid #ffffff10; color: #91a2bf; font-size: 11px; }
+.author-contact span { user-select: text; }
+.author-contact button { padding: 4px 8px; font-size: 10px; }
 .toast { position: fixed; z-index: 10; bottom: 12px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 24px); width: max-content; padding: 10px 15px; border: 1px solid #ffb4c94a; border-radius: 12px; background: #22263ff5; color: #ffe1e8; font-size: 12px; box-shadow: 0 5px 20px #0003; }
 .boss-report { width: min(100%, 820px); padding: 20px; border: 1px solid #ffc87530; border-radius: 22px; background: #191510f5; box-shadow: 0 16px 45px #0005; backdrop-filter: blur(24px); }
 .report-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 15px; }
