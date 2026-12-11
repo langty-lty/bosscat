@@ -23,6 +23,28 @@ export interface AgentSession {
 export const AGENT_STATES: AgentState[] = ["idle", "thinking", "coding", "tool", "waiting", "error", "done"];
 export const PROVIDERS: AgentProvider[] = ["codex", "claude", "gemini", "cursor", "t3", "custom"];
 
+export interface DailyBossStats {
+  date: string;
+  totalActiveSeconds: number;
+  totalTokens: number;
+  totalLinesChanged: number;
+  totalToolCalls: number;
+  errorCount: number;
+  waitingCount: number;
+  providerSeconds: Record<string, number>;
+}
+
+export interface HookConnectionInfo {
+  port: number;
+  running: boolean;
+  eventUrl: string;
+  claudeHookUrl: string;
+  codexHookUrl: string;
+  claudeHookSnippet: string;
+  powershellTestCommand: string;
+  curlTestCommand: string;
+}
+
 export function clampIntensity(value: number): number {
   return Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
 }

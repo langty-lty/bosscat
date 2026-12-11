@@ -7,11 +7,16 @@ import { CatStage } from "./components/CatStage";
 import { DemoConsole } from "./components/DemoConsole";
 import { createCat, getPreset, getReelFrame, type DemoCat, type PresetId } from "./demo/scenarios";
 import { clampIntensity, PROVIDERS, type AgentSession, type CatSkinId } from "./types/agent";
+import { useLiveSessions } from "./hooks/useLiveSessions";
+import { liveCats } from "./hooks/liveCats";
 
 const isTauri = () => "__TAURI_INTERNALS__" in window;
 
 export default function App() {
-  const [cats, setCats] = useState<DemoCat[]>(() => [createCat("cat-1")]);
+  const [demoCats, setCats] = useState<DemoCat[]>(() => [createCat("cat-1")]);
+  const [mode, setMode] = useState<"live" | "demo">(() => isTauri() ? "live" : "demo");
+  const live = useLiveSessions();
+  const cats = mode === "live" ? liveCats(live.sessions, live.info?.port) : demoCats;
   const [activeId, setActiveId] = useState("cat-1");
   const [consoleOpen, setConsoleOpen] = useState(false);
   const [alwaysOnTop, setAlwaysOnTop] = useState(true);
@@ -86,16 +91,25 @@ export default function App() {
   }, [reel]);
 
   function updateActive(patch: Partial<AgentSession>) {
+    setMode("demo");
     setReel(false);
-    setCats((current) => current.map((cat) => cat.session.id === activeId ? { ...cat, session: { ...cat.session, ...patch, intensity: clampIntensity(patch.intensity ?? cat.session.intensity), updatedAt: Date.now() } } : cat));
+    setCats(cats.map((cat) => cat.session.id === active.session.id ? { ...cat, session: { ...cat.session, ...patch, intensity: clampIntensity(patch.intensity ?? cat.session.intensity), updatedAt: Date.now() } } : cat));
   }
 
   function updateSkin(skin: CatSkinId) {
+    setMode("demo");
     setReel(false);
-    setCats((current) => current.map((cat) => cat.session.id === activeId ? { ...cat, skin } : cat));
+    setCats(cats.map((cat) => cat.session.id === active.session.id ? { ...cat, skin } : cat));
   }
 
-  function preset(id: PresetId) { setReel(false); setCats(getPreset(id)); setActiveId("cat-1"); }
+  function preset(id: PresetId) { setMode("demo"); setReel(false); setCats(getPreset(id)); setActiveId("cat-1"); }
+
+  async function focusSession(session: AgentSession) {
+    if (!isTauri()) { notify("Window focus is available in the desktop app."); return; }
+    if (mode !== "live" || session.id === "bosscat-idle") { notify("Switch to Live and select an agent to focus its window."); return; }
+    try { notify(`Focused: ${await invoke<string>("focus_session_window", { sessionId: session.id })}`); }
+    catch (error) { notify(String(error)); }
+  }
 
   async function toggleSound() {
     try { await soundEngine.setEnabled(!sound); setSound(!sound); }
@@ -119,16 +133,17 @@ export default function App() {
       <nav className="mini-toolbar" aria-label="BossCat controls">
         <span className="drag-grip" data-tauri-drag-region title="Drag BossCat"><span data-tauri-drag-region>⠿</span> BossCat</span>
         <button aria-pressed={consoleOpen} onClick={() => setConsoleOpen(!consoleOpen)} title="Director / Demo Sandbox">Director</button>
+        <button className={`mode-badge ${mode}`} aria-pressed={mode === "live"} onClick={() => { setReel(false); setMode(mode === "live" ? "demo" : "live"); }} title="Switch Live / Demo">{mode === "live" ? <><i />Live {live.sessions.length}</> : "Demo"}</button>
         <button onClick={() => updateSkin(SKIN_IDS[(SKIN_IDS.indexOf(active.skin) + 1) % SKIN_IDS.length])} title="Cycle selected cat fur">Fur</button>
         <button aria-label={sound ? "Mute sound" : "Enable sound"} aria-pressed={sound} onClick={() => void toggleSound()}>{sound ? "♫" : "♪"}</button>
         <button disabled={windowBusy} aria-pressed={alwaysOnTop} onClick={() => void windowAction("set_always_on_top")} title="Always on top">Pin</button>
         <button disabled={windowBusy} onClick={() => void windowAction("reset_window_position")} title="Reset window position">↺</button>
       </nav>
-      <CatStage cats={cats} activeId={activeId} onSelect={setActiveId} onFocusSession={(session) => notify(`Focus target: ${session.name} (Phase 2 OS window jump)`)} />
+      <CatStage cats={cats} activeId={active.session.id} onSelect={setActiveId} onFocusSession={(session) => void focusSession(session)} />
     </div>
-    {consoleOpen && <DemoConsole cats={cats} activeId={activeId} reel={reel} progress={reelInfo.progress} cue={reelInfo.cue} sound={sound} onSelect={setActiveId} onPreset={preset} onReel={() => setReel(!reel)} onUpdate={updateActive} onSkin={updateSkin} onSound={() => void toggleSound()} onClose={() => setConsoleOpen(false)}
-      onAdd={() => { setReel(false); if (cats.length >= 4) return; const cat = createCat(`added-${nextId.current++}`, PROVIDERS[cats.length]); setCats([...cats, cat]); setActiveId(cat.session.id); }}
-      onRemove={() => { setReel(false); if (cats.length <= 1) return; const remaining = cats.filter((cat) => cat.session.id !== activeId); setCats(remaining); setActiveId(remaining[0].session.id); }} />}
+    {consoleOpen && <DemoConsole cats={cats} activeId={active.session.id} mode={mode} hookInfo={live.info} liveError={live.error} onNotify={notify} reel={reel} progress={reelInfo.progress} cue={reelInfo.cue} sound={sound} onSelect={setActiveId} onPreset={preset} onReel={() => { setMode("demo"); setReel(!reel); }} onUpdate={updateActive} onSkin={updateSkin} onSound={() => void toggleSound()} onClose={() => setConsoleOpen(false)}
+      onAdd={() => { setMode("demo"); setReel(false); if (cats.length >= 4) return; const cat = createCat(`added-${nextId.current++}`, PROVIDERS[cats.length]); setCats([...cats, cat]); setActiveId(cat.session.id); }}
+      onRemove={() => { setMode("demo"); setReel(false); if (cats.length <= 1) return; const remaining = cats.filter((cat) => cat.session.id !== active.session.id); setCats(remaining); setActiveId(remaining[0].session.id); }} />}
     {toast && <div className="toast" role="status">{toast}</div>}
   </main>;
 }

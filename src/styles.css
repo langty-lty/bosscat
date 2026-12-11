@@ -19,6 +19,16 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .mini-toolbar { position: absolute; top: 0; left: 50%; transform: translate(-50%, -4px); z-index: 3; display: flex; align-items: center; gap: 4px; width: max-content; padding: 5px 6px 5px 12px; background: #171d31ed; border: 1px solid #ffffff1a; border-radius: 15px; box-shadow: 0 5px 20px #00000022; backdrop-filter: blur(20px); opacity: 0; transition: opacity 180ms, transform 180ms; }
 .boss-app:hover .mini-toolbar, .mini-toolbar:focus-within, .console-open .mini-toolbar { opacity: 1; transform: translate(-50%, 0); }
 .mini-toolbar button { padding: 5px 8px; border-color: transparent; }
+.mode-badge { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.mode-badge.live i { width: 5px; height: 5px; border-radius: 50%; background: #85f1ca; animation: live-pulse 2s ease-in-out infinite; }
+@keyframes live-pulse { 50% { opacity: 0.4; } }
+.connect-panel { margin-bottom: 15px; padding: 10px; border: 1px solid #ffffff14; border-radius: 10px; font-size: 11px; }
+.connect-panel summary { cursor: pointer; color: #dce5f6; }
+.connect-panel summary span { float: right; color: #85f1ca; font-size: 10px; }
+.connect-panel p { color: #91a2bf; line-height: 1.5; margin: 8px 0; }
+.connect-panel code { display: block; color: #a9ecff; overflow-wrap: anywhere; }
+.connect-actions { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 10px; }
+.connect-panel pre { max-height: 140px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; font-size: 10px; }
 .drag-grip { padding-right: 9px; font-size: 12px; font-weight: 650; user-select: none; cursor: grab; white-space: nowrap; }
 .drag-grip span { color: #8d9bb5; margin-right: 4px; }
 .drag-grip:active { cursor: grabbing; }
@@ -63,5 +73,6 @@ input[type="range"] { flex: 1; min-width: 0; height: 4px; accent-color: #8bdfff;
 .crew-buttons span { margin-left: 5px; font-size: 10px; color: #8392ad; }
 .toast { position: fixed; z-index: 10; bottom: 12px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 24px); width: max-content; padding: 10px 15px; border: 1px solid #ffb4c94a; border-radius: 12px; background: #22263ff5; color: #ffe1e8; font-size: 12px; box-shadow: 0 5px 20px #0003; }
 @media (hover: none) { .mini-toolbar { opacity: 1; transform: translate(-50%, 0); } }
+@media (max-width: 560px) { .mini-toolbar { max-width: 100%; flex-wrap: wrap; justify-content: center; } .desk-shell { padding-top: 73px; } }
 @media (max-width: 650px) { .boss-app { padding: 12px 10px; } .demo-console { padding: 15px; } .manual-controls { grid-template-columns: 1fr 1fr; } .manual-controls label:last-child { grid-column: span 2; } .preset-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cat-stage { justify-content: flex-start; } .cat-desk:only-child { margin-inline: auto; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }

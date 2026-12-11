@@ -1,8 +1,81 @@
+mod focus;
+mod server;
+mod state;
+mod watcher;
+
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc, Mutex,
+};
 use tauri::{
     menu::{Menu, MenuItem},
     tray::TrayIconBuilder,
     Emitter, Manager, PhysicalPosition, WebviewWindow,
 };
+
+struct AppState {
+    hub: server::SharedHub,
+    info: state::HookConnectionInfo,
+    stop: Arc<AtomicBool>,
+    workers: Mutex<Vec<std::thread::JoinHandle<()>>>,
+}
+
+impl AppState {
+    fn shutdown(&self) {
+        self.stop.store(true, Ordering::Relaxed);
+        if let Ok(mut workers) = self.workers.lock() {
+            for worker in workers.drain(..) {
+                let _ = worker.join();
+            }
+        }
+        if let Ok(mut hub) = self.hub.lock() {
+            hub.tick(state::now_ms());
+            hub.save(true);
+        }
+    }
+}
+
+#[tauri::command]
+fn get_live_sessions(
+    state: tauri::State<'_, AppState>,
+) -> Result<Vec<state::AgentSession>, String> {
+    let mut hub = state.hub.lock().map_err(|_| "Session hub unavailable")?;
+    hub.tick(state::now_ms());
+    Ok(hub.list())
+}
+
+#[tauri::command]
+fn get_daily_stats(state: tauri::State<'_, AppState>) -> Result<state::DailyBossStats, String> {
+    let mut hub = state.hub.lock().map_err(|_| "Session hub unavailable")?;
+    hub.tick(state::now_ms());
+    Ok(hub.stats.clone())
+}
+
+#[tauri::command]
+fn get_hook_info(state: tauri::State<'_, AppState>) -> state::HookConnectionInfo {
+    state.info.clone()
+}
+
+#[tauri::command]
+fn focus_session_window(
+    state: tauri::State<'_, AppState>,
+    session_id: String,
+) -> Result<String, String> {
+    let sessions = state
+        .hub
+        .lock()
+        .map_err(|_| "Session hub unavailable")?
+        .list();
+    let session = sessions
+        .iter()
+        .find(|s| s.id == session_id)
+        .ok_or("Session is no longer active. Select a live cat and try again.")?;
+    focus::focus_window(
+        session.window_hint.as_deref(),
+        &session.provider,
+        session.project.as_deref(),
+    )
+}
 
 #[tauri::command]
 fn set_click_through(window: WebviewWindow, ignore: bool) -> Result<(), String> {
@@ -52,9 +125,57 @@ pub fn run() {
             set_click_through,
             set_always_on_top,
             set_window_size,
-            reset_window_position
+            reset_window_position,
+            get_live_sessions,
+            get_daily_stats,
+            get_hook_info,
+            focus_session_window
         ])
         .setup(|app| {
+            let hub = Arc::new(Mutex::new(state::SessionHub::new(
+                app.path().app_local_data_dir()?.join("daily-stats.json"),
+            )));
+            let stop = Arc::new(AtomicBool::new(false));
+            let handle = app.handle().clone();
+            let notify: server::Notify = Arc::new(move || {
+                let _ = handle.emit("sessions-updated", ());
+            });
+            let port = std::env::var("BOSSCAT_PORT")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(19283);
+            let mut workers = Vec::new();
+            let info = match server::bind(port) {
+                Ok(listener) => {
+                    let info = server::connection_info(listener.local_addr()?.port());
+                    workers.push(server::serve(
+                        listener,
+                        hub.clone(),
+                        stop.clone(),
+                        notify.clone(),
+                    ));
+                    info
+                }
+                Err(error) => {
+                    eprintln!("BossCat hook listener unavailable: {error}");
+                    state::HookConnectionInfo::default()
+                }
+            };
+            if let Some(home) = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME"))
+            {
+                workers.push(watcher::watch(
+                    home.into(),
+                    hub.clone(),
+                    stop.clone(),
+                    notify,
+                ));
+            }
+            app.manage(AppState {
+                hub,
+                info,
+                stop,
+                workers: Mutex::new(workers),
+            });
             let toggle =
                 MenuItem::with_id(app, "toggle", "Show / Hide BossCat", true, None::<&str>)?;
             let demo = MenuItem::with_id(app, "demo", "Demo Console", true, None::<&str>)?;
@@ -102,8 +223,13 @@ pub fn run() {
                 .build(app)?;
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("Failed to run BossCat");
+        .build(tauri::generate_context!())
+        .expect("Failed to build BossCat")
+        .run(|app, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                app.state::<AppState>().shutdown();
+            }
+        });
 }
 
 #[cfg(test)]
