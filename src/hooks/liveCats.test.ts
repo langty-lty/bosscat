@@ -191,3 +191,21 @@ describe("urgent session selection", () => {
     expect(render(sessions.map((session) => ({ ...session, state: "waiting" }))).map((cat) => [cat.agentSlot, cat.character, cat.skin])).toEqual(cats.map((cat) => [cat.agentSlot, cat.character, cat.skin]));
   });
 });
+
+
+describe("chat client visibility", () => {
+  it.each(["chatgpt", "doubao"])("filters only %s window presence, preserving explicit hooks", (provider) => {
+    const presence = { ...createCat(`${provider}-presence`, provider).session, source: "presence" };
+    const hook = { ...createCat(`${provider}-hook`, provider, "coding").session, source: "hook" };
+    const filtered = liveCats([presence, hook], undefined, "en", "overtime-cat", {}, {}, { includeChatApps: false });
+    expect(filtered.map((cat) => cat.session.id)).toEqual([hook.id]);
+    expect(liveCats([presence, hook])).toHaveLength(2);
+    expect(liveCats([presence, hook], undefined, "en", "overtime-cat", {}, {}, { includeChatApps: true })).toHaveLength(2);
+    expect(liveCats([presence], undefined, "en", "overtime-cat", {}, {}, { includeChatApps: false })[0].session.id).toBe("bosscat-idle");
+  });
+  it("normalizes chat providers and preserves coding app presence", () => {
+    const chat = { ...createCat("random", "ChatGPT").session, source: "presence" };
+    const coding = { ...createCat("claude-presence", "claude").session, source: "presence" };
+    expect(liveCats([chat, coding], undefined, "en", "overtime-cat", {}, {}, { includeChatApps: false }).map((cat) => cat.session.id)).toEqual([coding.id]);
+  });
+});

@@ -1,9 +1,10 @@
+import { computeDeskDecor } from "./deskDecor";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AGENT_STATES, CHARACTER_IDS, DOCK_MODES } from "../types/agent";
 import { createCat } from "../demo/scenarios";
 import { deskCanvasSize } from "../preferences";
 import { getCharacterSkin } from "./characters";
-import { dockAlertRect, drawDocked } from "./drawDocked";
+import { dockAlertRect, drawDocked, drawCustomCharacterDocked } from "./drawDocked";
 import { SKIN_IDS } from "./skins";
 
 function recordingContext() {
@@ -146,5 +147,20 @@ describe("all-character edge poses", () => {
     expect(alert.x).toBeGreaterThanOrEqual(0); expect(alert.y).toBeGreaterThanOrEqual(0);
     expect(alert.x + alert.width).toBeLessThanOrEqual(size.width);
     expect(alert.y + alert.height).toBeLessThanOrEqual(size.height);
+  });
+});
+
+
+describe("ornaments in every dock", () => {
+  it.each(DOCK_MODES)("renders golden keyboard and vector ornaments in %s, including custom characters", (dock) => {
+    const cat = createCat("decor", "codex", "coding");
+    const decor = computeDeskDecor({ hour: 23, totalTokens: 50_000_000 });
+    for (const draw of [drawDocked, drawCustomCharacterDocked]) {
+      const frame = recordingContext();
+      draw(frame.ctx, dock, cat.session, getCharacterSkin(cat.character, "tuxedo"), 3, { particles: [], lastSpawn: 0, state: "coding", enteredAt: 0 }, false, "en", cat.character, 0, undefined, true, decor);
+      expect(frame.strokes.some((stroke) => stroke.color === "#e8be6b")).toBe(true);
+      expect(frame.fills.some((fill) => fill.color === "#e1a07b")).toBe(true);
+      expect(frame.fills.some((fill) => fill.color === "#f4d58a")).toBe(true);
+    }
   });
 });

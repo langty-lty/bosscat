@@ -164,6 +164,12 @@ function persistBooleanPreference(key: string, enabled: boolean) {
   try { localStorage.setItem(key, String(enabled)); } catch { /* Keep this preference for the session. */ }
 }
 
+export const getInitialHoverFade = () => readBooleanPreference("bosscat.hoverFade", false);
+export const persistHoverFade = (enabled: boolean) => persistBooleanPreference("bosscat.hoverFade", enabled);
+export const getInitialIncludeChatApps = () => readBooleanPreference("bosscat.includeChatApps", false);
+export const persistIncludeChatApps = (enabled: boolean) => persistBooleanPreference("bosscat.includeChatApps", enabled);
+export const getInitialDeskDecor = () => readBooleanPreference("bosscat.deskDecor", true);
+export const persistDeskDecor = (enabled: boolean) => persistBooleanPreference("bosscat.deskDecor", enabled);
 export const getInitialFlip = () => readBooleanPreference("bosscat.flip", false);
 export const persistFlip = (enabled: boolean) => persistBooleanPreference("bosscat.flip", enabled);
 export const getInitialQuotaHud = () => readBooleanPreference("bosscat.quotaHud", true);

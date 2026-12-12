@@ -13,7 +13,19 @@ export function computeTightCanvasRect(rect: InteractiveRegion, dock: DockMode):
   }
 }
 
-const controls = ".desktop-update-button, .pomodoro-pill, .session-pill, .alert-hit, .settings-panel, .boss-report, .toast";
+const controls = ".desktop-update-button, .pomodoro-pill, .session-pill, .alert-hit, .quick-menu, .settings-panel, .boss-report, .toast";
+/** Solid islands remain interactive even when the pet itself is click-through. */
+export function collectControlRegions(root: ParentNode, toolbarVisible: boolean): InteractiveRegion[] {
+  const selector = ".desktop-update-button, .pomodoro-pill, .alert-hit, .quick-menu, .settings-panel, .boss-report, .toast" + (toolbarVisible ? ", .mini-toolbar" : "");
+  return Array.from(root.querySelectorAll(selector)).flatMap((element) => {
+    const rect = element.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return [];
+    const padding = element.matches(".mini-toolbar") ? 8 : element.matches(".desktop-update-button, .quick-menu") ? 4 : element.matches(".pomodoro-pill, .alert-hit") ? 2 : 0;
+    const region = { x: Math.round(rect.x - padding), y: Math.round(rect.y - padding), width: Math.round(rect.width + 2 * padding), height: Math.round(rect.height + 2 * padding) };
+    return Object.values(region).every(Number.isFinite) && region.width > 0 && region.height > 0 ? [region] : [];
+  });
+}
+
 export function collectInteractiveRegions(root: ParentNode, dock: DockMode, toolbarVisible: boolean): InteractiveRegion[] {
   const regions: InteractiveRegion[] = [];
   const add = (rect: InteractiveRegion, padding = 0) => {
@@ -24,7 +36,7 @@ export function collectInteractiveRegions(root: ParentNode, dock: DockMode, tool
   const canvases = Array.from(root.querySelectorAll(".cat-canvas-wrap"), (element) => computeTightCanvasRect(element.getBoundingClientRect(), dock))
     .filter((rect) => rect.width > 0 && rect.height > 0 && Object.values(rect).every(Number.isFinite));
   canvases.forEach((rect) => add(rect));
-  root.querySelectorAll(controls).forEach((element) => add(element.getBoundingClientRect(), element.matches(".desktop-update-button") ? 4 : element.matches(".session-pill, .alert-hit") ? 2 : 0));
+  root.querySelectorAll(controls).forEach((element) => add(element.getBoundingClientRect(), element.matches(".desktop-update-button, .quick-menu") ? 4 : element.matches(".session-pill, .alert-hit") ? 2 : 0));
   const toolbar = toolbarVisible ? root.querySelector(".mini-toolbar")?.getBoundingClientRect() : undefined;
   if (toolbar && toolbar.width > 0 && toolbar.height > 0) {
     add(toolbar, 8);
@@ -59,7 +71,7 @@ export function collectInteractiveRegions(root: ParentNode, dock: DockMode, tool
   return regions;
 }
 
-export function useInteractiveRegions(rootRef: RefObject<HTMLElement | null>, dock: DockMode, deps: DependencyList) {
+export function useInteractiveRegions(rootRef: RefObject<HTMLElement | null>, dock: DockMode, deps: DependencyList, hoverFade = false) {
   const lastSent = useRef<string | null>(null);
   useEffect(() => {
     const root = rootRef.current;
@@ -81,10 +93,11 @@ export function useInteractiveRegions(rootRef: RefObject<HTMLElement | null>, do
     const measure = () => {
       if (disposed) return;
       const regions = collectInteractiveRegions(root, dock, hovered || toolbar?.matches(":focus-within") === true);
-      const signature = JSON.stringify(regions);
+      const payload = { regions, ...(hoverFade ? { controlRegions: collectControlRegions(root, true) } : {}) };
+      const signature = JSON.stringify(payload);
       if (signature === lastSent.current) return;
       lastSent.current = signature;
-      void invoke("set_interactive_regions", { regions }).catch(() => { if (lastSent.current === signature) lastSent.current = null; });
+      void invoke("set_interactive_regions", payload).catch(() => { if (lastSent.current === signature) lastSent.current = null; });
     };
     const enter = () => { clearHoverGrace(); setHovered(true); measure(); };
     const leave = () => {
@@ -114,5 +127,5 @@ export function useInteractiveRegions(rootRef: RefObject<HTMLElement | null>, do
       shell?.removeEventListener("focusout", measure);
       toolbar?.removeEventListener("transitionend", measure);
     };
-  }, [rootRef, dock, ...deps]);
+  }, [rootRef, dock, hoverFade, ...deps]);
 }

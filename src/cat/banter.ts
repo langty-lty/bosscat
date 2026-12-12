@@ -123,3 +123,39 @@ export function pickBanterLine(character: CharacterId, state: AgentState, langua
 export function pickPetLine(character: CharacterId, language: Language, seed: number) {
   return pick(character, "pet", language, seed);
 }
+
+export function pickCrewTheaterReaction(
+  sessions: readonly { id: string; name: string; state: AgentState }[],
+  previousStates: ReadonlyMap<string, AgentState>,
+  language: Language,
+  seed = 0,
+): { sessionId: string; text: string } | undefined {
+  const crew = sessions.filter((session) => session.id !== "bosscat-idle");
+  if (crew.length < 2) return undefined;
+  const shortName = (name: string) => Array.from(name).slice(0, 14).join("");
+  for (const session of crew) {
+    const previous = previousStates.get(session.id);
+    if (previous === undefined || previous === session.state) continue;
+    if (session.state === "done") {
+      const peer = crew.find((other) => other.id !== session.id && ["coding", "tool", "thinking"].includes(other.state));
+      if (peer) {
+        const name = shortName(peer.name);
+        const lines = language === "zh-CN" ? [`我收工啦，${name} 加油~`, `${name} 还在忙？先喝口茶~`] : [`Done! Keep going, ${name}~`, `Still grinding, ${name}? Tea time~`];
+        return { sessionId: session.id, text: lines[Math.abs(Number.isFinite(seed) ? Math.floor(seed) : 0) % lines.length] };
+      }
+    }
+    if (session.state === "error") {
+      const peer = crew.find((other) => other.id !== session.id && ["idle", "done"].includes(other.state));
+      if (peer) return { sessionId: peer.id, text: language === "zh-CN" ? `${shortName(session.name)} 冒烟啦，老板快看看！` : `Uh oh, ${shortName(session.name)} hit a snag!` };
+    }
+  }
+  return undefined;
+}
+
+export const SPEND_MILESTONES_USD = [5, 15, 30, 50] as const;
+export function pickSpendMilestoneLine(todayCostUsd: number, highestWarnedUsd: number, language: Language): { milestone: number; text: string } | undefined {
+  if (!Number.isFinite(todayCostUsd) || !Number.isFinite(highestWarnedUsd)) return undefined;
+  const milestone = [...SPEND_MILESTONES_USD].reverse().find((value) => value <= todayCostUsd && value > highestWarnedUsd);
+  if (milestone === undefined) return undefined;
+  return { milestone, text: language === "zh-CN" ? `今日算力破 $${milestone}，老板大气！💸` : `$${milestone} in tokens today—boss is balling! 💸` };
+}

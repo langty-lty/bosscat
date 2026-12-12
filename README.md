@@ -11,11 +11,37 @@
 </p>
 <p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a></p>
 
+<p align="center"><b>One-click download — no build tools needed</b></p>
+<p align="center">
+  <a href="https://github.com/langty-lty/bosscat/releases/latest"><img src="https://img.shields.io/badge/macOS-Universal_.dmg-111111?style=for-the-badge&logo=apple&logoColor=white" alt="Download for macOS: Universal .dmg, Apple Silicon & Intel" /></a>
+  <a href="https://github.com/langty-lty/bosscat/releases/latest"><img src="https://img.shields.io/badge/Windows-.exe-0078d4?style=for-the-badge" alt="Download for Windows: .exe NSIS installer" /></a>
+  <a href="https://github.com/langty-lty/bosscat/releases/latest"><img src="https://img.shields.io/badge/Linux-.AppImage_%2F_.deb-fcc624?style=for-the-badge&logo=linux&logoColor=black" alt="Download for Linux: .AppImage or .deb" /></a>
+</p>
+
+**macOS first launch (unsigned builds):** Move BossCat into Applications, then run this if Gatekeeper blocks opening it:
+
+```sh
+xattr -cr /Applications/BossCat.app
+```
+
+Windows SmartScreen: **More info → Run anyway**.
+
+![BossCat live desktop preview](docs/assets/demo-preview.gif)
+
 **KuroCat types when you type. BossCat types when your AI agents type.**
 
 You're the boss now. Your tiny desk crew thinks, types, runs tools, waves for approval, and celebrates a finished turn. You get the coffee.
 
 BossCat is a transparent, always-on-top desktop companion for Codex, Claude Code, Gemini, Cursor, T3, and your own tools. No account. No model keys. No cloud dashboard. Just cats that make invisible agent work feel alive.
+
+## v0.7.0 — A quieter desk, a livelier crew
+
+- **Hover Fade-Through.** Enable it in **Settings → Layout**: hovering over pets fades them to about **18% opacity** and passes clicks through to the code or text underneath. The outer **⚙** and approval alerts stay solid and clickable. Hold **⌥ / Alt** to temporarily restore solid pets for dragging or interaction.
+- **Coding-first desks + ⚡ one-click Hook setup.** ChatGPT and Doubao desktop chat apps are hidden by default; enable **Settings → AIs → Include chat apps** to bring them back. **Settings → Prefs → Connect more AIs** can automatically configure `~/.claude/settings.json` and `~/.codex/config.toml`, with automatic `.bosscat.bak` backups and a self-contained `~/.bosscat/hooks/codex-notify.*` helper for Codex.
+- **Night-Owl Lamp + local token desk ornaments.** After **22:00 local time**, desks light a warm night-shift lamp. Local usage milestones unlock a **🌱 succulent sprout**, **🖥️ secondary mini monitor**, **⌨️ gold custom keycaps**, and **🐾 lucky cat figurine**; progress stays entirely on this computer.
+- **Multi-Cat Crew Theater + spend milestone banter.** With multiple AIs side-by-side, completion and errors prompt playful teammate lines that name their peers. Crossing daily **estimated spend** milestones adds a little wallet-heartache banter; these estimates are not actual bills.
+- **Lightweight right-click quick capsule.** Right-click a pet for **Change character / Active only / Hover Fade-Through / 25m coffee / Hide this AI / More settings…** in a floating quick bar that does not resize the window. The outer **⚙** still opens full Settings.
+- **Public multi-platform releases.** Pushing a `v*` tag runs GitHub Actions to build and automatically publish **macOS Universal `.dmg` (Apple Silicon & Intel)**, **Windows `.exe` (NSIS)**, and **Linux `.AppImage` / `.deb`** installers on [GitHub Releases](https://github.com/langty-lty/bosscat/releases/latest).
 
 ## v0.6.0 — More coffee, fewer interruptions
 
@@ -51,7 +77,7 @@ Your own orange cat deserves a desk too. **Settings → Cast → Custom → Impo
 - **Native Windows & macOS companionship.** Discover background and minimized work windows, including other Spaces on macOS; click a live cat's name or approval bubble to bring its matching window forward. Autostart uses the Windows registry or a macOS LaunchAgent, and macOS keeps the pet as an auxiliary window over full-screen apps. Identical terminal titles/tabs can be ambiguous; Linux native focus is not implemented yet. macOS may request optional **Accessibility / Input Monitoring** permissions in **System Settings → Privacy & Security** for window activation or keyboard rhythm; local watchers, hooks, and the global shortcuts above work without them.
 - **Daily Boss Report Card + local token analytics.** Export a **1200 × 630** English or Chinese PNG with a multi-character crew portrait, boss rank, activity, tools, tokens, alerts, and provider shares. In the same dialog, explore **today / 7 days / 30 days** of token usage, cache hit rates, model/provider breakdowns, and estimated costs. Choose live data or a clearly labeled sample.
 - **Automatic companion.** Up to eight pets follow AI activity, with optional merging and filtering. No visible sessions leaves one calm default pet waiting for work. Typing, approval flags, errors, and confetti happen automatically. Idle pets can follow your keyboard rhythm: only keypress timing is counted, never what you type.
-- **Fits your desk.** Left-drag the character/desk to move it, with a **5 px drag threshold** to avoid accidental moves. Right-click any pet or click the outer-edge mini **⚙** button to open **Settings**. **Ctrl / ⌘ + mouse wheel** or the size slider scales pets crisply from **35% to 160%** (Mini 55% / Small 75% / Medium 100% / Large 130%). Scale is remembered, and the window shrinks when panels close or finished pets leave.
+- **Fits your desk.** Left-drag the character/desk to move it, with a **5 px drag threshold** to avoid accidental moves. Right-click a pet for its **quick capsule**; click **More settings…** or the outer-edge mini **⚙** for full **Settings**. **Ctrl / ⌘ + mouse wheel** or the size slider scales pets crisply from **35% to 160%** (Mini 55% / Small 75% / Medium 100% / Large 130%). Scale is remembered, and the window shrinks when panels close or finished pets leave.
 - **Tiny paws, smooth manners.** Smart region-based mouse passthrough on Windows and macOS checks at about **60 Hz**, sending clicks in empty areas to the window underneath; **Settings → Prefs → Ghost mode** makes the whole window click-through. Restore interaction from the tray/menu bar or, with global shortcuts enabled, **⌥ + ⇧ + G** (macOS) / **Alt + Shift + G** (Windows). Double-click for head pats and banter bubbles; nameplates show a **project-directory badge** and highlight approvals/errors.
 - **Privacy by construction.** Monitoring, stats, and PNG generation happen locally. No telemetry, account, API key, or outbound upload. Sharing a report is your choice.
 
@@ -70,7 +96,7 @@ npm run tauri dev
 
 Browser-only UI preview: `npm run dev` (local AI monitoring requires the desktop app).
 
-At rest, only your pets and tiny name/status pills remain. Hover for the outer-edge mini **⚙** button to open **Settings** directly (**Report** is available from the Settings header or tray menu), or right-click any desk to jump straight to that pet's settings. Settings has four tabs: **Cast / Layout / AIs / Prefs** for characters/skin packs, sizing/docking/grid/opacity/flip/coffee focus, session filters/slot appearances, and sound/language/pin/autostart/keyboard/ghost/shortcut/notification/tray/HUD controls. Sound starts muted. Open **Report → Sample preview** to see a full card before connecting agents.
+At rest, only your pets and tiny name/status pills remain. Hover for the outer-edge mini **⚙** button to open **Settings** directly (**Report** is available from the Settings header or tray menu), or right-click a desk for its quick capsule without resizing the window. Settings has four tabs: **Cast / Layout / AIs / Prefs** for characters/skin packs, sizing/docking/grid/opacity/flip/coffee focus/Hover Fade-Through, session filters/chat app visibility/slot appearances, and sound/language/pin/autostart/keyboard/ghost/shortcut/notification/tray/HUD/Hook setup controls. Sound starts muted. Open **Report → Sample preview** to see a full card before connecting agents.
 
 ### Windows GNU toolchain
 
@@ -85,13 +111,13 @@ Ensure MinGW's `gcc` and `dlltool` are on `PATH`. Use `npm.cmd` if PowerShell bl
 
 ## Connect your agents
 
-Start BossCat and use Codex/Claude Code normally. The watcher polls every 1.2 seconds and ignores logs untouched for two minutes at startup. Codex approval/input requests raise a flag. T3/Gemini each use one estimated activity pet, celebrating after a brief pause and resting when quiet. For explicit approval/error/completion events, open **Settings → Prefs → Connect more AIs (Hooks)** and copy settings using the **actual listening port**.
+Start BossCat and use Codex/Claude Code normally. The watcher polls every 1.2 seconds and ignores logs untouched for two minutes at startup. Codex approval/input requests raise a flag. T3/Gemini each use one estimated activity pet, celebrating after a brief pause and resting when quiet. ChatGPT and Doubao desktop chat apps are excluded unless you enable **Settings → AIs → Include chat apps**. For explicit approval/error/completion events, open **Settings → Prefs → Connect more AIs (Hooks)** and use **⚡ one-click auto-configuration** for Claude Code or Codex. Existing settings receive `.bosscat.bak` backups; manual snippets remain available with the **actual listening port**.
 
 Default: `http://127.0.0.1:19283`. Set `BOSSCAT_PORT` before launch to choose another port. When occupied, BossCat picks a free loopback port; update hook settings/scripts from Connect.
 
 ### Claude Code
 
-Merge this minimal example into `~/.claude/settings.json`, preserving existing hooks. Connect supplies all supported events, including waiting/errors. The native [HTTP hook](https://code.claude.com/docs/en/hooks) setting `onFailure: "continue"` (Claude Code v2.1.295+) lets work continue with the companion closed.
+Use one-click auto-configuration in Connect to update `~/.claude/settings.json` with an automatic `.bosscat.bak` backup. For manual setup, merge this minimal example while preserving existing hooks. Connect supplies all supported events, including waiting/errors. The native [HTTP hook](https://code.claude.com/docs/en/hooks) setting `onFailure: "continue"` (Claude Code v2.1.295+) lets work continue with the companion closed.
 
 ```json
 {
@@ -106,7 +132,7 @@ Hooks observe; they never approve/deny tools. Native request bodies may contain 
 
 ### Codex
 
-Open **Settings → Prefs → Connect more AIs (Hooks) → Copy Codex Notify** for a one-click configuration snippet with the **actual listening port**. Replace its script-path placeholder with your absolute checkout path. Manual examples follow.
+Open **Settings → Prefs → Connect more AIs (Hooks)** and use **⚡ one-click auto-configuration** to update `~/.codex/config.toml` with an automatic `.bosscat.bak` backup. BossCat installs a self-contained `~/.bosscat/hooks/codex-notify.*` helper, so this setup needs no source checkout. **Copy Codex Notify** and the manual examples below remain available; replace their script-path placeholder with your absolute checkout path and use the **actual listening port**.
 
 On Windows, add this top-level [notify setting](https://developers.openai.com/codex/config-advanced/#notifications) to `~/.codex/config.toml`, replacing the script path with your absolute checkout path:
 
@@ -199,7 +225,7 @@ The plain Cargo command checks compilation. For a standalone executable with emb
 
 Adapter checks: Windows uses `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/codex-notify.test.ps1`; macOS/Linux use `bash scripts/codex-notify.test.sh`.
 
-CI checks the frontend/Rust library on Windows, macOS, and Ubuntu, plus the PowerShell adapter on Windows and the shell adapter on macOS/Linux. A `v*` tag builds Windows NSIS, macOS universal DMG/app, and Linux DEB/AppImage into a **draft GitHub release**. Sync versions in both npm manifests, Cargo.toml/Cargo.lock, and tauri.conf.json before tagging. Signing/notarization requires maintainer certificates; unsigned downloads may trigger OS warnings.
+CI checks the frontend/Rust library on Windows, macOS, and Ubuntu, plus the PowerShell adapter on Windows and the shell adapter on macOS/Linux. A `v*` tag builds Windows NSIS `.exe`, macOS Universal `.dmg`/app (Apple Silicon & Intel), and Linux `.deb`/`.AppImage` installers and **automatically publishes a public GitHub Release** (`releaseDraft: false`). Assets appear as each platform finishes; check all three jobs before announcing the release. Sync versions in both npm manifests, Cargo.toml/Cargo.lock, and tauri.conf.json before tagging. Manual workflow runs must specify an existing matching release tag. Signing/notarization requires maintainer certificates; see the first-launch notes above for unsigned downloads.
 
 Bring a palette, costume, adapter, or better cat joke. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and [the skin guide](docs/SKINS.md).
 

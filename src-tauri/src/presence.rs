@@ -1,3 +1,19 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+
+static INCLUDE_CHAT_APPS: AtomicBool = AtomicBool::new(false);
+
+pub fn set_include_chat_apps(enabled: bool) {
+    INCLUDE_CHAT_APPS.store(enabled, Ordering::Relaxed);
+}
+
+pub fn include_chat_apps() -> bool {
+    INCLUDE_CHAT_APPS.load(Ordering::Relaxed)
+}
+
+pub fn is_chat_only_provider(provider: &str) -> bool {
+    matches!(provider, "chatgpt" | "doubao")
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct OpenAgent {
     pub provider: String,
@@ -41,6 +57,15 @@ pub fn classify_open_window(exe_stem: &str, title: &str) -> Option<OpenAgent> {
     {
         classify_desktop_window(exe_stem, title)
     }
+}
+
+pub fn classify_open_window_with_options(
+    exe_stem: &str,
+    title: &str,
+    include_chat_apps: bool,
+) -> Option<OpenAgent> {
+    classify_open_window(exe_stem, title)
+        .filter(|agent| include_chat_apps || !is_chat_only_provider(&agent.provider))
 }
 
 fn classify_desktop_window(exe_stem: &str, title: &str) -> Option<OpenAgent> {
@@ -228,22 +253,22 @@ fn classify_macos_window(owner_name: &str, title: &str) -> Option<OpenAgent> {
 
 pub fn scan_open_agents() -> Vec<OpenAgent> {
     #[cfg(windows)]
-    {
-        windows::scan()
-    }
+    let agents = windows::scan();
     #[cfg(target_os = "macos")]
-    {
-        macos::scan()
-    }
+    let agents = macos::scan();
     #[cfg(not(any(windows, target_os = "macos")))]
-    {
-        Vec::new()
-    }
+    let agents: Vec<OpenAgent> = Vec::new();
+    agents
+        .into_iter()
+        .filter(|agent| include_chat_apps() || !is_chat_only_provider(&agent.provider))
+        .collect()
 }
 
 #[cfg(windows)]
 mod windows {
-    use super::{classify_open_window, excluded_executable, OpenAgent};
+    use super::{
+        classify_open_window_with_options, excluded_executable, include_chat_apps, OpenAgent,
+    };
     use std::{collections::HashMap, ffi::c_void};
 
     type Handle = *mut c_void;
@@ -318,9 +343,11 @@ mod windows {
         if count <= 0 {
             return 1;
         }
-        if let Some(agent) =
-            classify_open_window(exe, &String::from_utf16_lossy(&text[..count as usize]))
-        {
+        if let Some(agent) = classify_open_window_with_options(
+            exe,
+            &String::from_utf16_lossy(&text[..count as usize]),
+            include_chat_apps(),
+        ) {
             if !scan
                 .agents
                 .iter()
@@ -343,7 +370,9 @@ mod windows {
 
 #[cfg(target_os = "macos")]
 mod macos {
-    use super::{classify_open_window, is_real_window_bounds, OpenAgent};
+    use super::{
+        classify_open_window_with_options, include_chat_apps, is_real_window_bounds, OpenAgent,
+    };
     use std::{ffi::c_void, os::raw::c_char, ptr};
 
     type CfRef = *const c_void;
@@ -511,7 +540,9 @@ mod macos {
             // Window titles may be absent when Screen Recording permission is unavailable.
             let title =
                 string(unsafe { CFDictionaryGetValue(window, title_key.0) }).unwrap_or_default();
-            if let Some(agent) = classify_open_window(&owner, &title) {
+            if let Some(agent) =
+                classify_open_window_with_options(&owner, &title, include_chat_apps())
+            {
                 if !agents.iter().any(|open| open.provider == agent.provider) {
                     agents.push(agent);
                 }
@@ -626,6 +657,65 @@ mod macos {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chat_app_filter_is_opt_in_without_changing_raw_classification() {
+        for (exe, provider) in [("ChatGPT", "chatgpt"), ("doubao", "doubao")] {
+            assert!(is_chat_only_provider(provider));
+            assert_eq!(classify_open_window(exe, "").unwrap().provider, provider);
+            assert!(classify_open_window_with_options(exe, "", false).is_none());
+            assert_eq!(
+                classify_open_window_with_options(exe, "", true)
+                    .unwrap()
+                    .provider,
+                provider
+            );
+        }
+    }
+
+    #[test]
+    fn coding_apps_are_included_with_either_chat_preference() {
+        for (exe, provider) in [
+            ("Codex", "codex"),
+            ("Claude", "claude"),
+            ("DeepSeek Harness", "dsh"),
+            ("Antigravity", "gemini"),
+        ] {
+            assert!(!is_chat_only_provider(provider));
+            for include in [false, true] {
+                assert_eq!(
+                    classify_open_window_with_options(exe, "", include)
+                        .unwrap()
+                        .provider,
+                    provider
+                );
+            }
+        }
+        assert!(classify_open_window_with_options("chrome", "ChatGPT", true).is_none());
+    }
+
+    #[test]
+    fn resyncing_filtered_presence_prunes_chat_standby_without_dropping_coding_apps() {
+        let path = std::env::temp_dir().join(format!(
+            "bosscat-chat-filter-{}-{}.json",
+            std::process::id(),
+            crate::state::now_ms()
+        ));
+        let mut hub = crate::state::SessionHub::new(path.clone());
+        let agents = |include| {
+            ["ChatGPT", "doubao", "Codex"]
+                .into_iter()
+                .filter_map(|exe| classify_open_window_with_options(exe, "", include))
+                .collect()
+        };
+        hub.sync_presence(agents(true), 1000);
+        assert_eq!(hub.list().len(), 3);
+        hub.sync_presence(agents(false), 1001);
+        let remaining = hub.list();
+        assert_eq!(remaining.len(), 1);
+        assert_eq!(remaining[0].id, "codex-presence");
+        let _ = std::fs::remove_file(path);
+    }
 
     #[test]
     fn windows_deepseek_installers_match_executables_without_app_titles() {

@@ -4,14 +4,17 @@ import { listen } from "@tauri-apps/api/event";
 import { currentMonitor, getCurrentWindow } from "@tauri-apps/api/window";
 import { soundEngine } from "./audio/soundEngine";
 import { getInitialCharacter, persistCharacter } from "./cat/characters";
-import { fallbackCustomReferences } from "./cat/customCharacters";
-import { pickBanterLine, pickPetLine, type CatReaction } from "./cat/banter";
-import { DOCK_MODES, normalizeProvider, clampIntensity } from "./types/agent";
+import { fallbackCustomReferences, getCustomCharacters } from "./cat/customCharacters";
+import { pickBanterLine, pickPetLine, pickCrewTheaterReaction, pickSpendMilestoneLine, type CatReaction } from "./cat/banter";
+import { CHARACTER_IDS, DOCK_MODES, normalizeProvider, clampIntensity } from "./types/agent";
 import { clearDomSelection } from "./cat/CatDeskCanvas";
 import { CatStage } from "./components/CatStage";
+import { computeDeskDecor } from "./cat/deskDecor";
+import { QuickContextMenu } from "./components/QuickContextMenu";
+import { getInitialHoverFade, persistHoverFade, getInitialIncludeChatApps, persistIncludeChatApps, getInitialDeskDecor, persistDeskDecor } from "./preferences";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { BossReportModal } from "./components/BossReportModal";
-import type { AgentSession, CatSkinId, CharacterId, DockMode, DetectedAgent, AppVersionInfo, UpdateCheckResult } from "./types/agent";
+import type { AgentSession, CatSkinId, CharacterId, DockMode, DetectedAgent, AppVersionInfo, UpdateCheckResult, TokenUsageReport } from "./types/agent";
 import { useLiveSessions } from "./hooks/useLiveSessions";
 import { useInteractiveRegions } from "./hooks/useInteractiveRegions";
 import { usePomodoro } from "./hooks/usePomodoro";
@@ -60,6 +63,13 @@ export default function App() {
   const [mergeSameAgent, setMergeSameAgent] = useState(getInitialMergeSameAgent);
   const [maxCats, setMaxCats] = useState(getInitialMaxCats);
   const [layoutRows, setLayoutRows] = useState(getInitialLayoutRows);
+  const [hoverFade, setHoverFade] = useState(getInitialHoverFade);
+  const [hoverFaded, setHoverFaded] = useState(false);
+  const [includeChatApps, setIncludeChatApps] = useState(getInitialIncludeChatApps);
+  const [deskDecor, setDeskDecor] = useState(getInitialDeskDecor);
+  const [decorHour, setDecorHour] = useState(() => new Date().getHours());
+  const [milestoneTokens, setMilestoneTokens] = useState(0);
+  const [fallbackTodayCost, setFallbackTodayCost] = useState(0);
   const [activeOnly, setActiveOnly] = useState(getInitialActiveOnly);
   const [lastUserTyping, setLastUserTyping] = useState<{ intensity: number; at: number } | null>(null);
   const [autostart, setAutostart] = useState(false);
@@ -101,6 +111,24 @@ export default function App() {
   useEffect(() => persistMaxCats(maxCats), [maxCats]);
   useEffect(() => persistLayoutRows(layoutRows), [layoutRows]);
   useEffect(() => persistActiveOnly(activeOnly), [activeOnly]);
+  useEffect(() => persistHoverFade(hoverFade), [hoverFade]);
+  useEffect(() => persistIncludeChatApps(includeChatApps), [includeChatApps]);
+  useEffect(() => persistDeskDecor(deskDecor), [deskDecor]);
+  useEffect(() => {
+    if (isTauri()) void invoke<boolean>("set_include_chat_apps", { enabled: includeChatApps }).catch(() => {});
+  }, [includeChatApps]);
+  useEffect(() => {
+    const timer = window.setInterval(() => setDecorHour(new Date().getHours()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  useEffect(() => {
+    if (!isTauri()) return;
+    let disposed = false;
+    void invoke<TokenUsageReport>("get_token_usage", { range: "30d" }).then((report) => {
+      if (!disposed && Number.isFinite(report?.totalTokens)) setMilestoneTokens(report.totalTokens);
+    }).catch(() => {});
+    return () => { disposed = true; };
+  }, []);
   useEffect(() => persistKnownAgents(knownAgents), [knownAgents]);
   useEffect(() => persistOpacity(opacity), [opacity]);
   useEffect(() => persistFlip(flip), [flip]);
@@ -111,6 +139,21 @@ export default function App() {
   useEffect(() => persistAutoCheckUpdate(autoCheckUpdate), [autoCheckUpdate]);
   const live = useLiveSessions();
   const quota = useQuotaHud(quotaHud, live.sessions);
+  const decor = computeDeskDecor({ enabled: deskDecor, hour: decorHour,
+    totalTokens: Math.max(milestoneTokens, quota.report?.totalTokens ?? 0, live.sessions.reduce((sum, session) => sum + (session.totalTokens ?? session.tokensTotal ?? 0), 0)),
+    toolCalls: live.sessions.reduce((sum, session) => sum + (session.toolCalls ?? 0), 0),
+    activeSeconds: live.sessions.reduce((sum, session) => sum + session.activeSeconds, 0),
+  });
+  useEffect(() => {
+    if (!banterEnabled || quotaHud || !isTauri()) return;
+    let disposed = false;
+    const refresh = () => { void invoke<TokenUsageReport>("get_token_usage", { range: "today" }).then((report) => {
+      if (!disposed && Number.isFinite(report?.estimatedCostUsd)) setFallbackTodayCost(report.estimatedCostUsd);
+    }).catch(() => {}); };
+    refresh();
+    const timer = window.setInterval(refresh, 45_000);
+    return () => { disposed = true; window.clearInterval(timer); };
+  }, [banterEnabled, quotaHud]);
   useEffect(() => { setKnownAgents((current) => mergeKnownAgents(current, live.sessions.map(sessionAgent))); }, [live.sessions]);
   useEffect(() => {
     if (!isTauri()) return;
@@ -120,7 +163,7 @@ export default function App() {
     }).catch(() => { /* Live discovery still works if installed-tool discovery is unavailable. */ });
     return () => { disposed = true; };
   }, []);
-  const cats = liveCats(live.sessions, live.info?.port, language, character, knownAgents, {}, { mergeSameAgent, activeOnly, maxCats }).map((cat) => {
+  const cats = liveCats(live.sessions, live.info?.port, language, character, knownAgents, {}, { mergeSameAgent, activeOnly, maxCats, includeChatApps }).map((cat) => {
     const key = cat.agentKey ?? getAgentKey(cat.session);
     const savedSkin = getSlotAppearance(knownAgents, key, cat.agentSlot ?? 1).skin;
     return { ...cat, skin: savedSkin ?? skin };
@@ -133,6 +176,20 @@ export default function App() {
   const [activeId, setActiveId] = useState("bosscat-idle");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  const [quickMenu, setQuickMenu] = useState<string | null>(null);
+  const closeQuickMenu = useCallback(() => setQuickMenu(null), []);
+  useEffect(() => {
+    if (quickMenu && !cats.some((cat) => cat.session.id === quickMenu)) setQuickMenu(null);
+  }, [quickMenu, cats.map((cat) => cat.session.id).join(":")]);
+  useEffect(() => {
+    const enabled = hoverFade && !settingsOpen && !reportOpen && !quickMenu;
+    if (!enabled) setHoverFaded(false);
+    if (!isTauri()) return;
+    let disposed = false;
+    void invoke<boolean>("set_hover_fade", { enabled: Boolean(enabled) }).catch(() => {});
+    const cleanup = listen<boolean>("hover-fade-changed", (event) => { if (!disposed) setHoverFaded(enabled && Boolean(event.payload)); }).catch(() => {});
+    return () => { disposed = true; void cleanup.then((unlisten) => unlisten?.()); };
+  }, [hoverFade, settingsOpen, reportOpen, quickMenu]);
   const sideDock = dock === "left" || dock === "right";
   // Leave a usable scrolling drawer when a large pet nearly fills a short monitor.
   const panelSpace = (settingsOpen || reportOpen) && !sideDock ? Math.min(260, workAreaHeight * 0.55) + 12 : 0;
@@ -145,6 +202,9 @@ export default function App() {
   const app = useRef<HTMLElement>(null);
   const desk = useRef<HTMLDivElement>(null);
   const shellDrag = useRef<{ pointerId: number; x: number; y: number } | null>(null);
+  const theaterStates = useRef(new Map<string, AgentSession["state"]>());
+  const lastTheaterAt = useRef(-Infinity);
+  const highestSpendWarned = useRef(0);
   const previousStates = useRef(new Map<string, AgentSession["state"]>());
   const notificationStates = useRef(new Map<string, AgentSession["state"]>());
   const initializedRef = useRef(false);
@@ -190,7 +250,7 @@ export default function App() {
     : cats;
   const banterKey = JSON.stringify(cats.map(({ session, character }) => [session.id, session.state, character]));
   const waitingKey = JSON.stringify(cats.map(({ session }) => [session.id, session.state === "waiting"]));
-  useInteractiveRegions(app, dock, [cats.length, renderedScale, settingsOpen, reportOpen, pomodoro.running, Boolean(toast), waitingKey, justUpdated, availableUpdate?.latestVersion, layoutRows, maxCats, activeOnly]);
+  useInteractiveRegions(app, dock, [cats.length, renderedScale, settingsOpen, reportOpen, pomodoro.running, Boolean(toast), waitingKey, justUpdated, availableUpdate?.latestVersion, hoverFaded, quickMenu, layoutRows, maxCats, activeOnly], hoverFade);
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -214,7 +274,7 @@ export default function App() {
 
   const applyGhostMode = useCallback((enabled: boolean) => {
     setGhostMode(enabled);
-    if (enabled) { setSettingsOpen(false); setReportOpen(false); notify(t.ghostModeOn); }
+    if (enabled) { setQuickMenu(null); setSettingsOpen(false); setReportOpen(false); notify(t.ghostModeOn); }
   }, [notify, t]);
 
   useEffect(() => {
@@ -254,6 +314,27 @@ export default function App() {
     const timer = window.setInterval(() => speak(true), 24000);
     return () => window.clearInterval(timer);
   }, [banterKey, banterEnabled, language]);
+
+  useEffect(() => {
+    const sessions = cats.map((cat) => cat.session);
+    const now = Date.now();
+    const reaction = pickCrewTheaterReaction(sessions, theaterStates.current, language, Math.floor(now / 1000));
+    theaterStates.current = new Map(sessions.map((session) => [session.id, session.state]));
+    if (!banterEnabled || !reaction || now - lastTheaterAt.current < 20_000) return;
+    const current = reactionsRef.current[reaction.sessionId];
+    if (current?.pet && current.until > now) return;
+    lastTheaterAt.current = now;
+    setReactions((current) => ({ ...current, [reaction.sessionId]: { text: reaction.text, until: now + 6500 } }));
+  }, [banterKey, banterEnabled, language]);
+  const todayCost = quota.report?.estimatedCostUsd ?? fallbackTodayCost;
+  useEffect(() => {
+    if (!banterEnabled) return;
+    const line = pickSpendMilestoneLine(todayCost, highestSpendWarned.current, language);
+    if (!line) return;
+    highestSpendWarned.current = line.milestone;
+    const target = cats.find((cat) => cat.session.state !== "waiting") ?? cats[0];
+    setReactions((current) => ({ ...current, [target.session.id]: { text: line.text, until: Date.now() + 7000 } }));
+  }, [todayCost, banterEnabled, language]);
 
   useEffect(() => {
     const expiry = Math.min(...Object.values(reactions).map((reaction) => reaction.until));
@@ -366,8 +447,8 @@ export default function App() {
     };
     refreshMonitor();
     for (const [event, action] of [
-      ["open-settings", () => { setReportOpen(false); setSettingsOpen(true); }],
-      ["open-boss-report", () => { setSettingsOpen(false); setReportOpen(true); }],
+      ["open-settings", () => { setQuickMenu(null); setReportOpen(false); setSettingsOpen(true); }],
+      ["open-boss-report", () => { setQuickMenu(null); setSettingsOpen(false); setReportOpen(true); }],
       ["tauri://move", refreshMonitor],
       ["tauri://scale-change", refreshMonitor],
     ] as const) {
@@ -544,7 +625,7 @@ export default function App() {
   }
 
   return <main ref={app} style={{ "--grid-cols": String(grid.cols), "--canvas-width": `${Math.round(deskCanvasSize(dock).width * renderedScale)}px`, "--compact-height": `${compactWindowSize(renderedScale, cats.length, dock, layoutRows).height}px` } as CSSProperties} className={`boss-app dock-${dock}${layoutRows === "multi" && cats.length >= 3 ? " rows-multi" : ""}${settingsOpen || reportOpen ? " panel-open" : ""}`}>
-    <div className="desk-shell" style={{ opacity }} ref={desk} onContextMenu={(event) => { event.preventDefault(); setReportOpen(false); setSettingsOpen((current) => !current); }} onPointerDown={(event) => {
+    <div className={`desk-shell${hoverFaded && hoverFade && !settingsOpen && !reportOpen && !quickMenu ? " is-hover-faded" : ""}`} style={{ opacity }} ref={desk} onContextMenu={(event) => { event.preventDefault(); setQuickMenu(null); setReportOpen(false); setSettingsOpen((current) => !current); }} onPointerDown={(event) => {
       if (event.button !== 0 || (event.target as Element).closest(".cat-canvas-wrap, button")) return;
       clearDomSelection();
       if (!isTauri()) return;
@@ -560,16 +641,21 @@ export default function App() {
       void getCurrentWindow().startDragging().then(settleDockAfterDrag).catch((error: unknown) => notify(`${t.windowFailed}: ${String(error)}`));
     }} onPointerUp={() => { shellDrag.current = null; }} onPointerCancel={() => { shellDrag.current = null; }} onLostPointerCapture={() => { shellDrag.current = null; }}>
       <nav className="mini-toolbar" aria-label={t.controls}>
-        <button type="button" className="mini-toolbar-trigger" aria-label={t.settings} aria-pressed={settingsOpen} title={t.settings} onClick={() => { setReportOpen(false); setSettingsOpen((current) => !current); }}>⚙</button>
+        <button type="button" className="mini-toolbar-trigger" aria-label={t.settings} aria-pressed={settingsOpen} title={t.settings} onClick={() => { setQuickMenu(null); setReportOpen(false); setSettingsOpen((current) => !current); }}>⚙</button>
       </nav>
-      <CatStage flip={flip} quotaBadges={quota.badges} language={language} live scale={renderedScale} dock={dock} cats={visualCats} reactions={reactions} onPet={petSession} idleDetail={live.sessions.length > 0 ? cats[0].session.detail : undefined} activeId={active.session.id} settingsOpen={settingsOpen} onDragStart={beginUserDrag} onDragEnd={settleDockAfterDrag} onSelect={setActiveId} onOpenSettings={(id) => { setActiveId(id); setReportOpen(false); setSettingsOpen(true); }} onFocusSession={(session) => void focusSession(session)} />
+      <CatStage decor={decor} onQuickMenu={(id) => { setActiveId(id); setSettingsOpen(false); setReportOpen(false); setQuickMenu((current) => current === id ? null : id); }} flip={flip} quotaBadges={quota.badges} language={language} live scale={renderedScale} dock={dock} cats={visualCats} reactions={reactions} onPet={petSession} idleDetail={live.sessions.length > 0 ? cats[0].session.detail : undefined} activeId={active.session.id} settingsOpen={settingsOpen} onDragStart={beginUserDrag} onDragEnd={settleDockAfterDrag} onSelect={(id) => { setQuickMenu(null); setActiveId(id); }} onOpenSettings={(id) => { setQuickMenu(null); setActiveId(id); setReportOpen(false); setSettingsOpen(true); }} onFocusSession={(session) => void focusSession(session)} />
       {pomodoro.running && <button type="button" className="pomodoro-pill" aria-label={t.pomodoro} title={t.pomodoroToggleTitle} onClick={pomodoro.togglePause}>☕ {pomodoro.formatted}{pomodoro.paused ? " ⏸" : ""}</button>}
       {(availableUpdate?.hasUpdate || (justUpdated && versionInfo)) && <button type="button" className={`desktop-update-button ${availableUpdate?.hasUpdate ? "has-update" : "just-updated"}`} title={(availableUpdate?.hasUpdate ? t.desktopUpdateTitle : t.desktopUpdatedTitle).replace("{version}", availableUpdate?.hasUpdate ? availableUpdate.latestVersion : versionInfo!.currentVersion)} onClick={() => {
         if (availableUpdate?.hasUpdate) void openUpdate();
-        else { setJustUpdated(false); setReportOpen(false); setSettingsOpen(true); }
+        else { setQuickMenu(null); setJustUpdated(false); setReportOpen(false); setSettingsOpen(true); }
       }}>{availableUpdate?.hasUpdate ? `↑ v${availableUpdate.latestVersion}` : `✨ v${versionInfo!.currentVersion}`}</button>}
+      {quickMenu && <QuickContextMenu language={language} activeOnly={activeOnly} hoverFade={hoverFade} pomodoroRunning={pomodoro.running} pomodoroFormatted={pomodoro.formatted}
+        canHideTarget={active.session.id !== "bosscat-idle" && live.sessions.some((session) => session.id === active.session.id)}
+        onNextCharacter={() => { const choices: CharacterId[] = [...CHARACTER_IDS, ...getCustomCharacters().map((entry) => entry.id)]; updateCharacter(choices[(choices.indexOf(active.character) + 1) % choices.length]); }}
+        onActiveOnly={() => setActiveOnly((current) => !current)} onHoverFade={() => setHoverFade((current) => !current)} onPomodoro={() => pomodoro.running ? pomodoro.togglePause() : pomodoro.start(25)}
+        onHide={() => toggleHidden(active.agentKey ?? getAgentKey(active.session))} onSettings={() => { setReportOpen(false); setSettingsOpen(true); }} onClose={closeQuickMenu} />}
     </div>
-    {settingsOpen && <SettingsPanel opacity={opacity} onOpacity={(value) => setOpacity(clampOpacity(value))} flip={flip} onFlip={() => setFlip((current) => !current)} pomodoro={pomodoro}
+    {settingsOpen && <SettingsPanel hoverFade={hoverFade} onHoverFade={setHoverFade} includeChatApps={includeChatApps} onIncludeChatApps={setIncludeChatApps} deskDecor={deskDecor} onDeskDecor={setDeskDecor} decor={decor} opacity={opacity} onOpacity={(value) => setOpacity(clampOpacity(value))} flip={flip} onFlip={() => setFlip((current) => !current)} pomodoro={pomodoro}
       versionInfo={versionInfo} availableUpdate={availableUpdate} checkingUpdate={checkingUpdate} onCheckUpdate={() => void checkUpdate()} onOpenUpdate={() => void openUpdate()} autoCheckUpdate={autoCheckUpdate} onAutoCheckUpdate={() => setAutoCheckUpdate((current) => !current)}
       quotaHud={quotaHud} onQuotaHud={() => setQuotaHud((current) => !current)} globalHotkeys={globalHotkeys} onGlobalHotkeys={() => setGlobalHotkeys((current) => !current)} notificationsEnabled={notificationsEnabled} onNotificationsEnabled={() => setNotificationsEnabled((current) => !current)} trayStatus={trayStatus} onTrayStatus={() => setTrayStatus((current) => !current)}
       onOpenReport={() => { setSettingsOpen(false); setReportOpen(true); }} language={language} scale={scale} dock={dock} onDock={updateDock} character={active.character} skin={active.skin} defaultSkin={skin} knownAgents={knownAgents} cats={cats} activeId={active.session.id} onSelect={setActiveId} sound={sound} pinned={alwaysOnTop} windowBusy={windowBusy} hookInfo={live.info} liveError={live.error}

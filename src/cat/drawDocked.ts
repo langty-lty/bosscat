@@ -1,3 +1,4 @@
+import { drawDeskOrnaments, type DeskDecorState } from "./deskDecor";
 import type { AgentSession, CharacterId, DockMode } from "../types/agent";
 import { waitingText, type Language } from "../i18n";
 import type { CatSkin } from "./skins";
@@ -13,11 +14,11 @@ export function dockAlertRect(dock: DockMode) {
   return dock === "bottom" ? { ...ALERT_RECT, y: ALERT_RECT.y + 22 } : ALERT_RECT;
 }
 
-export function drawDocked(ctx: CanvasRenderingContext2D, dock: DockMode, session: AgentSession, skin: CatSkin, time: number, animation: CatAnimation, reducedMotion: boolean, language: Language, character: CharacterId, pettedUntil = 0, banterText?: string, flip = false) {
+export function drawDocked(ctx: CanvasRenderingContext2D, dock: DockMode, session: AgentSession, skin: CatSkin, time: number, animation: CatAnimation, reducedMotion: boolean, language: Language, character: CharacterId, pettedUntil = 0, banterText?: string, flip = false, decor?: DeskDecorState) {
   if (dock === "free" || dock === "bottom") {
     ctx.save();
     if (dock === "bottom") ctx.translate(0, 22);
-    drawCat(ctx, session, skin, time, animation, reducedMotion, language, character, false, pettedUntil, banterText, flip);
+    drawCat(ctx, session, skin, time, animation, reducedMotion, language, character, false, pettedUntil, banterText, flip, decor);
     ctx.restore(); return;
   }
   const t = reducedMotion ? 0 : time;
@@ -56,14 +57,14 @@ export function drawDocked(ctx: CanvasRenderingContext2D, dock: DockMode, sessio
   // An opaque housing keeps resting keycaps visible even over a white title bar.
   ctx.save(); ctx.shadowColor = "#080c2055"; ctx.shadowBlur = 4; ctx.shadowOffsetY = 2;
   round(side ? 48 : 70, side ? 72 : 94, side ? 160 : 116, side ? 22 : 24, "#172036", 5);
-  ctx.shadowBlur = 0; ctx.shadowOffsetY = 0; ctx.strokeStyle = "#3b4b75"; ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.shadowBlur = 0; ctx.shadowOffsetY = 0; ctx.strokeStyle = decor?.goldKeyboard ? "#e8be6b" : "#3b4b75"; ctx.lineWidth = 1.5; ctx.stroke();
   for (let row = 0; row < 2; row++) for (let key = 0; key < (side ? 12 : 8); key++) {
     const lit = typing && Math.sin(t * 35 - key * 0.9 - row * 2) > 0.45;
     const x = (side ? 54 : 77) + key * (side ? 12.2 : 13);
     const y = (side ? 77 : 99) + row * 8 + (lit ? 1.5 : 0);
     const rgb = [accent, "#c1a2ff", "#ff9dc8"][(key + row) % 3];
     if (lit) { ctx.shadowColor = rgb; ctx.shadowBlur = 7; }
-    round(x, y, side ? 9 : 10, 5.5, lit ? "#effaff" : "#66799c", 1.5);
+    round(x, y, side ? 9 : 10, 5.5, lit ? "#effaff" : decor?.goldKeyboard ? "#d8b36b" : "#66799c", 1.5);
     ctx.shadowBlur = 0;
     round(x + 1, y + 4, side ? 7 : 8, 1, lit ? rgb : "#a0b3d0", 0.5);
   }
@@ -115,6 +116,13 @@ export function drawDocked(ctx: CanvasRenderingContext2D, dock: DockMode, sessio
     round(-1, -2, 3, 5, [accent, "#ff9dc8", "#ffd780", "#85f1ca"][i % 4], 1); ctx.restore();
   }
   ctx.restore();
+  if (decor) {
+    ctx.save();
+    // Compact edge poses retain the whole tiny ornament scene inside their canvas.
+    ctx.translate(side ? 0 : 22, side ? 22 : -25); ctx.scale(side ? 0.53 : 0.7, side ? 0.53 : 0.7);
+    drawDeskOrnaments(ctx, decor, t, accent);
+    ctx.restore();
+  }
   drawPetHearts(ctx, animation, side ? 81 : 128, side ? 96 : 55, 0.66);
   if (flip && !side) { ctx.restore(); ctx = original; }
   // Text and its matching DOM hit target stay upright on both side edges.
@@ -125,3 +133,6 @@ export function drawDocked(ctx: CanvasRenderingContext2D, dock: DockMode, sessio
     label(waitingText(session.waitingMessage, language), alert.x + alert.width / 2, alert.y + alert.height / 2, "#ffe2ea", side ? 10 : 12, alert.width - 12);
   } else if (banterText) drawBanterBubble(ctx, banterText, side ? { x: 8, y: 182, width: 146, height: 22 } : { x: 18, y: 120, width: 220, height: 22 });
 }
+
+// Custom PNG bodies share the same desk renderer and decor forwarding contract.
+export const drawCustomCharacterDocked = drawDocked;

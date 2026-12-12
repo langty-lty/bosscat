@@ -80,6 +80,8 @@ export interface AgentSession {
   toolName?: string;
   waitingMessage?: string;
   windowHint?: string;
+  source?: string;
+  totalTokens?: number;
   tokensTotal: number;
   linesChanged: number;
   toolCalls: number;
@@ -115,4 +117,11 @@ export interface HookConnectionInfo {
 
 export function clampIntensity(value: number): number {
   return Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
+}
+
+export interface HookInstallResult {
+  targetPath: string;
+  backupPath?: string | null;
+  scriptPath?: string | null;
+  port: number;
 }

@@ -1,3 +1,4 @@
+import { getInitialHoverFade, persistHoverFade, getInitialIncludeChatApps, persistIncludeChatApps, getInitialDeskDecor, persistDeskDecor } from "./preferences";
 import { clampOpacity, getInitialOpacity, persistOpacity, getInitialFlip, persistFlip, getInitialQuotaHud, persistQuotaHud, getInitialGlobalHotkeys, persistGlobalHotkeys, getInitialNotificationsEnabled, persistNotificationsEnabled, getInitialTrayStatus, persistTrayStatus } from "./preferences";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { clampScale, compactWindowSize, deskCanvasSize, getInitialDock, persistDock, getInitialPalette, getInitialKnownAgents, getInitialScale, persistPalette, persistKnownAgents, persistScale, screenFitScale, defaultCharacterForProvider, getAgentKey, isAgentHidden, mergeKnownAgents, sessionAgent, setAgentHidden } from "./preferences";
@@ -410,6 +411,9 @@ describe("v0.6 desktop preferences", () => {
   });
   it.each([
     ["flip", getInitialFlip, persistFlip, false],
+    ["hoverFade", getInitialHoverFade, persistHoverFade, false],
+    ["includeChatApps", getInitialIncludeChatApps, persistIncludeChatApps, false],
+    ["deskDecor", getInitialDeskDecor, persistDeskDecor, true],
     ["quotaHud", getInitialQuotaHud, persistQuotaHud, true],
     ["globalHotkeys", getInitialGlobalHotkeys, persistGlobalHotkeys, true],
     ["notifications", getInitialNotificationsEnabled, persistNotificationsEnabled, true],

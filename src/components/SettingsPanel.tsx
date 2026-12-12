@@ -1,9 +1,10 @@
+import { computeDeskDecor, type DeskDecorState } from "../cat/deskDecor";
 import { useEffect, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { POMODORO_PRESETS, type usePomodoro } from "../hooks/usePomodoro";
 import { SKIN_IDS } from "../cat/skins";
 import { getCharacterSkin } from "../cat/characters";
-import { DOCK_MODES, type DockMode, MASCOT_CHARACTER_IDS, AI_GIRL_CHARACTER_IDS, normalizeProvider, type CatSkinId, type CharacterId, type HookConnectionInfo, type AppVersionInfo, type UpdateCheckResult } from "../types/agent";
+import { DOCK_MODES, type DockMode, MASCOT_CHARACTER_IDS, AI_GIRL_CHARACTER_IDS, normalizeProvider, type CatSkinId, type CharacterId, type HookConnectionInfo, type HookInstallResult, type AppVersionInfo, type UpdateCheckResult } from "../types/agent";
 import { translations, type Language } from "../i18n";
 import { resolveOfficialAttribution } from "../attribution";
 import { getAgentKey, getSlotAppearance, LAYOUT_ROW_MODES, MAX_CATS_OPTIONS, MAX_DESK_CATS, mergeKnownAgents, removeSlotAppearance, setSlotAppearance, type KnownAgentRegistry, type LayoutRows, type MaxCats } from "../preferences";
@@ -11,6 +12,9 @@ import type { DemoCat } from "../demo/scenarios";
 import { characterPackFilename, serializeCharacterPack, importCharacterPackJson, type CustomCharacter, characterPalettes, deleteCustomCharacter, fallbackCustomReferences, getCustomCharacters, isCustomCharacterId, MAX_CUSTOM_CHARACTERS, prepareCustomPngDataUrl, saveCustomCharacter } from "../cat/customCharacters";
 
 interface Props {
+  hoverFade?: boolean; onHoverFade?: (enabled: boolean) => void;
+  includeChatApps?: boolean; onIncludeChatApps?: (enabled: boolean) => void;
+  deskDecor?: boolean; onDeskDecor?: (enabled: boolean) => void; decor?: DeskDecorState;
   versionInfo?: AppVersionInfo | null; availableUpdate?: UpdateCheckResult | null; checkingUpdate?: boolean;
   onCheckUpdate?: () => void; onOpenUpdate?: () => void;
   autoCheckUpdate?: boolean; onAutoCheckUpdate?: () => void;
@@ -38,6 +42,8 @@ export function SettingsPanel(props: Props) {
   const t = translations[props.language];
   const zh = props.language === "zh-CN";
   const attribution = resolveOfficialAttribution(props.versionInfo);
+  const installingHook = useRef(false);
+  const decor = props.decor ?? computeDeskDecor({ enabled: props.deskDecor });
   const [tab, setTab] = useState<"cast" | "layout" | "ais" | "prefs">("cast");
   const tabs = ["cast", "layout", "ais", "prefs"] as const;
   const activeGroup = isCustomCharacterId(props.character) ? "custom" : MASCOT_CHARACTER_IDS.some((id) => id === props.character) ? "mascots" : "girls";
@@ -50,6 +56,7 @@ export function SettingsPanel(props: Props) {
   const [uploads, setUploads] = useState<Partial<Record<"idleImage" | "codingImage" | "codingAltImage" | "alertImage", File>>>({});
   const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState("");
+  const [hookInstalling, setHookInstalling] = useState(false);
   const online = new Set([...(props.onlineAgentKeys ?? []), ...Object.keys(props.onlineAgentCounts ?? {}).filter((key) => props.onlineAgentCounts![key] > 0)]);
   const agents = Object.values(props.knownAgents).sort((a, b) => Number(online.has(b.key)) - Number(online.has(a.key)) || a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
   const hiddenCount = agents.filter((agent) => agent.hidden).length;
@@ -63,6 +70,14 @@ export function SettingsPanel(props: Props) {
     panel.current?.focus();
     return () => { if (previous instanceof HTMLElement && previous.isConnected) previous.focus(); };
   }, []);
+  async function installHooks(command: "install_claude_hooks" | "install_codex_notify") {
+    if (installingHook.current) return;
+    if (!isTauri()) { props.onNotify(t.controlsDesktop); return; }
+    installingHook.current = true; setHookInstalling(true);
+    try { const result = await invoke<HookInstallResult>(command); props.onNotify(`${t.hookConfigured}: ${result.targetPath}`); }
+    catch (error) { props.onNotify(`${t.hookConfigureFailed}: ${String(error)}`); }
+    finally { installingHook.current = false; setHookInstalling(false); }
+  }
   async function copy(value: string, label: string) {
     try { await navigator.clipboard.writeText(value); props.onNotify(`${t.copied}: ${label}`); }
     catch { props.onNotify(t.clipboardUnavailable); }
@@ -167,6 +182,9 @@ export function SettingsPanel(props: Props) {
         <div><label>{t.maxCats}</label><div className="max-cats-pills" role="group" aria-label={t.maxCats}>{MAX_CATS_OPTIONS.map((count) => <button key={count} aria-pressed={(props.maxCats ?? MAX_DESK_CATS) === count} onClick={() => props.onMaxCats?.(count)}>{count}{zh ? " 只" : ""}</button>)}</div></div>
       </div>
       <button type="button" className="flip-switch" role="switch" aria-checked={props.flip ?? false} onClick={props.onFlip}>{t.flip}<span aria-hidden="true">{props.flip ? "●" : "○"}</span></button>
+      <button type="button" className="hover-fade-switch" role="switch" aria-checked={props.hoverFade ?? false} title={t.hoverFadeTitle} onClick={() => props.onHoverFade?.(!props.hoverFade)}>{t.hoverFade}<span aria-hidden="true">{props.hoverFade ? "●" : "○"}</span></button>
+      <button type="button" className="desk-decor-switch" role="switch" aria-checked={props.deskDecor ?? true} onClick={() => props.onDeskDecor?.(!(props.deskDecor ?? true))}>{t.deskDecor}<span aria-hidden="true">{props.deskDecor ?? true ? "●" : "○"}</span></button>
+      <div className="decor-milestones" role="group" aria-label={t.decorMilestones}>{([["sprout", "🌱"], ["dualMonitor", "🖥️"], ["goldKeyboard", "⌨️"], ["luckyCat", "🐾"], ["nightShift", "🌙"]] as const).map(([key, icon]) => <span key={key} className={decor[key] ? "is-unlocked" : "is-locked"} title={`${decor[key] ? t.decorUnlocked : t.decorLocked}: ${t.decorRequirements[key]}`} aria-label={`${decor[key] ? t.decorUnlocked : t.decorLocked}: ${t.decorRequirements[key]}`}>{icon}</span>)}</div>
       <div className="dock-control"><label>{zh ? "停靠位置" : "Dock"}</label><div className="dock-pills" role="group" aria-label={zh ? "停靠位置" : "Dock"}>{DOCK_MODES.map((mode, i) => <button key={mode} aria-pressed={(props.dock ?? "free") === mode} onClick={() => props.onDock?.(mode)}>{(zh ? ["自由", "贴底", "贴顶", "贴左", "贴右"] : ["Free", "Bottom", "Top", "Left", "Right"])[i]}</button>)}</div></div>
       <div className="pomodoro-controls" role="group" aria-label={t.pomodoro}><span>☕ {t.pomodoro}</span><div>{props.pomodoro?.running ? <><output>☕ {props.pomodoro.formatted}</output><button type="button" onClick={props.pomodoro.togglePause}>{props.pomodoro.paused ? t.resume : t.pause}</button><button type="button" onClick={props.pomodoro.reset}>{t.pomodoroReset}</button></> : POMODORO_PRESETS.map((minutes) => <button type="button" key={minutes} onClick={() => props.pomodoro?.start(minutes)}>{minutes}m</button>)}</div></div>
     </section>}
@@ -175,6 +193,7 @@ export function SettingsPanel(props: Props) {
       <div className="ai-filter-switches">
         <button className="merge-agent-switch" role="switch" aria-checked={Boolean(props.mergeSameAgent)} title={t.mergeSameAgentTitle} onClick={() => props.onMergeSameAgent?.(!props.mergeSameAgent)}>{t.mergeSameAgent}<span aria-hidden="true">{props.mergeSameAgent ? "●" : "○"}</span></button>
         <button className="active-only-switch" role="switch" aria-checked={Boolean(props.activeOnly)} title={t.activeOnlyTitle} onClick={() => props.onActiveOnly?.(!props.activeOnly)}>{t.activeOnly}<span aria-hidden="true">{props.activeOnly ? "●" : "○"}</span></button>
+        <button className="include-chat-switch" role="switch" aria-checked={props.includeChatApps ?? false} title={t.includeChatAppsTitle} onClick={() => props.onIncludeChatApps?.(!props.includeChatApps)}>{t.includeChatApps}<span aria-hidden="true">{props.includeChatApps ? "●" : "○"}</span></button>
       </div>
         <div className="provider-cast">{agents.map((agent) => {
           const slots = slotOptions.filter((slot) => Object.hasOwn(agent.slots ?? {}, String(slot)) || (props.onlineAgentCounts?.[agent.key] ?? 0) >= slot);
@@ -234,6 +253,8 @@ export function SettingsPanel(props: Props) {
         {props.hookInfo?.running ? <>
           <code>{props.hookInfo.eventUrl}</code>
           <div className="connect-actions">
+            <button type="button" className="hook-auto-config" title={hookInstalling ? t.hookConfiguring : undefined} disabled={hookInstalling} aria-busy={hookInstalling} onClick={() => void installHooks("install_claude_hooks")}>{t.autoConfigureClaude}</button>
+            <button type="button" className="hook-auto-config" title={hookInstalling ? t.hookConfiguring : undefined} disabled={hookInstalling} aria-busy={hookInstalling} onClick={() => void installHooks("install_codex_notify")}>{t.autoConfigureCodex}</button>
             <button onClick={() => void copy(props.hookInfo!.claudeHookSnippet, t.copyClaude)}>{t.copyClaude}</button>
             {props.hookInfo.codexNotifySnippet?.trim() && <button onClick={() => void copy(props.hookInfo!.codexNotifySnippet!, t.copyCodexNotify)}>{t.copyCodexNotify}</button>}
             <button onClick={() => void copy(props.hookInfo!.powershellTestCommand, t.copyPowerShell)}>{t.copyPowerShell}</button>

@@ -1,3 +1,4 @@
+import { computeDeskDecor } from "../cat/deskDecor";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { SettingsPanel } from "./SettingsPanel";
@@ -451,7 +452,7 @@ describe("layout, activity and Codex Notify controls", () => {
     const onActiveOnly = vi.fn();
     const { props, render } = panel({ language, onActiveOnly }, "ais");
     const switches = byClass(render(), "ai-filter-switches").props.children;
-    expect(switches.map((button: any) => button.props.role)).toEqual(["switch", "switch"]);
+    expect(switches.map((button: any) => button.props.role)).toEqual(["switch", "switch", "switch"]);
     let toggle = byClass(render(), "active-only-switch");
     expect(toggle.props.title).toBe(translations[language].activeOnlyTitle);
     expect(toggle.props.children[0]).toBe(translations[language].activeOnly);
@@ -494,7 +495,7 @@ describe("layout, activity and Codex Notify controls", () => {
   it.each([undefined, "", "   "])("omits the Codex Notify action when the backend snippet is %s", (codexNotifySnippet) => {
     const { tree } = panel({ hookInfo: { ...info, codexNotifySnippet } }, "prefs");
     const actions = byClass(tree, "connect-actions").props.children.flat().filter(Boolean);
-    expect(actions).toHaveLength(3);
+    expect(actions).toHaveLength(5);
     expect(actions.some((node: any) => node.props.children === translations.en.copyCodexNotify)).toBe(false);
   });
   it("keeps the Notify config available when clipboard access fails", async () => {
@@ -608,5 +609,54 @@ describe("desktop additions", () => {
     byLabel(render(), "Import skin pack").props.onChange({ currentTarget: input });
     await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
     expect(find(render(), (node) => node.props?.role === "alert").props.children).toContain("Invalid skin pack"); expect(props.onCharacter).not.toHaveBeenCalled();
+  });
+});
+
+
+describe("v0.7 switches and hook installer", () => {
+  const info = { port: 19284, running: true, eventUrl: "http://127.0.0.1:19284/events", claudeHookUrl: "/claude", codexHookUrl: "/codex", claudeHookSnippet: "claude hook", powershellTestCommand: "powershell test", curlTestCommand: "curl test" };
+  it.each(["en", "zh-CN"] as const)("toggles fade, ornaments and chat clients with localized milestones in %s", (language) => {
+    const onHoverFade = vi.fn(), onDeskDecor = vi.fn(), onIncludeChatApps = vi.fn();
+    const { tree } = panel({ language, onHoverFade, onDeskDecor, decor: computeDeskDecor({ hour: 23, totalTokens: 1_000_000 }) }, "layout");
+    const hover = byClass(tree, "hover-fade-switch"), decor = byClass(tree, "desk-decor-switch");
+    expect(hover.props["aria-checked"]).toBe(false); hover.props.onClick(); expect(onHoverFade).toHaveBeenCalledWith(true);
+    expect(decor.props["aria-checked"]).toBe(true); decor.props.onClick(); expect(onDeskDecor).toHaveBeenCalledWith(false);
+    const milestones = byClass(tree, "decor-milestones").props.children;
+    expect(milestones.map((badge: any) => badge.props.className)).toEqual(["is-unlocked", "is-unlocked", "is-locked", "is-locked", "is-unlocked"]);
+    expect(milestones.every((badge: any) => badge.props.title && badge.props["aria-label"] === badge.props.title)).toBe(true);
+    hooks.slots = []; hooks.index = 0;
+    const ais = panel({ language, onIncludeChatApps }, "ais").tree;
+    const chat = byClass(ais, "include-chat-switch"); expect(chat.props["aria-checked"]).toBe(false); chat.props.onClick(); expect(onIncludeChatApps).toHaveBeenCalledWith(true);
+    expect(chat.props.children[0]).toBe(translations[language].includeChatApps);
+  });
+  it.each(["en", "zh-CN"] as const)("installs Claude and Codex with a shared loading guard and result path in %s", async (language) => {
+    vi.mocked(isTauri).mockReturnValue(true);
+    let resolve!: (value: any) => void;
+    vi.mocked(invoke).mockReturnValueOnce(new Promise((done) => { resolve = done; }));
+    const { props, tree, render } = panel({ language, hookInfo: info }, "prefs");
+    const actions = byClass(tree, "connect-actions").props.children;
+    actions[0].props.onClick(); actions[0].props.onClick(); actions[1].props.onClick();
+    expect(invoke).toHaveBeenCalledExactlyOnceWith("install_claude_hooks");
+    expect(byClass(render(), "connect-actions").props.children.slice(0, 2).every((button: any) => button.props.disabled)).toBe(true);
+    resolve({ targetPath: "/Users/me/.claude/settings.json", backupPath: "/backup", port: 19284 }); await Promise.resolve(); await Promise.resolve();
+    expect(props.onNotify).toHaveBeenCalledWith(`${translations[language].hookConfigured}: /Users/me/.claude/settings.json`);
+    vi.mocked(invoke).mockResolvedValueOnce({ targetPath: "/Users/me/.codex/config.toml", port: 19284 });
+    byClass(render(), "connect-actions").props.children[1].props.onClick(); await Promise.resolve();
+    expect(invoke).toHaveBeenCalledWith("install_codex_notify");
+    expect(props.onNotify).toHaveBeenCalledWith(`${translations[language].hookConfigured}: /Users/me/.codex/config.toml`);
+  });
+  it("reports installer failures, clears loading, and supports a retry", async () => {
+    vi.mocked(isTauri).mockReturnValue(true); vi.mocked(invoke).mockRejectedValueOnce(Error("permission denied"));
+    const { tree, render, props } = panel({ hookInfo: info }, "prefs");
+    byClass(tree, "connect-actions").props.children[0].props.onClick(); await Promise.resolve();
+    expect(props.onNotify).toHaveBeenCalledWith("Configuration failed: Error: permission denied");
+    expect(byClass(render(), "connect-actions").props.children[0].props.disabled).toBe(false);
+    vi.mocked(invoke).mockResolvedValueOnce({ targetPath: "/fixed", port: 19284 });
+    byClass(render(), "connect-actions").props.children[0].props.onClick(); await Promise.resolve();
+    expect(props.onNotify).toHaveBeenCalledWith("Hooks configured: /fixed");
+  });
+  it("keeps unavailable hook servers free of install buttons", () => {
+    const { tree } = panel({ hookInfo: { ...info, running: false } }, "prefs");
+    expect(nodes(tree).some((node) => node.props?.className === "hook-auto-config")).toBe(false);
   });
 });

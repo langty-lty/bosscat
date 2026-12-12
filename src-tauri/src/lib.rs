@@ -1,5 +1,6 @@
 mod autostart;
 mod focus;
+mod hook_install;
 mod hotkey;
 mod input_pulse;
 mod notify_os;
@@ -29,6 +30,9 @@ struct AppState {
     follow_keyboard: Arc<AtomicBool>,
     ghost_mode: Arc<AtomicBool>,
     interactive_regions: Arc<Mutex<Vec<passthrough::InteractiveRegion>>>,
+    control_regions: Arc<Mutex<Vec<passthrough::InteractiveRegion>>>,
+    hover_fade: Arc<AtomicBool>,
+    hover_faded: Arc<AtomicBool>,
     cursor_events_ignored: AtomicBool,
     ghost_menu: MenuItem<tauri::Wry>,
     tray: Mutex<Option<tauri::tray::TrayIcon<tauri::Wry>>>,
@@ -193,6 +197,27 @@ fn get_detected_agents() -> Vec<watcher::DetectedAgent> {
 }
 
 #[tauri::command]
+fn set_include_chat_apps(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+    enabled: bool,
+) -> Result<bool, String> {
+    presence::set_include_chat_apps(enabled);
+    // Synchronize immediately instead of waiting for the next watcher scan.
+    let changed = {
+        let mut hub = state.hub.lock().map_err(|_| "Session hub unavailable")?;
+        let before = hub.list();
+        hub.sync_presence(presence::scan_open_agents(), state::now_ms());
+        before != hub.list()
+    };
+    if changed {
+        let _ = app.emit("sessions-updated", ());
+    }
+    state.refresh_tray()?;
+    Ok(enabled)
+}
+
+#[tauri::command]
 fn get_daily_stats(state: tauri::State<'_, AppState>) -> Result<state::DailyBossStats, String> {
     let mut hub = state.hub.lock().map_err(|_| "Session hub unavailable")?;
     hub.tick(state::now_ms());
@@ -209,6 +234,40 @@ async fn get_token_usage(range: Option<String>) -> Result<usage::TokenUsageRepor
 #[tauri::command]
 fn get_hook_info(state: tauri::State<'_, AppState>) -> state::HookConnectionInfo {
     state.info.clone()
+}
+
+fn hook_install_home() -> Result<std::path::PathBuf, String> {
+    #[cfg(windows)]
+    let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME"));
+    #[cfg(not(windows))]
+    let home = std::env::var_os("HOME");
+    home.filter(|path| !path.is_empty())
+        .map(std::path::PathBuf::from)
+        .ok_or_else(|| "User home directory unavailable.".into())
+}
+
+#[tauri::command]
+fn install_claude_hooks(
+    state: tauri::State<'_, AppState>,
+) -> Result<hook_install::HookInstallResult, String> {
+    let port = if state.info.running {
+        state.info.port
+    } else {
+        0
+    };
+    hook_install::install_claude_hooks_in_home(&hook_install_home()?, port)
+}
+
+#[tauri::command]
+fn install_codex_notify(
+    state: tauri::State<'_, AppState>,
+) -> Result<hook_install::HookInstallResult, String> {
+    let port = if state.info.running {
+        state.info.port
+    } else {
+        0
+    };
+    hook_install::install_codex_notify_in_home(&hook_install_home()?, port)
 }
 
 #[tauri::command]
@@ -375,12 +434,32 @@ fn get_ghost_mode(state: tauri::State<'_, AppState>) -> bool {
 fn set_interactive_regions(
     state: tauri::State<'_, AppState>,
     regions: Vec<passthrough::InteractiveRegion>,
+    control_regions: Option<Vec<passthrough::InteractiveRegion>>,
 ) -> Result<(), String> {
-    *state
+    let mut interactive = state
         .interactive_regions
         .lock()
-        .map_err(|_| "Interactive regions unavailable")? = passthrough::sanitize_regions(regions);
+        .map_err(|_| "Interactive regions unavailable")?;
+    let mut controls = state
+        .control_regions
+        .lock()
+        .map_err(|_| "Control regions unavailable")?;
+    *interactive = passthrough::sanitize_regions(regions);
+    *controls = passthrough::sanitize_regions(control_regions.unwrap_or_default());
     Ok(())
+}
+
+#[tauri::command]
+fn set_hover_fade(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+    enabled: bool,
+) -> Result<bool, String> {
+    state.hover_fade.store(enabled, Ordering::Relaxed);
+    if !enabled && state.hover_faded.swap(false, Ordering::Relaxed) {
+        let _ = app.emit("hover-fade-changed", false);
+    }
+    Ok(enabled)
 }
 
 #[tauri::command]
@@ -649,6 +728,8 @@ pub fn run() {
             set_tray_status,
             send_system_notification,
             set_interactive_regions,
+            set_hover_fade,
+            set_include_chat_apps,
             set_click_through,
             set_always_on_top,
             set_window_size,
@@ -660,6 +741,8 @@ pub fn run() {
             get_daily_stats,
             get_token_usage,
             get_hook_info,
+            install_claude_hooks,
+            install_codex_notify,
             report::save_report_png,
             report::save_character_pack,
             focus_session_window
@@ -745,6 +828,9 @@ pub fn run() {
                 follow_keyboard,
                 ghost_mode,
                 interactive_regions,
+                control_regions: Arc::new(Mutex::new(Vec::new())),
+                hover_fade: Arc::new(AtomicBool::new(false)),
+                hover_faded: Arc::new(AtomicBool::new(false)),
                 cursor_events_ignored: AtomicBool::new(false),
                 ghost_menu: ghost.clone(),
                 tray: Mutex::new(None),

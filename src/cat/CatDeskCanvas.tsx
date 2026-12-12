@@ -1,3 +1,4 @@
+import type { DeskDecorState } from "./deskDecor";
 import { useEffect, useRef } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -7,24 +8,24 @@ import { soundEngine } from "../audio/soundEngine";
 import { getCharacterSkin } from "./characters";
 import { updateParticles, type CatAnimation } from "./drawCat";
 import { deskCanvasSize } from "../preferences";
-import { drawDocked, dockAlertRect } from "./drawDocked";
-import { characterName, characterPalettes, drawCustomCharacterDocked, isCustomCharacterId } from "./customCharacters";
+import { drawDocked, drawCustomCharacterDocked, dockAlertRect } from "./drawDocked";
+import { characterName, characterPalettes, isCustomCharacterId } from "./customCharacters";
 
-interface Props { session: AgentSession; skin: CatSkinId; character: CharacterId; language: Language; scale?: number; dock?: DockMode; pettedUntil?: number; banterText?: string; flip?: boolean; onPet?: (session: AgentSession) => void; onDragStart?: () => void; onDragEnd?: () => void; onFocusSession: (session: AgentSession) => void }
+interface Props { decor?: DeskDecorState; session: AgentSession; skin: CatSkinId; character: CharacterId; language: Language; scale?: number; dock?: DockMode; pettedUntil?: number; banterText?: string; flip?: boolean; onPet?: (session: AgentSession) => void; onDragStart?: () => void; onDragEnd?: () => void; onFocusSession: (session: AgentSession) => void }
 
 export function clearDomSelection() {
   try { window.getSelection?.()?.removeAllRanges?.(); }
   catch { /* Selection access can be unavailable while WebKit changes focus. */ }
 }
 
-export function CatDeskCanvas({ session, skin, character, language, scale = 1, dock = "free", pettedUntil = 0, banterText, flip = false, onPet, onDragStart, onDragEnd, onFocusSession }: Props) {
+export function CatDeskCanvas({ decor, session, skin, character, language, scale = 1, dock = "free", pettedUntil = 0, banterText, flip = false, onPet, onDragStart, onDragEnd, onFocusSession }: Props) {
   const t = translations[language];
   const { width: canvasWidth, height: canvasHeight } = deskCanvasSize(dock);
   const alert = dockAlertRect(dock);
   const canvas = useRef<HTMLCanvasElement>(null);
   const cancelPendingDrag = useRef<(() => void) | undefined>(undefined);
-  const current = useRef({ session, skin, character, language, scale, dock, pettedUntil, banterText, flip });
-  current.current = { session, skin, character, language, scale, dock, pettedUntil, banterText, flip };
+  const current = useRef({ session, skin, character, language, scale, dock, pettedUntil, banterText, flip, decor });
+  current.current = { session, skin, character, language, scale, dock, pettedUntil, banterText, flip, decor };
 
   useEffect(() => {
     const element = canvas.current;
@@ -49,7 +50,7 @@ export function CatDeskCanvas({ session, skin, character, language, scale = 1, d
       ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0); ctx.clearRect(0, 0, width / (dpr * scale), height / (dpr * scale));
       updateParticles(animation, active, now / 1000, dt, current.current.pettedUntil);
       const draw = isCustomCharacterId(current.current.character) ? drawCustomCharacterDocked : drawDocked;
-      draw(ctx, current.current.dock, active, getCharacterSkin(current.current.character, fur), now / 1000, animation, media.matches, current.current.language, current.current.character, current.current.pettedUntil, current.current.banterText, current.current.flip);
+      draw(ctx, current.current.dock, active, getCharacterSkin(current.current.character, fur), now / 1000, animation, media.matches, current.current.language, current.current.character, current.current.pettedUntil, current.current.banterText, current.current.flip, current.current.decor);
       if (active.state === "coding") soundEngine.tick(now, active.intensity);
     };
     frame = requestAnimationFrame(paint);
@@ -89,7 +90,7 @@ export function CatDeskCanvas({ session, skin, character, language, scale = 1, d
       onPet?.(session);
     }}>
       <canvas ref={canvas} className="cat-canvas" style={{ width: Math.round(canvasWidth * scale), height: Math.round(canvasHeight * scale) }} width={Math.round(canvasWidth * scale)} height={Math.round(canvasHeight * scale)} role="img" aria-label={`${session.name}, ${characterName(character, language)}, ${t.states[session.state]}, ${characterPalettes(character, language)[skin]} ${t.canvas}`} />
-      {session.state === "waiting" && <button className="alert-hit" aria-label={`${waitingText(session.waitingMessage, language)} ${t.focus}: ${session.name}`} style={{ left: alert.x * scale, top: alert.y * scale, width: alert.width * scale, height: alert.height * scale }} onClick={() => onFocusSession(session)} />}
+      {session.state === "waiting" && <button className="alert-hit" data-alert-label={waitingText(session.waitingMessage, language)} aria-label={`${waitingText(session.waitingMessage, language)} ${t.focus}: ${session.name}`} style={{ left: alert.x * scale, top: alert.y * scale, width: alert.width * scale, height: alert.height * scale }} onClick={() => onFocusSession(session)} />}
     </div>
   );
 }

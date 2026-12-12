@@ -1,6 +1,6 @@
 import { SKIN_IDS } from "../cat/skins";
 import { createCat, type DemoCat } from "../demo/scenarios";
-import { type AgentSession, type AgentState, type CharacterId } from "../types/agent";
+import { normalizeProvider, type AgentSession, type AgentState, type CharacterId } from "../types/agent";
 import { getAgentKey, getSlotAppearance, isAgentHidden, MAX_DESK_CATS, type KnownAgentRegistry } from "../preferences";
 import { translations, type Language } from "../i18n";
 
@@ -12,10 +12,12 @@ function compareUrgency(a: AgentSession, b: AgentSession): number {
   return sessionPriority(b.state) - sessionPriority(a.state) || b.updatedAt - a.updatedAt || a.id.localeCompare(b.id);
 }
 
-export function liveCats(sessions: AgentSession[], port?: number, language: Language = "en", character: CharacterId = "overtime-cat", knownAgents: KnownAgentRegistry = {}, overrides: Record<string, CharacterId> = {}, options?: { mergeSameAgent?: boolean; activeOnly?: boolean; maxCats?: number }): DemoCat[] {
+export interface LiveCatOptions { mergeSameAgent?: boolean; activeOnly?: boolean; maxCats?: number; includeChatApps?: boolean }
+
+export function liveCats(sessions: AgentSession[], port?: number, language: Language = "en", character: CharacterId = "overtime-cat", knownAgents: KnownAgentRegistry = {}, overrides: Record<string, CharacterId> = {}, options?: LiveCatOptions): DemoCat[] {
   const t = translations[language];
   const unhidden = sessions.filter((session) => !isAgentHidden(knownAgents, getAgentKey(session)));
-  let visible = unhidden.filter((session) => !options?.activeOnly || session.state !== "idle");
+  let visible = unhidden.filter((session) => (!options?.activeOnly || session.state !== "idle") && !(options?.includeChatApps === false && ["chatgpt", "doubao"].includes(normalizeProvider(session.provider)) && (session.source === "presence" || session.id.endsWith("-presence"))));
   if (options?.mergeSameAgent) {
     const representatives = new Map<string, AgentSession>();
     for (const session of visible) {

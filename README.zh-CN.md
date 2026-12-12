@@ -11,11 +11,37 @@
 </p>
 <p align="center"><a href="README.md">English</a> · <b>简体中文</b></p>
 
+<p align="center"><b>一键下载 · 无需配置开发环境</b></p>
+<p align="center">
+  <a href="https://github.com/langty-lty/bosscat/releases/latest"><img src="https://img.shields.io/badge/macOS-Universal_.dmg-111111?style=for-the-badge&logo=apple&logoColor=white" alt="下载 macOS 通用 .dmg：支持 Apple Silicon 与 Intel" /></a>
+  <a href="https://github.com/langty-lty/bosscat/releases/latest"><img src="https://img.shields.io/badge/Windows-.exe-0078d4?style=for-the-badge" alt="下载 Windows .exe：NSIS 安装程序" /></a>
+  <a href="https://github.com/langty-lty/bosscat/releases/latest"><img src="https://img.shields.io/badge/Linux-.AppImage_%2F_.deb-fcc624?style=for-the-badge&logo=linux&logoColor=black" alt="下载 Linux .AppImage 或 .deb" /></a>
+</p>
+
+**macOS 首次启动（未签名版本）：** 将 BossCat 拖入“应用程序”，若被 Gatekeeper 拦截，执行：
+
+```sh
+xattr -cr /Applications/BossCat.app
+```
+
+Windows SmartScreen 提示：点击 **更多信息 → 仍要运行**。
+
+![BossCat 桌面实机动态预览](docs/assets/demo-preview.gif)
+
 **KuroCat 是你敲键盘，猫跟着敲。BossCat 是 AI 干活，猫跟着忙。**
 
 你已经当老板了。猫咪战队负责思考、敲代码、跑工具、举旗求审批，任务结束还会举杯庆祝。你负责喝咖啡。
 
 BossCat 是一个透明、置顶的 AI 桌宠，陪你使用 Codex、Claude Code、Gemini、Cursor、T3 和自己的工具。不用注册，不要模型密钥，没有云端看板。让看不见的 AI 工作，变成看得见的猫爪。
+
+## v0.7.0 — 工位更清爽，猫咪更热闹
+
+- **悬停虚化穿透。** 在 **设置 → 布局** 按需开启：鼠标悬停角色时淡至约 **18% 不透明度**，点击直达底层代码或文字；外沿 **⚙** 按钮和审批提醒仍清晰、可点击。按住 **⌥ / Alt** 可临时恢复实体，拖动或与小猫互动。
+- **默认过滤纯聊天客户端 + ⚡ 一键自动配置 Hooks。** ChatGPT、Doubao（豆包）桌面聊天客户端默认不上桌，可在 **设置 → AI → 显示聊天客户端** 开启。**设置 → 设置（Prefs）→ 连接更多 AI** 可自动配置 `~/.claude/settings.json` 与 `~/.codex/config.toml`，自动生成 `.bosscat.bak` 备份，并为 Codex 安装独立的 `~/.bosscat/hooks/codex-notify.*` 辅助脚本。
+- **深夜加班台灯 + 工位养成小摆件。** 本地时间 **22:00 后**，工位自动点亮暖色加班灯；本机用量达到里程碑可解锁 **🌱 多肉幼苗、🖥️ 迷你副屏、⌨️ 金色定制键帽、🐾 招财猫摆件**，养成进度完全保留在本机。
+- **多角色联动小剧场 & 算力花费吐槽。** 多个 AI 并排工作时，完成或报错会触发点名同事的趣味互动；当日**估算花费**跨过里程碑，还会吐槽老板的钱包。费用只是估算，并非实际账单。
+- **轻量右键快捷胶囊。** 右键角色即可浮现 **换形象 / 仅干活 / 悬停穿透 / 25m 咖啡 / 隐藏此 AI / 更多设置…**，窗口无需变大；外沿 **⚙** 按钮仍可直接打开完整设置。
+- **公开多平台安装包。** 推送 `v*` 标签后，GitHub Actions 自动构建并公开发布 **macOS 通用 `.dmg`（Apple Silicon + Intel）**、**Windows `.exe`（NSIS）**、**Linux `.AppImage` / `.deb`**，前往 [GitHub Releases](https://github.com/langty-lty/bosscat/releases/latest) 即可下载。
 
 ## v0.6.0 — 咖啡续上，打扰少点
 
@@ -51,7 +77,7 @@ BossCat 是一个透明、置顶的 AI 桌宠，陪你使用 Codex、Claude Code
 - **Windows / macOS 原生陪伴。** 识别后台、最小化的工作窗口，macOS 也能发现其他空间中的窗口；点击真实会话名字或审批气泡，一键恢复并聚焦。开机自启分别采用 Windows 注册表 / macOS LaunchAgent，macOS 还支持全屏应用上方的辅助浮窗。同名终端 / 标签页可能无法区分；Linux 暂未实现原生聚焦。macOS 的窗口激活或跟随键盘节奏功能可能请求可选的**辅助功能 / 输入监控**权限，可在**系统设置 → 隐私与安全性**中开启；本地日志监听、Hook 和上述全局快捷键不依赖这些权限。
 - **每日老板战报 + 本地 Token 分析。** 导出 **1200 × 630** 中英双语 PNG，带多角色战队合影、老板等级、时长、工具、Token、提醒和平台占比；同一个弹窗还能查看本机**当日 / 7 天 / 30 天**的 Token 用量、缓存命中率、模型 / 平台排行与估算费用。真实数据、明确标注的样例都能看。
 - **全自动陪伴。** 最多八只角色跟随 AI 活动，可按需合并与过滤；没有可见会话时，一只安静的默认角色等你开工。狂敲、举旗、报错、撒花自动跟随 AI。空闲时还可跟随你的键盘节奏敲击：只统计按键节奏，绝不记录输入内容。
-- **自由调节尺寸。** 左键拖动角色或桌面移动，**5 px 防误拖阈值**减少误触。右键任意角色或点击最右侧外沿的小 **⚙** 按钮直接打开设置。用 **Ctrl / ⌘ + 滚轮** 或尺寸滑块在 **35%–160%** 间高清缩放，快捷档有迷你 55% / 小 75% / 中 100% / 大 130%。尺寸会记住，关闭面板或收工清理后窗口自动缩回。
+- **自由调节尺寸。** 左键拖动角色或桌面移动，**5 px 防误拖阈值**减少误触。右键角色打开**快捷胶囊**，点击**更多设置…**或最外沿的小 **⚙** 按钮打开完整设置。用 **Ctrl / ⌘ + 滚轮** 或尺寸滑块在 **35%–160%** 间高清缩放，快捷档有迷你 55% / 小 75% / 中 100% / 大 130%。尺寸会记住，关闭面板或收工清理后窗口自动缩回。
 - **小猫也懂分寸。** Windows 与 macOS 均以约 **60 Hz** 进行区域级智能鼠标穿透检测，空白处点击直达底层窗口；**设置 → 设置 → 鼠标穿透（Ghost Mode）** 则让整个窗口穿透，可从系统托盘 / 菜单栏恢复，或在启用全局快捷键后按 **⌥ + ⇧ + G**（macOS）/ **Alt + Shift + G**（Windows）恢复。双击摸摸头、弹出吐槽气泡，铭牌带**项目目录名徽标**，待审批与报错另有醒目高亮。
 - **隐私留在本机。** 监听、统计、PNG 全部本地处理。无遥测、无账号、无 API Key、不上传。晒不晒战报，由你决定。
 
@@ -70,7 +96,7 @@ npm run tauri dev
 
 只用浏览器预览界面：`npm run dev`（本地 AI 监听需要桌面版）。
 
-平时只显示角色和小小的名字 / 状态条。鼠标移上去在右侧外沿（贴右停靠时自动移至左侧）浮现小巧的 **⚙** 按钮，点一下直接打开 **设置**（设置标题栏和系统托盘菜单均可打开 **战报**），也可直接右键任意角色打开它的专属设置。四个标签页 **形象 / 布局 / AI / 设置** 分别放角色 / 皮肤包、尺寸 / 停靠 / 网格 / 不透明度 / 镜像 / 咖啡计时、会话筛选 / 槽位外观，以及音效 / 语言 / 置顶 / 自启 / 跟随键盘 / 鼠标穿透 / 快捷键 / 通知 / 托盘战况 / 额度 HUD 等偏好。音效默认关闭；还没接入 AI？打开 **战报 → 样例预览**，先看看完整战报。
+平时只显示角色和小小的名字 / 状态条。鼠标移上去在右侧外沿（贴右停靠时自动移至左侧）浮现小巧的 **⚙** 按钮，点一下直接打开 **设置**（设置标题栏和系统托盘菜单均可打开 **战报**），右键角色则打开无需扩窗的快捷胶囊。四个标签页 **形象 / 布局 / AI / 设置** 分别放角色 / 皮肤包、尺寸 / 停靠 / 网格 / 不透明度 / 镜像 / 咖啡计时 / 悬停穿透、会话筛选 / 聊天客户端开关 / 槽位外观，以及音效 / 语言 / 置顶 / 自启 / 跟随键盘 / 鼠标穿透 / 快捷键 / 通知 / 托盘战况 / 额度 HUD / Hook 接入等偏好。音效默认关闭；还没接入 AI？打开 **战报 → 样例预览**，先看看完整战报。
 
 ### Windows GNU 工具链
 
@@ -85,13 +111,13 @@ npm.cmd run tauri dev
 
 ## 接入你的 AI
 
-启动 BossCat，照常使用 Codex、Claude Code；监听每 1.2 秒扫描一次，启动时不会唤醒超过两分钟没写入的旧日志。Codex 的审批 / 输入请求会自动举旗。T3/Gemini 各保留一个估算活动角色，短暂停顿庆祝、安静后休息。需要明确的审批、错误、完成信号时，打开 **设置 → 设置 → 连接更多 AI (Hooks)**，复制带有**实际监听端口**的配置。
+启动 BossCat，照常使用 Codex、Claude Code；监听每 1.2 秒扫描一次，启动时不会唤醒超过两分钟没写入的旧日志。Codex 的审批 / 输入请求会自动举旗。T3/Gemini 各保留一个估算活动角色，短暂停顿庆祝、安静后休息。ChatGPT、Doubao 桌面聊天客户端默认过滤，可在 **设置 → AI → 显示聊天客户端** 开启。需要明确的审批、错误、完成信号时，打开 **设置 → 设置 → 连接更多 AI (Hooks)**，对 Claude Code 或 Codex 使用 **⚡ 一键自动配置**；已有配置自动生成 `.bosscat.bak` 备份，也可继续复制带有**实际监听端口**的手动配置。
 
 默认地址 `http://127.0.0.1:19283`。启动前设置 `BOSSCAT_PORT` 可指定端口；端口占用时自动选择空闲回环端口，请按 Connect 面板更新 Hook 与脚本。
 
 ### Claude Code
 
-把最小示例合并进 `~/.claude/settings.json`，保留已有 Hook。完整的等待、错误等事件配置可从 Connect 复制。[原生 HTTP Hook](https://code.claude.com/docs/en/hooks) 的 `onFailure: "continue"` 需要 Claude Code v2.1.295+，关闭桌宠也不打断工作。
+可在 Connect 面板一键配置 `~/.claude/settings.json`，并自动生成 `.bosscat.bak` 备份。手动接入时，把下列最小示例合并进去，保留已有 Hook。完整的等待、错误等事件配置可从 Connect 复制。[原生 HTTP Hook](https://code.claude.com/docs/en/hooks) 的 `onFailure: "continue"` 需要 Claude Code v2.1.295+，关闭桌宠也不打断工作。
 
 ```json
 {
@@ -106,7 +132,7 @@ Hook 只观察状态，不替你批准或拒绝工具。原生请求可能含私
 
 ### Codex
 
-在 **设置 → 设置 → 连接更多 AI (Hooks) → 复制 Codex Notify** 一键复制带**实际监听端口**的配置片段，再把脚本路径占位符替换为自己的项目绝对路径。也可按下列示例手动配置。
+在 **设置 → 设置 → 连接更多 AI (Hooks)** 使用 **⚡ 一键自动配置**，即可更新 `~/.codex/config.toml` 并自动生成 `.bosscat.bak` 备份。BossCat 会安装独立的 `~/.bosscat/hooks/codex-notify.*` 脚本，无需下载源码。仍可选择**复制 Codex Notify**或按下列示例手动接入，此时请替换为自己的项目绝对路径，并使用**实际监听端口**。
 
 Windows 用户在 `~/.codex/config.toml` 顶层加入 [notify 设置](https://developers.openai.com/codex/config-advanced/#notifications)，将脚本路径替换成自己的项目绝对路径：
 
@@ -199,7 +225,7 @@ cargo build --release --locked
 
 适配器自检：Windows 使用 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/codex-notify.test.ps1`；macOS/Linux 使用 `bash scripts/codex-notify.test.sh`。
 
-CI 在 Windows、macOS、Ubuntu 检查前端和 Rust 库，并分别在 Windows 检查 PowerShell 适配器、在 macOS/Linux 检查 Shell 适配器。`v*` 标签触发 Windows NSIS、macOS 通用 DMG/app、Linux DEB/AppImage 构建，上传至 **GitHub Release 草稿**。打标签前同步两个 npm 清单、Cargo.toml/Cargo.lock、tauri.conf.json 的版本。签名与公证需要维护者证书；未签名下载可能触发系统提示。
+CI 在 Windows、macOS、Ubuntu 检查前端和 Rust 库，并分别在 Windows 检查 PowerShell 适配器、在 macOS/Linux 检查 Shell 适配器。`v*` 标签触发 Windows NSIS `.exe`、macOS 通用 `.dmg`/app（Apple Silicon + Intel）、Linux `.deb`/`.AppImage` 构建，并**自动公开发布 GitHub Release**（`releaseDraft: false`）。各平台完成后分别上传，请确认三个任务均成功再公告。打标签前同步两个 npm 清单、Cargo.toml/Cargo.lock、tauri.conf.json 的版本；手动运行工作流时也必须指定已有的匹配版本标签。签名与公证需要维护者证书；未签名安装见顶部首次启动提示。
 
 欢迎贡献毛色、装扮、适配器或更好笑的猫梗。从 [CONTRIBUTING.md](CONTRIBUTING.md) 和[皮肤指南](docs/SKINS.md) 开始。
 

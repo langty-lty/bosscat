@@ -1,3 +1,4 @@
+import * as decorModule from "./deskDecor";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useEffect, type PointerEvent } from "react";
 import { isTauri } from "@tauri-apps/api/core";
@@ -205,5 +206,26 @@ describe("sharp scaled rendering", () => {
     expect(element.height).toBe(Math.round(280 * scale) * 2);
     expect(context.setTransform).toHaveBeenCalledWith(2 * scale, 0, 0, 2 * scale, 0, 0);
     if (typeof cleanup === "function") cleanup();
+  });
+});
+
+
+describe("animation decor forwarding", () => {
+  it.each(DOCK_MODES)("forwards decor and reduced motion in the %s animation loop", (dock) => {
+    const context = new Proxy({}, { get: (_, key) => key === "createLinearGradient" || key === "createRadialGradient" ? () => ({ addColorStop: vi.fn() }) : vi.fn() });
+    canvasRef.current = { width: 0, height: 0, getContext: () => context };
+    let paint: FrameRequestCallback = () => {};
+    vi.stubGlobal("window", { devicePixelRatio: 2, matchMedia: () => ({ matches: true }) });
+    vi.stubGlobal("document", { hidden: false });
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => { paint = callback; return 1; });
+    vi.stubGlobal("cancelAnimationFrame", vi.fn()); vi.stubGlobal("Path2D", class {});
+    const decor = decorModule.computeDeskDecor({ hour: 23, totalTokens: 50_000_000 });
+    const draw = vi.spyOn(decorModule, "drawDeskOrnaments");
+    const tree = CatDeskCanvas({ ...createCat("decor", "codex", "waiting"), language: "en", dock, decor, onFocusSession: vi.fn() });
+    const cleanup = vi.mocked(useEffect).mock.calls[0][0]();
+    paint(performance.now() + 150);
+    expect(draw).toHaveBeenCalledWith(expect.anything(), decor, 0, expect.any(String), ...(dock === "free" || dock === "bottom" ? [true] : []));
+    const hit = tree.props.children[1]; expect(hit && hit.props["data-alert-label"]).toBe("Needs your approval!");
+    if (typeof cleanup === "function") cleanup(); draw.mockRestore();
   });
 });

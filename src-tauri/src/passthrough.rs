@@ -7,6 +7,23 @@ use std::{
     time::Duration,
 };
 use tauri::WebviewWindow;
+#[cfg(any(windows, target_os = "macos"))]
+use tauri::{Emitter, Manager};
+
+#[cfg(target_os = "macos")]
+pub fn is_alt_modifier_down() -> bool {
+    (unsafe { macos::CGEventSourceFlagsState(0) } & 0x0008_0000) != 0
+}
+
+#[cfg(windows)]
+pub fn is_alt_modifier_down() -> bool {
+    (unsafe { windows::GetAsyncKeyState(0x12) }) < 0
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+pub fn is_alt_modifier_down() -> bool {
+    false
+}
 
 #[cfg(target_os = "macos")]
 pub fn is_primary_mouse_button_down() -> bool {
@@ -76,6 +93,102 @@ pub fn decide_ignore_cursor(
 }
 
 #[cfg(any(windows, target_os = "macos", test))]
+pub fn decide_cursor_and_fade(
+    ghost_mode: bool,
+    hover_fade: bool,
+    alt_down: bool,
+    regions: &[InteractiveRegion],
+    cursor_in_region: bool,
+    cursor_in_control: bool,
+    pointer_down_while_interactive: bool,
+) -> (bool, bool) {
+    if ghost_mode {
+        (true, false)
+    } else if pointer_down_while_interactive {
+        (false, false)
+    } else if hover_fade && !alt_down {
+        if cursor_in_control {
+            (false, false)
+        } else if cursor_in_region {
+            (true, true)
+        } else {
+            (!regions.is_empty(), false)
+        }
+    } else {
+        (
+            decide_ignore_cursor(false, regions, cursor_in_region || cursor_in_control, false),
+            false,
+        )
+    }
+}
+
+#[cfg(any(windows, target_os = "macos", test))]
+fn cursor_within_window(local: (f64, f64), width: f64, height: f64) -> Option<(f64, f64)> {
+    let (x, y) = local;
+    (x.is_finite() && y.is_finite() && x >= 0.0 && y >= 0.0 && x < width && y < height)
+        .then_some(local)
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+fn update_cursor_sample(
+    window: &WebviewWindow,
+    ghost_mode: &AtomicBool,
+    regions: &Mutex<Vec<InteractiveRegion>>,
+    local: Option<(f64, f64)>,
+    down: bool,
+    pointer: &mut PointerHold,
+) {
+    let Some(state) = window.try_state::<crate::AppState>() else {
+        return;
+    };
+    let visible = window.is_visible().unwrap_or(false);
+    let local = local.filter(|_| visible).and_then(|local| {
+        let size = window.inner_size().ok()?;
+        let scale = window.scale_factor().ok()?;
+        if !scale.is_finite() || scale <= 0.0 {
+            return None;
+        }
+        cursor_within_window(
+            local,
+            f64::from(size.width) / scale,
+            f64::from(size.height) / scale,
+        )
+    });
+    let (Ok(regions), Ok(controls)) = (regions.lock(), state.control_regions.lock()) else {
+        return;
+    };
+    // Missing/outside coordinates are a miss, so a stale faded state is cleared.
+    let inside = local.is_some_and(|(x, y)| point_in_regions(x, y, &regions));
+    let control = local.is_some_and(|(x, y)| point_in_regions(x, y, &controls));
+    let ghost = ghost_mode.load(Ordering::Relaxed);
+    let last_ignore = state.cursor_events_ignored.load(Ordering::Relaxed);
+    if !visible {
+        *pointer = PointerHold::default();
+    }
+    let holding = pointer.observe(
+        down && visible,
+        (inside || control) && !ghost && !last_ignore,
+    );
+    let (next_ignore, next_faded) = decide_cursor_and_fade(
+        ghost,
+        state.hover_fade.load(Ordering::Relaxed),
+        is_alt_modifier_down(),
+        &regions,
+        inside,
+        control,
+        holding,
+    );
+    if next_ignore != last_ignore && window.set_ignore_cursor_events(next_ignore).is_ok() {
+        state
+            .cursor_events_ignored
+            .store(next_ignore, Ordering::Relaxed);
+    }
+    if state.hover_faded.swap(next_faded, Ordering::Relaxed) != next_faded {
+        let _ = window.emit("hover-fade-changed", next_faded);
+    }
+}
+
+#[cfg(any(windows, target_os = "macos", test))]
 #[derive(Default)]
 struct PointerHold {
     was_down: bool,
@@ -136,7 +249,6 @@ pub fn spawn(
 #[cfg(windows)]
 mod windows {
     use super::*;
-    use tauri::Manager;
 
     #[repr(C)]
     #[derive(Default)]
@@ -163,39 +275,23 @@ mod windows {
         regions: &Mutex<Vec<InteractiveRegion>>,
         pointer: &mut PointerHold,
     ) {
-        if !window.is_visible().unwrap_or(false) {
-            *pointer = PointerHold::default();
-            return;
-        }
         let mut cursor = Point::default();
-        if unsafe { GetCursorPos(&mut cursor) } == 0 {
-            return;
-        }
-        let (Ok(origin), Ok(scale)) = (window.inner_position(), window.scale_factor()) else {
-            return;
-        };
-        if !scale.is_finite() || scale <= 0.0 {
-            return;
-        }
-        let Ok(regions) = regions.lock() else {
-            return;
-        };
-        let cursor_in_region = point_in_regions(
-            (f64::from(cursor.x) - f64::from(origin.x)) / scale,
-            (f64::from(cursor.y) - f64::from(origin.y)) / scale,
-            &regions,
-        );
-        let ghost_mode = ghost_mode.load(Ordering::Relaxed);
-        let state = window.state::<crate::AppState>();
-        let last_applied = state.cursor_events_ignored.load(Ordering::Relaxed);
+        let local = (|| {
+            if unsafe { GetCursorPos(&mut cursor) } == 0 {
+                return None;
+            }
+            let origin = window.inner_position().ok()?;
+            let scale = window.scale_factor().ok()?;
+            if !scale.is_finite() || scale <= 0.0 {
+                return None;
+            }
+            Some((
+                (f64::from(cursor.x) - f64::from(origin.x)) / scale,
+                (f64::from(cursor.y) - f64::from(origin.y)) / scale,
+            ))
+        })();
         let down = unsafe { GetAsyncKeyState(0x01) < 0 || GetAsyncKeyState(0x02) < 0 };
-        let holding = pointer.observe(down, cursor_in_region && !ghost_mode && !last_applied);
-        let next_ignore = decide_ignore_cursor(ghost_mode, &regions, cursor_in_region, holding);
-        if next_ignore != last_applied && window.set_ignore_cursor_events(next_ignore).is_ok() {
-            state
-                .cursor_events_ignored
-                .store(next_ignore, Ordering::Relaxed);
-        }
+        update_cursor_sample(window, ghost_mode, regions, local, down, pointer);
     }
 
     pub fn run(
@@ -245,7 +341,6 @@ mod windows {
 mod macos {
     use super::*;
     use std::ffi::c_void;
-    use tauri::Manager;
 
     const COMBINED_SESSION_STATE: i32 = 0;
     const LEFT_MOUSE_BUTTON: u32 = 0;
@@ -263,6 +358,8 @@ mod macos {
         fn CGEventCreate(source: *const c_void) -> *mut c_void;
         fn CGEventGetLocation(event: *const c_void) -> CGPoint;
         fn CGEventSourceButtonState(state_id: i32, button: u32) -> bool;
+        // CGEventFlags is CF_OPTIONS(uint64_t, CGEventFlags) in the macOS SDK.
+        pub(super) fn CGEventSourceFlagsState(state_id: i32) -> u64;
     }
 
     #[link(name = "CoreFoundation", kind = "framework")]
@@ -286,50 +383,28 @@ mod macos {
         regions: &Mutex<Vec<InteractiveRegion>>,
         pointer: &mut PointerHold,
     ) {
-        if !window.is_visible().unwrap_or(false) {
-            *pointer = PointerHold::default();
-            return;
-        }
-        // A null source selects the session's default event source.
-        let event = unsafe { CGEventCreate(std::ptr::null()) };
-        if event.is_null() {
-            // Keep the last applied mode and retry; there is no owned event to release.
-            return;
-        }
-        // Read the owned event and release it before any fallible window operation.
-        let cursor = unsafe {
-            let cursor = CGEventGetLocation(event);
-            CFRelease(event);
-            cursor
-        };
-        let (Ok(origin), Ok(scale)) = (window.outer_position(), window.scale_factor()) else {
-            return;
-        };
-        let Some((lx, ly)) =
+        let local = (|| {
+            // Read and release the owned event before fallible window operations.
+            let event = unsafe { CGEventCreate(std::ptr::null()) };
+            if event.is_null() {
+                return None;
+            }
+            let cursor = unsafe {
+                let cursor = CGEventGetLocation(event);
+                CFRelease(event);
+                cursor
+            };
+            let origin = window.outer_position().ok()?;
+            let scale = window.scale_factor().ok()?;
             local_cursor_from_logical_point(cursor.x, cursor.y, origin.x, origin.y, scale)
-        else {
-            return;
-        };
-        let Ok(regions) = regions.lock() else {
-            return;
-        };
-        let cursor_in_region = point_in_regions(lx, ly, &regions);
-        let ghost_mode = ghost_mode.load(Ordering::Relaxed);
-        let state = window.state::<crate::AppState>();
-        let last_applied = state.cursor_events_ignored.load(Ordering::Relaxed);
+        })();
         // Session button state survives focus changes. PointerHold latches the
         // initial interactive press until release, even after leaving a region.
         let down = unsafe {
             CGEventSourceButtonState(COMBINED_SESSION_STATE, LEFT_MOUSE_BUTTON)
                 || CGEventSourceButtonState(COMBINED_SESSION_STATE, RIGHT_MOUSE_BUTTON)
         };
-        let holding = pointer.observe(down, cursor_in_region && !ghost_mode && !last_applied);
-        let next_ignore = decide_ignore_cursor(ghost_mode, &regions, cursor_in_region, holding);
-        if next_ignore != last_applied && window.set_ignore_cursor_events(next_ignore).is_ok() {
-            state
-                .cursor_events_ignored
-                .store(next_ignore, Ordering::Relaxed);
-        }
+        update_cursor_sample(window, ghost_mode, regions, local, down, pointer);
     }
 
     pub fn run(
@@ -386,6 +461,92 @@ mod tests {
             width: 30.0,
             height: 40.0,
         }
+    }
+
+    #[test]
+    fn fade_ghost_mode_overrides_controls_alt_and_pointer_holds() {
+        for hover in [false, true] {
+            for alt in [false, true] {
+                for holding in [false, true] {
+                    assert_eq!(
+                        decide_cursor_and_fade(true, hover, alt, &[region()], true, true, holding),
+                        (true, false)
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn fade_interactive_pointer_holds_keep_drag_solid_even_outside() {
+        for inside in [false, true] {
+            for control in [false, true] {
+                assert_eq!(
+                    decide_cursor_and_fade(false, true, false, &[region()], inside, control, true),
+                    (false, false)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn fade_pet_passes_through_but_controls_always_remain_solid() {
+        assert_eq!(
+            decide_cursor_and_fade(false, true, false, &[region()], true, false, false),
+            (true, true)
+        );
+        for inside in [false, true] {
+            assert_eq!(
+                decide_cursor_and_fade(false, true, false, &[region()], inside, true, false),
+                (false, false)
+            );
+        }
+    }
+
+    #[test]
+    fn fade_empty_space_does_not_fade_and_initial_empty_regions_are_interactive() {
+        assert_eq!(
+            decide_cursor_and_fade(false, true, false, &[region()], false, false, false),
+            (true, false)
+        );
+        assert_eq!(
+            decide_cursor_and_fade(false, true, false, &[], false, false, false),
+            (false, false)
+        );
+    }
+
+    #[test]
+    fn fade_alt_override_and_normal_mode_restore_solid_pet_and_controls() {
+        for (hover, alt) in [(false, false), (false, true), (true, true)] {
+            for (inside, control) in [(true, false), (false, true), (true, true)] {
+                assert_eq!(
+                    decide_cursor_and_fade(false, hover, alt, &[region()], inside, control, false),
+                    (false, false)
+                );
+            }
+            assert_eq!(
+                decide_cursor_and_fade(false, hover, alt, &[region()], false, false, false),
+                (true, false)
+            );
+        }
+    }
+
+    #[test]
+    fn cursor_outside_window_cannot_hit_overflowing_frontend_regions() {
+        for local in [
+            (-1.0, 20.0),
+            (20.0, -1.0),
+            (100.0, 20.0),
+            (20.0, 100.0),
+            (f64::NAN, 20.0),
+            (20.0, f64::INFINITY),
+        ] {
+            assert!(cursor_within_window(local, 100.0, 100.0).is_none());
+        }
+        assert_eq!(
+            cursor_within_window((0.0, 99.5), 100.0, 100.0),
+            Some((0.0, 99.5))
+        );
     }
 
     #[test]

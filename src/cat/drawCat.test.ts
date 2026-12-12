@@ -1,3 +1,4 @@
+import * as deskDecor from "./deskDecor";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CAT_WIDTH, drawCat, updateParticles, type CatAnimation } from "./drawCat";
 import { getSkin, SKIN_IDS } from "./skins";
@@ -104,5 +105,22 @@ describe("canvas speech localization", () => {
     session.waitingMessage = message;
     drawCat(context, session, getSkin("tuxedo"), 0, { particles: [], state: "waiting", enteredAt: 0, lastSpawn: 0 }, true, language as Language);
     expect(fillText.mock.calls.some(([text]) => text === expected)).toBe(true);
+  });
+});
+
+
+describe("desk ambiance rendering", () => {
+  it.each(CHARACTER_IDS)("forwards decor for %s, mirrors art, and leaves head-only poses clean", (character) => {
+    const decor = deskDecor.computeDeskDecor({ hour: 23, totalTokens: 50_000_000 });
+    const spy = vi.spyOn(deskDecor, "drawDeskOrnaments");
+    const cat = createCat("decor", "codex", "coding", 0.6, character);
+    const animation: CatAnimation = { particles: [], state: "coding", enteredAt: 0, lastSpawn: 0 };
+    const frame = flipContext();
+    drawCat(frame.ctx, cat.session, getCharacterSkin(character, "tuxedo"), 2, animation, false, "en", character, false, 0, undefined, true, decor);
+    expect(spy).toHaveBeenLastCalledWith(expect.anything(), decor, 2, expect.any(String), character !== "overtime-cat");
+    expect(frame.stack).toHaveLength(0); expect(frame.transforms).toContainEqual([-1, 1]);
+    spy.mockClear();
+    drawCat(frame.ctx, cat.session, getSkin("tuxedo"), 2, animation, true, "en", character, true, 0, undefined, true, decor);
+    expect(spy).not.toHaveBeenCalled(); expect(frame.stack).toHaveLength(0);
   });
 });

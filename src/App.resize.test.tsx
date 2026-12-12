@@ -1,3 +1,4 @@
+import * as customCharacters from "./cat/customCharacters";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { currentMonitor, getCurrentWindow } from "@tauri-apps/api/window";
@@ -11,7 +12,7 @@ import { useQuotaHud, type ProviderQuotaBadge } from "./hooks/useQuotaHud";
 import { useInteractiveRegions } from "./hooks/useInteractiveRegions";
 
 // Run App's hooks without a DOM; child canvases are deliberately not mounted.
-const hooks = vi.hoisted(() => ({ index: 0, slots: [] as any[], pending: [] as (() => void)[], sessions: [] as any[], badges: {} as Record<string, ProviderQuotaBadge> }));
+const hooks = vi.hoisted(() => ({ index: 0, slots: [] as any[], pending: [] as (() => void)[], sessions: [] as any[], report: null as any, badges: {} as Record<string, ProviderQuotaBadge> }));
 vi.mock("react", async (original) => ({
   ...await original<typeof import("react")>(),
   useState: (initial: any) => {
@@ -37,7 +38,7 @@ vi.mock("@tauri-apps/api/core", () => ({ isTauri: vi.fn(() => true), invoke: vi.
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn().mockResolvedValue(() => {}) }));
 vi.mock("@tauri-apps/api/window", () => ({ currentMonitor: vi.fn(), getCurrentWindow: vi.fn() }));
 vi.mock("./hooks/useLiveSessions", () => ({ useLiveSessions: () => ({ sessions: hooks.sessions, error: "" }) }));
-vi.mock("./hooks/useQuotaHud", () => ({ useQuotaHud: vi.fn((enabled: boolean) => ({ badges: enabled ? hooks.badges : {}, report: null })) }));
+vi.mock("./hooks/useQuotaHud", () => ({ useQuotaHud: vi.fn((enabled: boolean) => ({ badges: enabled ? hooks.badges : {}, report: hooks.report })) }));
 vi.mock("./hooks/useInteractiveRegions", () => ({ useInteractiveRegions: vi.fn() }));
 
 let surface: EventTarget;
@@ -86,7 +87,7 @@ function emit(event: string, payload: unknown) {
 beforeEach(() => {
   vi.useFakeTimers();
   vi.mocked(isTauri).mockReturnValue(true);
-  hooks.sessions = []; hooks.badges = {};
+  hooks.sessions = []; hooks.badges = {}; hooks.report = null;
   drawer = null;
   vi.mocked(currentMonitor).mockResolvedValue(null);
   surface = new EventTarget();
@@ -330,12 +331,12 @@ describe("steady scale controls", () => {
   });
   it("passes layout, waiting-session and toast changes to interactive region measurement", () => {
     let tree = openSettings();
-    expect(useInteractiveRegions).toHaveBeenLastCalledWith(tree.props.ref, "free", [1, 1, true, false, false, false, '[["bosscat-idle",false]]', false, undefined, "single", 8, false]);
+    expect(useInteractiveRegions).toHaveBeenLastCalledWith(tree.props.ref, "free", [1, 1, true, false, false, false, '[["bosscat-idle",false]]', false, undefined, false, null, "single", 8, false], false);
     hooks.sessions = [createCat("approval", "codex", "waiting").session];
     tree = render();
     settings(tree).onNotify("Updated");
     tree = render();
-    expect(useInteractiveRegions).toHaveBeenLastCalledWith(tree.props.ref, "free", [1, 1, true, false, false, true, '[["approval",true]]', false, undefined, "single", 8, false]);
+    expect(useInteractiveRegions).toHaveBeenLastCalledWith(tree.props.ref, "free", [1, 1, true, false, false, true, '[["approval",true]]', false, undefined, false, null, "single", 8, false], false);
   });
   it.each(DOCK_MODES.filter((dock) => dock !== "free"))("snaps %s immediately and opens Settings inward", (dock) => {
     let tree = openSettings();
@@ -1118,5 +1119,116 @@ describe("v0.6 desktop integration", () => {
     hooks.sessions = [createCat("work", "codex", "coding").session]; render();
     hooks.sessions = [{ ...hooks.sessions[0], state: "waiting" }]; let tree = render(); await Promise.resolve(); tree = render();
     expect(notifications()).toHaveLength(1); expect(tree.props.children[3]).toBe("");
+  });
+});
+
+
+describe("v0.7 companion controls", () => {
+  function quick(tree: ReturnType<typeof App>) { return tree.props.children[0].props.children.find((node: any) => node?.props?.onNextCharacter)?.props; }
+  it("opens/toggles a capsule for the right-clicked pet without resizing and routes Settings to that pet", () => {
+    hooks.sessions = [createCat("first", "claude").session, createCat("second", "codex").session];
+    let tree = render(); render(); vi.mocked(invoke).mockClear();
+    stage(tree).onQuickMenu("second"); tree = render();
+    expect(tree.props.children[1]).toBe(false); expect(stage(tree).activeId).toBe("second");
+    expect(quick(tree).canHideTarget).toBe(true);
+    expect(vi.mocked(invoke).mock.calls.some(([command]) => command === "set_window_size")).toBe(false);
+    stage(tree).onQuickMenu("second"); tree = render(); expect(quick(tree)).toBeUndefined();
+    stage(tree).onQuickMenu("second"); tree = render();
+    quick(tree).onClose(); quick(tree).onSettings(); tree = render();
+    expect(quick(tree)).toBeUndefined(); expect(settings(tree).activeId).toBe("second");
+    settings(tree).onClose(); tree = render(); stage(tree).onQuickMenu("first"); tree = render();
+    const previous = stage(tree).cats.find((cat: any) => cat.session.id === "first").character;
+    const secondCharacter = stage(tree).cats.find((cat: any) => cat.session.id === "second").character;
+    quick(tree).onNextCharacter(); tree = render();
+    expect(stage(tree).cats.find((cat: any) => cat.session.id === "first").character).not.toBe(previous);
+    expect(stage(tree).cats.find((cat: any) => cat.session.id === "second").character).toBe(secondCharacter);
+    quick(tree).onHide(); quick(tree).onClose(); tree = render();
+    expect(stage(tree).cats.map((cat: any) => cat.session.id)).toEqual(["second"]);
+  });
+  it("keeps idle fallback visible, starts 25-minute focus and persists quick toggles", () => {
+    let tree = render(); stage(tree).onQuickMenu("bosscat-idle"); tree = render();
+    expect(quick(tree).canHideTarget).toBe(false);
+    quick(tree).onActiveOnly(); quick(tree).onHoverFade(); quick(tree).onPomodoro(); tree = render();
+    expect(quick(tree)).toMatchObject({ activeOnly: true, hoverFade: true, pomodoroRunning: true, pomodoroFormatted: "25:00" });
+    expect(localStorage.setItem).toHaveBeenCalledWith("bosscat.hoverFade", "true");
+    expect(localStorage.setItem).toHaveBeenCalledWith("bosscat.activeOnly", "true");
+    quick(tree).onPomodoro(); tree = render();
+    expect(tree.props.children[0].props.children.find((node: any) => node?.props?.className === "pomodoro-pill").props.children).toContain(" ⏸");
+  });
+  it("syncs fade-through, resets faded visuals and suspends it for all open panels", () => {
+    let tree = openSettings(); settings(tree).onHoverFade(true); tree = render();
+    expect(invoke).toHaveBeenCalledWith("set_hover_fade", { enabled: false });
+    settings(tree).onClose(); tree = render();
+    expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === "set_hover_fade").at(-1)).toEqual(["set_hover_fade", { enabled: true }]);
+    emit("hover-fade-changed", true); tree = render(); expect(tree.props.children[0].props.className).toContain("is-hover-faded");
+    expect(vi.mocked(useInteractiveRegions).mock.lastCall?.[3]).toBe(true);
+    stage(tree).onQuickMenu("bosscat-idle"); render(); tree = render();
+    expect(tree.props.children[0].props.className).not.toContain("is-hover-faded");
+    expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === "set_hover_fade").at(-1)).toEqual(["set_hover_fade", { enabled: false }]);
+    emit("hover-fade-changed", true); tree = render(); expect(tree.props.children[0].props.className).not.toContain("is-hover-faded");
+    quick(tree).onClose(); quick(tree).onSettings(); tree = render();
+    settings(tree).onOpenReport(); tree = render();
+    expect(invoke).toHaveBeenCalledWith("set_hover_fade", { enabled: false });
+    tree.props.children[2].props.onClose(); tree = render();
+    expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === "set_hover_fade").at(-1)).toEqual(["set_hover_fade", { enabled: true }]);
+    stage(tree).onOpenSettings("bosscat-idle"); tree = render(); settings(tree).onHoverFade(false); render(); tree = render();
+    expect(tree.props.children[0].props.className).not.toContain("is-hover-faded");
+  });
+  it("omits chat presence by default, syncs opt-in and retains explicit chat hooks", () => {
+    hooks.sessions = [{ ...createCat("chatgpt-presence", "chatgpt").session, source: "presence" }, { ...createCat("chat-hook", "doubao", "coding").session, source: "hook" }];
+    let tree = openSettings(); expect(stage(tree).cats.map((cat: any) => cat.session.id)).toEqual(["chat-hook"]);
+    expect(invoke).toHaveBeenCalledWith("set_include_chat_apps", { enabled: false });
+    settings(tree).onIncludeChatApps(true); tree = render();
+    expect(stage(tree).cats).toHaveLength(2); expect(invoke).toHaveBeenCalledWith("set_include_chat_apps", { enabled: true });
+    expect(localStorage.setItem).toHaveBeenCalledWith("bosscat.includeChatApps", "true");
+  });
+  it("loads 30-day milestones once with the quota HUD disabled and updates local night time", async () => {
+    vi.setSystemTime(new Date(2026, 11, 12, 21, 59));
+    vi.stubGlobal("localStorage", { getItem: (key: string) => key === "bosscat.quotaHud" ? "false" : null, setItem: vi.fn() });
+    vi.mocked(invoke).mockImplementation(async (command, args: any) => command === "get_token_usage" ? { totalTokens: args.range === "30d" ? 50_000_000 : 10, estimatedCostUsd: 0 } : undefined);
+    render(); await Promise.resolve(); let tree = openSettings();
+    expect(stage(tree).decor).toEqual({ nightShift: false, sprout: true, dualMonitor: true, goldKeyboard: true, luckyCat: true });
+    vi.advanceTimersByTime(60_000); tree = render(); expect(stage(tree).decor.nightShift).toBe(true);
+    expect(vi.mocked(invoke).mock.calls.filter(([command, args]: any) => command === "get_token_usage" && args.range === "30d")).toHaveLength(1);
+    settings(tree).onDeskDecor(false); tree = render(); expect(Object.values(stage(tree).decor)).toEqual([false, false, false, false, false]);
+    expect(localStorage.setItem).toHaveBeenCalledWith("bosscat.deskDecor", "false");
+  });
+  it("uses both current session token field names and activity milestones", () => {
+    hooks.sessions = [{ ...createCat("legacy").session, tokensTotal: 9_999 }, { ...createCat("new", "claude").session, totalTokens: 1, toolCalls: 5, activeSeconds: 1800 }];
+    const tree = render(); expect(stage(tree).decor).toMatchObject({ sprout: true, dualMonitor: true, goldKeyboard: false, luckyCat: false });
+  });
+  it("speaks only on crew transitions and applies a 20-second theater cooldown", () => {
+    hooks.sessions = [createCat("a", "claude", "coding").session, createCat("b", "codex", "coding").session];
+    render(); render(); hooks.sessions = [{ ...hooks.sessions[0], state: "done" }, hooks.sessions[1]]; render(); let tree = render();
+    expect(stage(tree).reactions.a.text).toMatch(/Codex/);
+    hooks.sessions = [{ ...hooks.sessions[0], state: "idle" }, { ...hooks.sessions[1], state: "error" }]; render(); tree = render();
+    expect(stage(tree).reactions.a.text).not.toContain("hit a snag");
+    vi.advanceTimersByTime(20_000); render();
+    hooks.sessions = [hooks.sessions[0], { ...hooks.sessions[1], state: "coding" }]; render();
+    hooks.sessions = [hooks.sessions[0], { ...hooks.sessions[1], state: "error" }]; render(); tree = render();
+    expect(stage(tree).reactions.a.text).toContain("Codex hit a snag");
+  });
+  it("warns each spend level once, choosing the highest crossed threshold and respecting banter preference", () => {
+    hooks.report = { estimatedCostUsd: 4.99 }; let tree = openSettings(); expect(stage(tree).reactions["bosscat-idle"]).toBeUndefined();
+    hooks.report = { estimatedCostUsd: 16 }; render(); tree = render(); expect(stage(tree).reactions["bosscat-idle"].text).toContain("$15");
+    const reaction = stage(tree).reactions["bosscat-idle"];
+    hooks.report = { estimatedCostUsd: 16.5 }; render(); tree = render(); expect(stage(tree).reactions["bosscat-idle"]).toBe(reaction);
+    settings(tree).onBanter(); render(); hooks.report = { estimatedCostUsd: 51 }; render(); tree = render(); expect(stage(tree).reactions["bosscat-idle"]).toBeUndefined();
+    settings(tree).onBanter(); render(); tree = render(); expect(stage(tree).reactions["bosscat-idle"].text).toContain("$50");
+    hooks.report = { estimatedCostUsd: 5 }; render(); tree = render(); expect(stage(tree).reactions["bosscat-idle"].text).toContain("$50");
+  });
+});
+
+
+describe("quick capsule character coverage", () => {
+  it("cycles from the last built-in through custom PNG characters and wraps back", () => {
+    const custom = { id: "custom:quick-test" as const, name: "Custom", idleImage: "data:image/png;base64,YQ==", createdAt: 1 };
+    vi.spyOn(customCharacters, "getCustomCharacters").mockReturnValue([custom]);
+    let tree = openSettings(); settings(tree).onCharacter("ernie-girl"); tree = render(); settings(tree).onClose(); tree = render();
+    stage(tree).onQuickMenu("bosscat-idle"); tree = render();
+    const quick = (tree: ReturnType<typeof App>) => tree.props.children[0].props.children.find((node: any) => node?.props?.onNextCharacter)?.props;
+    quick(tree).onNextCharacter(); tree = render(); expect(stage(tree).cats[0].character).toBe(custom.id);
+    quick(tree).onNextCharacter(); tree = render(); expect(stage(tree).cats[0].character).toBe("overtime-cat");
+    emit("open-settings", undefined); tree = render(); expect(quick(tree)).toBeUndefined();
   });
 });

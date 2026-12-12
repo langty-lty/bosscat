@@ -1,3 +1,4 @@
+import { drawDeskOrnaments, type DeskDecorState } from "./deskDecor";
 import { translations, waitingText, type Language } from "../i18n";
 import type { AgentSession, CharacterId } from "../types/agent";
 import { clampIntensity } from "../types/agent";
@@ -100,7 +101,7 @@ export function uprightCanvasText(ctx: CanvasRenderingContext2D): CanvasRenderin
   });
 }
 
-export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, skin: CatSkin, time: number, animation: CatAnimation, reducedMotion: boolean, language: Language = "en", character: CharacterId = "cyber-cat", headOnly = false, pettedUntil = 0, banterText?: string, flip = false) {
+export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, skin: CatSkin, time: number, animation: CatAnimation, reducedMotion: boolean, language: Language = "en", character: CharacterId = "cyber-cat", headOnly = false, pettedUntil = 0, banterText?: string, flip = false, decor?: DeskDecorState) {
   const original = ctx;
   if (flip) { ctx.save(); ctx.translate(CAT_WIDTH, 0); ctx.scale(-1, 1); ctx = uprightCanvasText(ctx); }
   const state = session.state;
@@ -245,10 +246,10 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
   shape([[50, 180], [249, 180], [273, 216], [28, 216]], skin.desk, "#56617a");
   shape([[28, 216], [273, 216], [271, 227], [31, 227]], "#161d31", "#3a4561");
   line([[35, 222], [265, 222]], `${accent}a0`, 2);
-  rect(88, 186, 125, 23, 5, "#101727", "#4c5873");
+  rect(88, 186, 125, 23, 5, "#101727", decor?.goldKeyboard ? "#e8be6b" : "#4c5873");
   for (let row = 0; row < 3; row++) for (let key = 0; key < 13; key++) {
     const active = typing && Math.sin(phase - key * 0.7 - row) > 0.55;
-    rect(94 + key * 8.5, 190 + row * 5.3 + (active ? 1 : 0), 6.5, 3.6, 1, active ? "#e9fcff" : [accent, "#ba9dff", "#ff9dc8"][row] + "99");
+    rect(94 + key * 8.5, 190 + row * 5.3 + (active ? 1 : 0), 6.5, 3.6, 1, active ? "#e9fcff" : decor?.goldKeyboard ? (key % 3 === 0 ? "#ffe4a0" : "#cda65f") : [accent, "#ba9dff", "#ff9dc8"][row] + "99");
   }
   if (typing) {
     ctx.save(); ctx.globalAlpha = 0.45 * intensity;
@@ -309,6 +310,7 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
 
   if (character === "overtime-cat") drawOvertimeDesk(ctx, t);
   if (anime) drawGirlDesk(ctx, character, skin);
+  if (decor) drawDeskOrnaments(ctx, decor, t, accent, character !== "overtime-cat");
 
   if (state === "thinking" && character !== "whale") {
     for (let i = 0; i < 3; i++) ellipse(215 + i * 12, 62 - Math.sin(t * 4 - i) * 4, 3 + i, 3 + i, accent);

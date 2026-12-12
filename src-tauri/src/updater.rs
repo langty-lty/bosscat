@@ -654,7 +654,8 @@ mod tests {
     #[test]
     fn version_info_has_consistent_nonempty_fields_and_camel_case_json() {
         let info = version_info();
-        assert_eq!(info.current_version, "0.6.2");
+        assert_eq!(info.current_version, env!("CARGO_PKG_VERSION"));
+        assert!(parse_version(&info.current_version).is_some());
         assert!(!info.git_sha.is_empty());
         assert!(info.build_unix > 0);
         assert_eq!(
@@ -681,10 +682,10 @@ mod tests {
 
     #[test]
     fn update_result_uses_the_frontend_camel_case_contract() {
-        let result = check_with_fetch(|_| Some(br#"{"tag_name":"v0.6.3"}"#.to_vec())).unwrap();
+        let result = check_with_fetch(|_| Some(br#"{"tag_name":"v99.0.0"}"#.to_vec())).unwrap();
         let json = serde_json::to_value(&result).unwrap();
         assert_eq!(json["currentVersion"], result.current_version);
-        assert_eq!(json["latestVersion"], "0.6.3");
+        assert_eq!(json["latestVersion"], "99.0.0");
         assert_eq!(json["hasUpdate"], true);
         assert_eq!(json["releaseUrl"], RELEASES_URL);
         assert_eq!(json["buildId"], result.build_id);

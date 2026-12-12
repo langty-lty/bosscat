@@ -1,3 +1,4 @@
+import { computeDeskDecor } from "../cat/deskDecor";
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { CatStage } from "./CatStage";
@@ -150,5 +151,18 @@ describe("mirrored canvases and quota HUD", () => {
   it.each([[0, 4], [120, 100]])("clamps progress %s to %s percent", (usedPercent, width) => {
     const quotaBadges = { codex: { provider: "codex", level: "danger" as const, usedPercent, compactText: "quota", todayTokens: 0, estimatedCostUsd: 0 } };
     expect(renderToStaticMarkup(<CatStage {...props} cats={[createCat("first")]} quotaBadges={quotaBadges} />)).toContain(`style="width:${width}%"`);
+  });
+});
+
+
+describe("quick capsule entry", () => {
+  it("prefers the quick menu over full settings, preserving the clicked desk identity", () => {
+    const onQuickMenu = vi.fn(), onOpenSettings = vi.fn(), onSelect = vi.fn(), onFocusSession = vi.fn();
+    const decor = computeDeskDecor({ totalTokens: 50_000_000, hour: 23 });
+    const stage = CatStage({ cats: [createCat("first"), createCat("second")], activeId: "first", language: "en", live: true, onQuickMenu, onOpenSettings, onSelect, onFocusSession, decor });
+    stage.props.children[1].props.onContextMenu({ preventDefault: vi.fn(), stopPropagation: vi.fn() });
+    expect(onQuickMenu).toHaveBeenCalledExactlyOnceWith("second");
+    expect(onOpenSettings).not.toHaveBeenCalled(); expect(onSelect).not.toHaveBeenCalled(); expect(onFocusSession).not.toHaveBeenCalled();
+    for (const desk of stage.props.children) expect(desk.props.children[0].props.decor).toBe(decor);
   });
 });

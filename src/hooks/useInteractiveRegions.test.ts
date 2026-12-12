@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useEffect } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { collectInteractiveRegions, computeTightCanvasRect, useInteractiveRegions, type InteractiveRegion } from "./useInteractiveRegions";
+import { collectControlRegions, collectInteractiveRegions, computeTightCanvasRect, useInteractiveRegions, type InteractiveRegion } from "./useInteractiveRegions";
 import type { DockMode } from "../types/agent";
 
 const lastSent = vi.hoisted(() => ({ current: null as string | null }));
@@ -241,8 +241,8 @@ let observerCallbacks: (() => void)[];
 const observe = vi.fn();
 const disconnect = vi.fn();
 const cleanups: (() => void)[] = [];
-function mount(root: HTMLElement, dock: DockMode = "free", deps: unknown[] = []) {
-  useInteractiveRegions({ current: root }, dock, deps);
+function mount(root: HTMLElement, dock: DockMode = "free", deps: unknown[] = [], hoverFade = false) {
+  useInteractiveRegions({ current: root }, dock, deps, hoverFade);
   const cleanup = vi.mocked(useEffect).mock.calls.at(-1)![0]();
   if (typeof cleanup === "function") cleanups.push(cleanup);
 }
@@ -380,5 +380,42 @@ describe("interactive region reporting", () => {
     expect(invoke).toHaveBeenCalledTimes(2);
     observerCallbacks[0]();
     expect(invoke).toHaveBeenCalledTimes(2);
+  });
+});
+
+
+describe("hover fade control islands", () => {
+  it("includes only solid controls with their individual padding", () => {
+    const rect = { x: 10, y: 20, width: 20, height: 10 };
+    const { root } = fixture(...[".cat-canvas-wrap", ".session-pill", ".desktop-update-button", ".pomodoro-pill", ".alert-hit", ".quick-menu", ".settings-panel", ".boss-report", ".toast", ".mini-toolbar"].map((selector) => element(selector, rect)));
+    expect(collectControlRegions(root, false)).toEqual([
+      { x: 6, y: 16, width: 28, height: 18 },
+      { x: 8, y: 18, width: 24, height: 14 },
+      { x: 8, y: 18, width: 24, height: 14 },
+      { x: 6, y: 16, width: 28, height: 18 }, rect, rect, rect,
+    ]);
+    expect(collectControlRegions(root, true).at(-1)).toEqual({ x: 2, y: 12, width: 36, height: 26 });
+  });
+  it("ignores empty and nonfinite control rectangles and rounds before sending", () => {
+    const { root } = fixture(element(".quick-menu", { x: 1, y: 2, width: 0, height: 12 }), element(".toast", { x: NaN, y: 0, width: 20, height: 20 }), element(".pomodoro-pill", { x: 10.4, y: 20.6, width: 30.4, height: 40.6 }));
+    expect(collectControlRegions(root, true)).toEqual([{ x: 8, y: 19, width: 34, height: 45 }]);
+  });
+  it("adds the quick menu to ordinary interactive regions too", () => {
+    const { root } = fixture(element(".quick-menu", { x: 10, y: 20, width: 100, height: 50 }));
+    expect(collectInteractiveRegions(root, "free", false)).toEqual([{ x: 6, y: 16, width: 108, height: 58 }]);
+  });
+  it("sends an always-interactive gear even when its toolbar is not hovered", () => {
+    const toolbar = element(".mini-toolbar", { x: 220, y: 80, width: 22, height: 22 });
+    const { root } = fixture(element(".cat-canvas-wrap", canvasRect), toolbar);
+    mount(root, "free", [], true);
+    expect(invoke).toHaveBeenLastCalledWith("set_interactive_regions", {
+      regions: [{ x: 26, y: 34, width: 168, height: 86 }],
+      controlRegions: [{ x: 212, y: 72, width: 38, height: 38 }],
+    });
+    toolbar.rect = { ...toolbar.rect, x: 230 };
+    observerCallbacks[0]();
+    expect(invoke).toHaveBeenCalledTimes(2);
+    expect(invoke).toHaveBeenLastCalledWith("set_interactive_regions", expect.objectContaining({ controlRegions: [{ x: 222, y: 72, width: 38, height: 38 }] }));
+    observerCallbacks[0](); expect(invoke).toHaveBeenCalledTimes(2);
   });
 });
