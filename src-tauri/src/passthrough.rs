@@ -10,6 +10,18 @@ use tauri::WebviewWindow;
 #[cfg(any(windows, target_os = "macos"))]
 use tauri::{Emitter, Manager};
 
+pub(crate) fn restore_cursor_events(
+    window: &WebviewWindow,
+    cursor_events_ignored: &AtomicBool,
+) -> Result<(), String> {
+    // Restore natively now; callers must not wait for the next cursor sample.
+    window
+        .set_ignore_cursor_events(false)
+        .map_err(|e| e.to_string())?;
+    cursor_events_ignored.store(false, Ordering::Relaxed);
+    Ok(())
+}
+
 #[cfg(target_os = "macos")]
 pub fn is_alt_modifier_down() -> bool {
     (unsafe { macos::CGEventSourceFlagsState(0) } & 0x0008_0000) != 0

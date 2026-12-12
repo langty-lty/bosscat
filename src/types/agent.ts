@@ -1,4 +1,15 @@
 export type DockMode = "free" | "bottom" | "top" | "left" | "right";
+export interface TrayMenuPreferences {
+  hoverFade: boolean;
+  ghostMode: boolean;
+  activeOnly: boolean;
+  mergeSameAgent: boolean;
+  alwaysOnTop: boolean;
+  sound: boolean;
+  pomodoroRunning: boolean;
+  language: "zh-CN" | "en";
+}
+
 export interface AppVersionInfo {
   currentVersion: string;
   gitSha: string;

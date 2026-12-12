@@ -1,12 +1,11 @@
 export type Language = "zh-CN" | "en";
 
 const zh = {
-  hoverFade: "悬停穿透", hoverFadeShort: "悬停穿透", hoverFadeTitle: "鼠标悬停时淡出宠物并穿透，设置与提醒始终可点",
+  hoverFade: "悬停穿透", hoverFadeTitle: "鼠标悬停时淡出宠物并穿透，设置按钮持续显示，设置与提醒始终可点",
   includeChatApps: "显示聊天客户端", includeChatAppsTitle: "让 ChatGPT、豆包等聊天客户端的待机窗口也上桌",
   deskDecor: "工位氛围与摆件", decorMilestones: "本地使用里程碑", decorUnlocked: "已解锁", decorLocked: "未解锁",
   decorRequirements: { sprout: "绿植 · 1 万 tokens 或 5 次工具调用", dualMonitor: "副屏 · 100 万 tokens 或活跃 30 分钟", goldKeyboard: "金色键帽 · 1000 万 tokens", luckyCat: "招财猫 · 5000 万 tokens", nightShift: "夜班灯 · 本地时间 22:00–05:59" },
   autoConfigureClaude: "⚡ 一键配置 Claude", autoConfigureCodex: "⚡ 一键配置 Codex", hookConfigured: "Hooks 已配置", hookConfigureFailed: "配置失败", hookConfiguring: "正在配置…",
-  quickActions: "快捷操作", nextCharacter: "换角色", quickActiveOnly: "仅干活", moreSettings: "设置…",
 
   starOnGithub: "觉得好用？去 GitHub 点个 Star", starOpened: "感谢支持！已打开 BossCat GitHub 仓库 ⭐",
   checkUpdate: "检查更新", update: "更新", checkingUpdate: "正在检查更新…",
@@ -76,12 +75,11 @@ const zh = {
 };
 
 const en: typeof zh = {
-  hoverFade: "Hover fade-through", hoverFadeShort: "Hover fade", hoverFadeTitle: "Fade and click through pets on hover; settings and alerts stay clickable",
+  hoverFade: "Hover fade-through", hoverFadeTitle: "Fade and click through pets on hover; the settings button stays visible, settings and alerts stay clickable",
   includeChatApps: "Include chat apps", includeChatAppsTitle: "Show standby ChatGPT and Doubao desktop windows on the desk",
   deskDecor: "Desk ambiance & ornaments", decorMilestones: "Local usage milestones", decorUnlocked: "Unlocked", decorLocked: "Locked",
   decorRequirements: { sprout: "Sprout · 10k tokens or 5 tool calls", dualMonitor: "Mini monitor · 1M tokens or 30 active minutes", goldKeyboard: "Gold keycaps · 10M tokens", luckyCat: "Lucky cat · 50M tokens", nightShift: "Night lamp · local time 22:00–05:59" },
   autoConfigureClaude: "⚡ Auto-configure Claude", autoConfigureCodex: "⚡ Auto-configure Codex", hookConfigured: "Hooks configured", hookConfigureFailed: "Configuration failed", hookConfiguring: "Configuring…",
-  quickActions: "Quick actions", nextCharacter: "Next character", quickActiveOnly: "Active only", moreSettings: "Settings…",
   starOnGithub: "Enjoying BossCat? Star on GitHub", starOpened: "Thanks for your support! Opened BossCat on GitHub ⭐",
   checkUpdate: "Update", update: "Update", checkingUpdate: "Checking for updates…",
   autoCheckUpdate: "Auto updates", autoCheckUpdateTitle: "Check GitHub for new releases at startup",

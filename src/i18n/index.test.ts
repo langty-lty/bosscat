@@ -97,14 +97,15 @@ it.each(["en", "zh-CN"] as const)("labels desktop appearance, focus and system i
 
 
 describe("v0.7 bilingual controls", () => {
-  it.each(["en", "zh-CN"] as const)("includes every quick action, hook and decor label in %s", (language) => {
+  it.each(["en", "zh-CN"] as const)("includes every hover fade, hook and decor label in %s", (language) => {
     const t = translations[language];
-    for (const key of ["hoverFade", "hoverFadeTitle", "hoverFadeShort", "includeChatApps", "includeChatAppsTitle", "deskDecor", "decorMilestones", "decorLocked", "decorUnlocked", "autoConfigureClaude", "autoConfigureCodex", "hookConfigured", "hookConfigureFailed", "quickActions", "nextCharacter", "quickActiveOnly", "moreSettings"] as const) {
+    for (const key of ["hoverFade", "hoverFadeTitle", "includeChatApps", "includeChatAppsTitle", "deskDecor", "decorMilestones", "decorLocked", "decorUnlocked", "autoConfigureClaude", "autoConfigureCodex", "hookConfigured", "hookConfigureFailed"] as const) {
       expect(t[key].trim()).not.toBe(""); expect(t[key]).not.toMatch(/undefined|NaN/);
     }
     expect(Object.keys(t.decorRequirements)).toEqual(["sprout", "dualMonitor", "goldKeyboard", "luckyCat", "nightShift"]);
     for (const label of Object.values(t.decorRequirements)) expect(label).toMatch(/tokens|22:00/);
     expect(t.decorRequirements.nightShift).toContain("05:59");
     expect(t.includeChatApps).toBe(language === "en" ? "Include chat apps" : "显示聊天客户端");
+    expect(t.hoverFadeTitle).toContain(language === "en" ? "settings button stays visible" : "设置按钮持续显示");
   });
 });

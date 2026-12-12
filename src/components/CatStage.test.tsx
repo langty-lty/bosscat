@@ -155,14 +155,13 @@ describe("mirrored canvases and quota HUD", () => {
 });
 
 
-describe("quick capsule entry", () => {
-  it("prefers the quick menu over full settings, preserving the clicked desk identity", () => {
-    const onQuickMenu = vi.fn(), onOpenSettings = vi.fn(), onSelect = vi.fn(), onFocusSession = vi.fn();
+describe("direct settings entry", () => {
+  it("opens full settings for the clicked desk and forwards its decor", () => {
+    const onOpenSettings = vi.fn(), onSelect = vi.fn(), onFocusSession = vi.fn();
     const decor = computeDeskDecor({ totalTokens: 50_000_000, hour: 23 });
-    const stage = CatStage({ cats: [createCat("first"), createCat("second")], activeId: "first", language: "en", live: true, onQuickMenu, onOpenSettings, onSelect, onFocusSession, decor });
+    const stage = CatStage({ cats: [createCat("first"), createCat("second")], activeId: "first", language: "en", live: true, onOpenSettings, onSelect, onFocusSession, decor });
     stage.props.children[1].props.onContextMenu({ preventDefault: vi.fn(), stopPropagation: vi.fn() });
-    expect(onQuickMenu).toHaveBeenCalledExactlyOnceWith("second");
-    expect(onOpenSettings).not.toHaveBeenCalled(); expect(onSelect).not.toHaveBeenCalled(); expect(onFocusSession).not.toHaveBeenCalled();
+    expect(onOpenSettings).toHaveBeenCalledExactlyOnceWith("second"); expect(onSelect).not.toHaveBeenCalled(); expect(onFocusSession).not.toHaveBeenCalled();
     for (const desk of stage.props.children) expect(desk.props.children[0].props.decor).toBe(decor);
   });
 });

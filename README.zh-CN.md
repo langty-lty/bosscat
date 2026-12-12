@@ -1,6 +1,8 @@
 <p align="center"><img src="docs/assets/banner.svg" alt="BossCat — 你负责喝咖啡，AI 猫负责敲代码" width="100%" /></p>
 
 <p align="center">
+  <a href="https://github.com/langty-lty/bosscat/stargazers"><img src="https://img.shields.io/github/stars/langty-lty/bosscat?style=flat-square&amp;logo=github&amp;color=f59e0b" alt="GitHub Stars" /></a>
+  <a href="https://github.com/langty-lty/bosscat/releases/latest"><img src="https://img.shields.io/github/v/release/langty-lty/bosscat?style=flat-square&amp;logo=github&amp;color=85f1ca" alt="最新版本" /></a>
   <img src="https://img.shields.io/badge/Tauri-v2-24c8db?style=flat-square" alt="Tauri v2" />
   <img src="https://img.shields.io/badge/Rust-stable-dea584?style=flat-square" alt="Rust stable" />
   <img src="https://img.shields.io/badge/React-19-61dafb?style=flat-square" alt="React 19" />
@@ -11,12 +13,24 @@
 </p>
 <p align="center"><a href="README.md">English</a> · <b>简体中文</b></p>
 
+<p align="center"><b>KuroCat 是你敲键盘，猫跟着敲。BossCat 是 AI 干活，猫跟着忙。</b></p>
+
+<p align="center">
+  BossCat 是一个透明、置顶的本地 AI 桌宠，陪你使用 Codex、Claude Code、Gemini、Cursor、T3 和自己的工具。<br />
+  不用注册，不要模型密钥，没有云端看板，零云端上传。让看不见的 AI 工作，变成看得见的猫爪。
+</p>
+
+<p align="center"><img src="docs/assets/demo-preview.gif" alt="BossCat 桌面实机动态预览" width="100%" /></p>
+
 <p align="center"><b>一键下载 · 无需配置开发环境</b></p>
 <p align="center">
   <a href="https://github.com/langty-lty/bosscat/releases/latest"><img src="https://img.shields.io/badge/macOS-Universal_.dmg-111111?style=for-the-badge&logo=apple&logoColor=white" alt="下载 macOS 通用 .dmg：支持 Apple Silicon 与 Intel" /></a>
   <a href="https://github.com/langty-lty/bosscat/releases/latest"><img src="https://img.shields.io/badge/Windows-.exe-0078d4?style=for-the-badge" alt="下载 Windows .exe：NSIS 安装程序" /></a>
   <a href="https://github.com/langty-lty/bosscat/releases/latest"><img src="https://img.shields.io/badge/Linux-.AppImage_%2F_.deb-fcc624?style=for-the-badge&logo=linux&logoColor=black" alt="下载 Linux .AppImage 或 .deb" /></a>
 </p>
+
+<details>
+<summary>macOS / Windows 首次打开提示（未签名安装包）</summary>
 
 **macOS 首次启动（未签名版本）：** 将 BossCat 拖入“应用程序”，若被 Gatekeeper 拦截，执行：
 
@@ -26,34 +40,20 @@ xattr -cr /Applications/BossCat.app
 
 Windows SmartScreen 提示：点击 **更多信息 → 仍要运行**。
 
-![BossCat 桌面实机动态预览](docs/assets/demo-preview.gif)
+</details>
 
-**KuroCat 是你敲键盘，猫跟着敲。BossCat 是 AI 干活，猫跟着忙。**
+## 为什么选择 BossCat？
 
-你已经当老板了。猫咪战队负责思考、敲代码、跑工具、举旗求审批，任务结束还会举杯庆祝。你负责喝咖啡。
-
-BossCat 是一个透明、置顶的 AI 桌宠，陪你使用 Codex、Claude Code、Gemini、Cursor、T3 和自己的工具。不用注册，不要模型密钥，没有云端看板。让看不见的 AI 工作，变成看得见的猫爪。
-
-## v0.7.0 — 工位更清爽，猫咪更热闹
-
-- **悬停虚化穿透。** 在 **设置 → 布局** 按需开启：鼠标悬停角色时淡至约 **18% 不透明度**，点击直达底层代码或文字；外沿 **⚙** 按钮和审批提醒仍清晰、可点击。按住 **⌥ / Alt** 可临时恢复实体，拖动或与小猫互动。
-- **默认过滤纯聊天客户端 + ⚡ 一键自动配置 Hooks。** ChatGPT、Doubao（豆包）桌面聊天客户端默认不上桌，可在 **设置 → AI → 显示聊天客户端** 开启。**设置 → 设置（Prefs）→ 连接更多 AI** 可自动配置 `~/.claude/settings.json` 与 `~/.codex/config.toml`，自动生成 `.bosscat.bak` 备份，并为 Codex 安装独立的 `~/.bosscat/hooks/codex-notify.*` 辅助脚本。
-- **深夜加班台灯 + 工位养成小摆件。** 本地时间 **22:00 后**，工位自动点亮暖色加班灯；本机用量达到里程碑可解锁 **🌱 多肉幼苗、🖥️ 迷你副屏、⌨️ 金色定制键帽、🐾 招财猫摆件**，养成进度完全保留在本机。
-- **多角色联动小剧场 & 算力花费吐槽。** 多个 AI 并排工作时，完成或报错会触发点名同事的趣味互动；当日**估算花费**跨过里程碑，还会吐槽老板的钱包。费用只是估算，并非实际账单。
-- **轻量右键快捷胶囊。** 右键角色即可浮现 **换形象 / 仅干活 / 悬停穿透 / 25m 咖啡 / 隐藏此 AI / 更多设置…**，窗口无需变大；外沿 **⚙** 按钮仍可直接打开完整设置。
-- **公开多平台安装包。** 推送 `v*` 标签后，GitHub Actions 自动构建并公开发布 **macOS 通用 `.dmg`（Apple Silicon + Intel）**、**Windows `.exe`（NSIS）**、**Linux `.AppImage` / `.deb`**，前往 [GitHub Releases](https://github.com/langty-lty/bosscat/releases/latest) 即可下载。
-
-## v0.6.0 — 咖啡续上，打扰少点
-
-- **快捷键随时救场。** **⌥ + ⇧ + G**（macOS）/ **Alt + Shift + G**（Windows）切换鼠标穿透（**Ghost Mode**）；**⌥ + ⇧ + B**（macOS）/ **Alt + Shift + B**（Windows）显示 / 隐藏桌宠。跨平台全局快捷键无需辅助功能权限，可在设置中开关，不用再去菜单栏找图标救回小猫。
-- **该老板出手才叫你。** 后台 AI 进入 `waiting`（待审批）、`error`（报错），或耗时 **≥30 秒**的长任务进入 `done`（完成）时，发送原生系统提醒通知；可在设置中开关。
-- **菜单栏也有实时战况。** macOS 菜单栏图标旁，以及 Windows / macOS 托盘悬停提示中，可选显示 **✋1**（待审批）、**⚠1**（报错）或 **⚡2**（运行中）。全员空闲时自动隐去状态文字，可在设置中开关。
-- **额度看得见，限流早准备。** 可在设置中开启桌面实时额度 HUD：角色名字胶囊上显示细细的配额进度条，以及重置剩余倒计时 / 当日估算花费。配额用量达到 **85%** 警戒线时提醒，给老板留点准备时间。
-- **半透明陪伴，转身也利落。** **设置 → 布局** 新增 **30%–100% 不透明度**滑块与角色水平镜像翻转（**Flip**）。小猫淡淡地陪着敲代码，转身后气泡与终端文字仍正向可读。
-- **老板喝咖啡，猫咪也能串门。** 内置 **25 / 45 分钟**极简咖啡专注番茄钟，到点全员提醒老板休息。自定义 PNG 角色可一键导出 / 导入 **`.bosscat.json` 皮肤包**，严格执行 **3 MB** 上限与纯 PNG 图片校验，方便把自制角色分享给好友和社区。
-- **桌面更新提醒，一键检查新版。** 本地重新构建或升级安装后桌面自动亮起 **✨ v版本号** 更新完成提示；检测到 GitHub 新版本时桌面显示 **↑ v新版本** 按钮一键直达发布页，设置标题栏也支持查看构建指纹与 **↻ 检查更新**（可在设置中开关自动检查）。
+| 核心亮点 | 你能得到什么 |
+| --- | --- |
+| **多 Agent 实时同屏工位** | 零配置识别 Claude Code、Codex、Cursor、Gemini、T3、Windsurf 等活动，部分工具按日志估算；最多 **8 个工位**、**14 位内置角色**，支持自定义 PNG 皮肤包。 |
+| **审批有提醒，代码点得到** | 待审批举旗，可选系统通知；点审批气泡直达对应窗口。Windows/macOS 支持 **60 Hz** 智能区域穿透，另有 **18% 不透明度**悬停穿透与全局快捷键一键隐身。 |
+| **每日老板战报与本地 Token 账单** | 导出 **1200 × 630** 中英双语战报 PNG，查看本机**当日 / 7 天 / 30 天**的 Token、缓存命中率与估算花费。 |
+| **100% 本地隐私** | 只取本机元数据与回环事件，不保留对话正文、不碰密钥；无账号、无遥测、无上传。 |
 
 ## 认识你的猫咪战队
+
+你已经当老板了。猫咪战队负责思考、敲代码、跑工具、举旗求审批，任务结束还会举杯庆祝。你负责喝咖啡。
 
 ![BossCat 14 角色全家福](docs/assets/characters-showcase.png)
 
@@ -77,7 +77,7 @@ BossCat 是一个透明、置顶的 AI 桌宠，陪你使用 Codex、Claude Code
 - **Windows / macOS 原生陪伴。** 识别后台、最小化的工作窗口，macOS 也能发现其他空间中的窗口；点击真实会话名字或审批气泡，一键恢复并聚焦。开机自启分别采用 Windows 注册表 / macOS LaunchAgent，macOS 还支持全屏应用上方的辅助浮窗。同名终端 / 标签页可能无法区分；Linux 暂未实现原生聚焦。macOS 的窗口激活或跟随键盘节奏功能可能请求可选的**辅助功能 / 输入监控**权限，可在**系统设置 → 隐私与安全性**中开启；本地日志监听、Hook 和上述全局快捷键不依赖这些权限。
 - **每日老板战报 + 本地 Token 分析。** 导出 **1200 × 630** 中英双语 PNG，带多角色战队合影、老板等级、时长、工具、Token、提醒和平台占比；同一个弹窗还能查看本机**当日 / 7 天 / 30 天**的 Token 用量、缓存命中率、模型 / 平台排行与估算费用。真实数据、明确标注的样例都能看。
 - **全自动陪伴。** 最多八只角色跟随 AI 活动，可按需合并与过滤；没有可见会话时，一只安静的默认角色等你开工。狂敲、举旗、报错、撒花自动跟随 AI。空闲时还可跟随你的键盘节奏敲击：只统计按键节奏，绝不记录输入内容。
-- **自由调节尺寸。** 左键拖动角色或桌面移动，**5 px 防误拖阈值**减少误触。右键角色打开**快捷胶囊**，点击**更多设置…**或最外沿的小 **⚙** 按钮打开完整设置。用 **Ctrl / ⌘ + 滚轮** 或尺寸滑块在 **35%–160%** 间高清缩放，快捷档有迷你 55% / 小 75% / 中 100% / 大 130%。尺寸会记住，关闭面板或收工清理后窗口自动缩回。
+- **自由调节尺寸。** 左键拖动角色或桌面移动，**5 px 防误拖阈值**减少误触。右键任意角色直接打开**设置**，也可点击最外沿的小 **⚙** 按钮。用 **Ctrl / ⌘ + 滚轮** 或尺寸滑块在 **35%–160%** 间高清缩放，快捷档有迷你 55% / 小 75% / 中 100% / 大 130%。尺寸会记住，关闭面板或收工清理后窗口自动缩回。
 - **小猫也懂分寸。** Windows 与 macOS 均以约 **60 Hz** 进行区域级智能鼠标穿透检测，空白处点击直达底层窗口；**设置 → 设置 → 鼠标穿透（Ghost Mode）** 则让整个窗口穿透，可从系统托盘 / 菜单栏恢复，或在启用全局快捷键后按 **⌥ + ⇧ + G**（macOS）/ **Alt + Shift + G**（Windows）恢复。双击摸摸头、弹出吐槽气泡，铭牌带**项目目录名徽标**，待审批与报错另有醒目高亮。
 - **隐私留在本机。** 监听、统计、PNG 全部本地处理。无遥测、无账号、无 API Key、不上传。晒不晒战报，由你决定。
 
@@ -85,29 +85,47 @@ BossCat 是一个透明、置顶的 AI 桌宠，陪你使用 Codex、Claude Code
 
 拖近任意显示器工作区边缘即可自动吸附，也可在 **设置 → 布局 → 停靠位置** 一键选择 **自由 / 贴底 / 贴顶 / 贴左 / 贴右**。14 个内置角色均保留七种实时状态：贴任务栏时保留完整工位，贴顶时趴着垂下小手，侧边则旋转探头、抓住屏幕边缘，审批气泡始终正向显示并可点击。左右停靠在单排模式下为单竖列，多排模式下为双竖列，设置和战报始终向屏幕内侧展开；停靠位置保存在本机，选择“自由”即可向内脱离边缘。
 
-## 快速开始
+## 晒一张今日战报
 
-安装 Node.js 22+（推荐 24）、Rust stable 和对应平台的 [Tauri 环境](https://v2.tauri.app/start/prerequisites/)，在项目目录执行：
+打开 **战报 → 战报卡片**，选语言、角色、配色、数据来源，点击 **保存 PNG** 或 **复制 PNG**。战报默认跟随当前角色，并带最多四位工位伙伴的合影，支持自定义 PNG。桌面优先存到下载目录，失败时尝试桌面、应用本地数据目录，提示里会显示完整路径。浏览器直接下载。剪贴板不可用时，保存文件再分享。不会自动上传。
 
-```sh
-npm ci
-npm run tauri dev
-```
+**Token 账单**标签读取 Codex、Claude Code、Gemini 的本地日志（含 Antigravity 与 T3 托管会话），按**当日 / 7 天 / 30 天**展示输入 / 输出 Token、缓存 Token、缓存命中率、请求数、平台 / 模型排行及**估算美元费用**；DSH / ChatGPT 等桌面伴侣仅统计活跃时长。费用按内置模型系列价格估算，不是实际账单，未知模型标记为**未定价**。Token 与费用跟随所选范围，活跃时长和工具调用仍只统计今日；下文的每日快照与这套历史用量扫描分别处理。
 
-只用浏览器预览界面：`npm run dev`（本地 AI 监听需要桌面版）。
+![中文老板战报样例](docs/assets/report-zh-CN.png)
 
-平时只显示角色和小小的名字 / 状态条。鼠标移上去在右侧外沿（贴右停靠时自动移至左侧）浮现小巧的 **⚙** 按钮，点一下直接打开 **设置**（设置标题栏和系统托盘菜单均可打开 **战报**），右键角色则打开无需扩窗的快捷胶囊。四个标签页 **形象 / 布局 / AI / 设置** 分别放角色 / 皮肤包、尺寸 / 停靠 / 网格 / 不透明度 / 镜像 / 咖啡计时 / 悬停穿透、会话筛选 / 聊天客户端开关 / 槽位外观，以及音效 / 语言 / 置顶 / 自启 / 跟随键盘 / 鼠标穿透 / 快捷键 / 通知 / 托盘战况 / 额度 HUD / Hook 接入等偏好。音效默认关闭；还没接入 AI？打开 **战报 → 样例预览**，先看看完整战报。
+[查看英文样例。](docs/assets/report-en.png)
 
-### Windows GNU 工具链
+累计 AI 活跃时长达到 0 / 30 分钟 / 2 / 4 / 6 小时，解锁：**摸鱼实习生 → 猫咪项目经理 → 首席咖啡官 → 键盘王国大老板 → 终极甩手掌柜**。并行 AI 时长会累加。“估算省时”等于累计活跃时长，咖啡按每 20 分钟一杯趣味换算，均不代表测量过的人工生产力。Token 是观测计数，不是账单；代码行数需要 Hook 显式发送增量。样例卡有醒目标识。
 
-Windows 安装包建议用 MSVC。GNU 用户的项目路径含中文等非 ASCII 字符时，请在当前终端执行 Cargo/Tauri 命令**之前**设置纯英文编译目录：
+仅当天汇总快照存于应用本地数据目录的 `daily-stats.json`。启动日志只作基线，不重复计入历史。Windows、macOS 和 Linux 均按本地日期统计；用量范围从本地午夜起算，跨夏令时切换也按日历日处理。没有新证据时，活跃状态 35 秒后回到空闲，完成后庆祝 12 秒。还有 AI 工作时，空闲超过 45 秒的角色自动离开；全部空闲超过 90 秒后清理，回到一只默认休息角色。其他过期会话十分钟后移除。
 
-```powershell
-$env:CARGO_TARGET_DIR = "$env:LOCALAPPDATA\BossCat\target"
-npm.cmd run tauri dev
-```
+## 版本更新亮点
 
-确保 MinGW 的 `gcc`、`dlltool` 位于 `PATH`。PowerShell 禁止 `npm.ps1` 时用 `npm.cmd`。GNU 可能出现非致命的 `.rsrc merge failure: multiple non-default manifests` 提示；Windows 发布 CI 使用 MSVC。
+### v0.7.1 — 右键直达设置，原生菜单快捷开关
+
+- **右键直达设置，菜单栏快捷开关。** 右键任意角色直接打开**设置**；**macOS 菜单栏 / Windows 系统托盘菜单**提供 **悬停虚化穿透 / 全窗鼠标穿透 / 仅显示干活中 / 同类只显示 1 只 / 始终置顶 / 音效开关 / ☕ 25 分钟咖啡专注**，开关带实时原生勾选状态，并可直接**检查更新…**。
+- **立即恢复交互。** 关闭悬停虚化穿透时立即恢复点击；从菜单栏 / 托盘打开设置、战报或检查更新，也会恢复桌宠窗口的交互。
+
+### v0.7.0 — 工位更清爽，猫咪更热闹
+
+- **悬停虚化穿透。** 在 **设置 → 布局** 按需开启：鼠标悬停角色时淡至约 **18% 不透明度**，点击直达底层代码或文字；外沿 **⚙** 按钮和审批提醒仍清晰、可点击。按住 **⌥ / Alt** 可临时恢复实体，拖动或与小猫互动。
+- **默认过滤纯聊天客户端 + ⚡ 一键自动配置 Hooks。** ChatGPT、Doubao（豆包）桌面聊天客户端默认不上桌，可在 **设置 → AI → 显示聊天客户端** 开启。**设置 → 设置（Prefs）→ 连接更多 AI** 可自动配置 `~/.claude/settings.json` 与 `~/.codex/config.toml`，自动生成 `.bosscat.bak` 备份，并为 Codex 安装独立的 `~/.bosscat/hooks/codex-notify.*` 辅助脚本。
+- **深夜加班台灯 + 工位养成小摆件。** 本地时间 **22:00 后**，工位自动点亮暖色加班灯；本机用量达到里程碑可解锁 **🌱 多肉幼苗、🖥️ 迷你副屏、⌨️ 金色定制键帽、🐾 招财猫摆件**，养成进度完全保留在本机。
+- **多角色联动小剧场 & 算力花费吐槽。** 多个 AI 并排工作时，完成或报错会触发点名同事的趣味互动；当日**估算花费**跨过里程碑，还会吐槽老板的钱包。费用只是估算，并非实际账单。
+- **公开多平台安装包。** 推送 `v*` 标签后，GitHub Actions 自动构建并公开发布 **macOS 通用 `.dmg`（Apple Silicon + Intel）**、**Windows `.exe`（NSIS）**、**Linux `.AppImage` / `.deb`**，前往 [GitHub Releases](https://github.com/langty-lty/bosscat/releases/latest) 即可下载。
+
+<details>
+<summary>v0.6.0 — 咖啡续上，打扰少点</summary>
+
+- **快捷键随时救场。** **⌥ + ⇧ + G**（macOS）/ **Alt + Shift + G**（Windows）切换鼠标穿透（**Ghost Mode**）；**⌥ + ⇧ + B**（macOS）/ **Alt + Shift + B**（Windows）显示 / 隐藏桌宠。跨平台全局快捷键无需辅助功能权限，可在设置中开关，不用再去菜单栏找图标救回小猫。
+- **该老板出手才叫你。** 后台 AI 进入 `waiting`（待审批）、`error`（报错），或耗时 **≥30 秒**的长任务进入 `done`（完成）时，发送原生系统提醒通知；可在设置中开关。
+- **菜单栏也有实时战况。** macOS 菜单栏图标旁，以及 Windows / macOS 托盘悬停提示中，可选显示 **✋1**（待审批）、**⚠1**（报错）或 **⚡2**（运行中）。全员空闲时自动隐去状态文字，可在设置中开关。
+- **额度看得见，限流早准备。** 可在设置中开启桌面实时额度 HUD：角色名字胶囊上显示细细的配额进度条，以及重置剩余倒计时 / 当日估算花费。配额用量达到 **85%** 警戒线时提醒，给老板留点准备时间。
+- **半透明陪伴，转身也利落。** **设置 → 布局** 新增 **30%–100% 不透明度**滑块与角色水平镜像翻转（**Flip**）。小猫淡淡地陪着敲代码，转身后气泡与终端文字仍正向可读。
+- **老板喝咖啡，猫咪也能串门。** 内置 **25 / 45 分钟**极简咖啡专注番茄钟，到点全员提醒老板休息。自定义 PNG 角色可一键导出 / 导入 **`.bosscat.json` 皮肤包**，严格执行 **3 MB** 上限与纯 PNG 图片校验，方便把自制角色分享给好友和社区。
+- **桌面更新提醒，一键检查新版。** 本地重新构建或升级安装后桌面自动亮起 **✨ v版本号** 更新完成提示；检测到 GitHub 新版本时桌面显示 **↑ v新版本** 按钮一键直达发布页，设置标题栏也支持查看构建指纹与 **↻ 检查更新**（可在设置中开关自动检查）。
+
+</details>
 
 ## 接入你的 AI
 
@@ -183,19 +201,29 @@ curl -X POST http://127.0.0.1:19283/event \
 | `POST /hooks/claude` | Claude 原生 Hook |
 | `POST /hooks/codex` | Codex 原生 Notify |
 
-## 晒一张今日战报
+## 快速开始
 
-打开 **战报 → 战报卡片**，选语言、角色、配色、数据来源，点击 **保存 PNG** 或 **复制 PNG**。战报默认跟随当前角色，并带最多四位工位伙伴的合影，支持自定义 PNG。桌面优先存到下载目录，失败时尝试桌面、应用本地数据目录，提示里会显示完整路径。浏览器直接下载。剪贴板不可用时，保存文件再分享。不会自动上传。
+安装 Node.js 22+（推荐 24）、Rust stable 和对应平台的 [Tauri 环境](https://v2.tauri.app/start/prerequisites/)，在项目目录执行：
 
-**Token 账单**标签读取 Codex、Claude Code、Gemini 的本地日志（含 Antigravity 与 T3 托管会话），按**当日 / 7 天 / 30 天**展示输入 / 输出 Token、缓存 Token、缓存命中率、请求数、平台 / 模型排行及**估算美元费用**；DSH / ChatGPT 等桌面伴侣仅统计活跃时长。费用按内置模型系列价格估算，不是实际账单，未知模型标记为**未定价**。Token 与费用跟随所选范围，活跃时长和工具调用仍只统计今日；下文的每日快照与这套历史用量扫描分别处理。
+```sh
+npm ci
+npm run tauri dev
+```
 
-![中文老板战报样例](docs/assets/report-zh-CN.png)
+只用浏览器预览界面：`npm run dev`（本地 AI 监听需要桌面版）。
 
-[查看英文样例。](docs/assets/report-en.png)
+平时只显示角色和小小的名字 / 状态条。鼠标移上去在右侧外沿（贴右停靠时自动移至左侧）浮现小巧的 **⚙** 按钮，点一下直接打开 **设置**（设置标题栏和系统托盘菜单均可打开 **战报**），右键任意角色也可直接打开**设置**。常用快捷开关和**检查更新…**位于 **macOS 菜单栏 / Windows 系统托盘菜单**，开关带实时原生勾选状态。四个标签页 **形象 / 布局 / AI / 设置** 分别放角色 / 皮肤包、尺寸 / 停靠 / 网格 / 不透明度 / 镜像 / 咖啡计时 / 悬停穿透、会话筛选 / 聊天客户端开关 / 槽位外观，以及音效 / 语言 / 置顶 / 自启 / 跟随键盘 / 鼠标穿透 / 快捷键 / 通知 / 托盘战况 / 额度 HUD / Hook 接入等偏好。音效默认关闭；还没接入 AI？打开 **战报 → 样例预览**，先看看完整战报。
 
-累计 AI 活跃时长达到 0 / 30 分钟 / 2 / 4 / 6 小时，解锁：**摸鱼实习生 → 猫咪项目经理 → 首席咖啡官 → 键盘王国大老板 → 终极甩手掌柜**。并行 AI 时长会累加。“估算省时”等于累计活跃时长，咖啡按每 20 分钟一杯趣味换算，均不代表测量过的人工生产力。Token 是观测计数，不是账单；代码行数需要 Hook 显式发送增量。样例卡有醒目标识。
+### Windows GNU 工具链
 
-仅当天汇总快照存于应用本地数据目录的 `daily-stats.json`。启动日志只作基线，不重复计入历史。Windows、macOS 和 Linux 均按本地日期统计；用量范围从本地午夜起算，跨夏令时切换也按日历日处理。没有新证据时，活跃状态 35 秒后回到空闲，完成后庆祝 12 秒。还有 AI 工作时，空闲超过 45 秒的角色自动离开；全部空闲超过 90 秒后清理，回到一只默认休息角色。其他过期会话十分钟后移除。
+Windows 安装包建议用 MSVC。GNU 用户的项目路径含中文等非 ASCII 字符时，请在当前终端执行 Cargo/Tauri 命令**之前**设置纯英文编译目录：
+
+```powershell
+$env:CARGO_TARGET_DIR = "$env:LOCALAPPDATA\BossCat\target"
+npm.cmd run tauri dev
+```
+
+确保 MinGW 的 `gcc`、`dlltool` 位于 `PATH`。PowerShell 禁止 `npm.ps1` 时用 `npm.cmd`。GNU 可能出现非致命的 `.rsrc merge failure: multiple non-default manifests` 提示；Windows 发布 CI 使用 MSVC。
 
 ## 什么会留在本机
 

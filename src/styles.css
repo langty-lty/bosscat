@@ -257,15 +257,13 @@ select:hover { border-color: #ffffff2e; background-color: #212b45; }
 /* Solid controls are siblings of the fading visual stage. */
 .cat-stage { transition: opacity 160ms ease; }
 .desk-shell.is-hover-faded .cat-stage { opacity: 0.18; }
-.desk-shell.is-hover-faded .mini-toolbar { opacity: 0.55; pointer-events: auto; transform: translateY(0); }
-.desk-shell.is-hover-faded .mini-toolbar:hover, .desk-shell.is-hover-faded .mini-toolbar:focus-within { opacity: 1; }
+.desk-shell.hover-fade-enabled .mini-toolbar, .desk-shell.is-hover-faded .mini-toolbar { opacity: 0.55; pointer-events: auto; transform: translateY(0); }
+.desk-shell.hover-fade-enabled .mini-toolbar:hover, .desk-shell.hover-fade-enabled .mini-toolbar:focus-within, .desk-shell.is-hover-faded .mini-toolbar:hover, .desk-shell.is-hover-faded .mini-toolbar:focus-within { opacity: 1; }
 /* A child cannot undo its parent's opacity: lift approval hit areas out of the
    stage fade by fading only the canvases/nameplates while approval is present. */
 .desk-shell.is-hover-faded .cat-stage:has(.alert-hit) { opacity: 1; }
 .desk-shell.is-hover-faded .cat-stage:has(.alert-hit) :is(.cat-canvas, .session-pill) { opacity: 0.18; }
 .desk-shell.is-hover-faded .alert-hit::after { content: "⚑ " attr(data-alert-label); position: absolute; inset: 0; display: grid; place-content: center; border: 1px solid #ffd3db; border-radius: inherit; color: #301b2d; background: #ff748b; font-size: 11px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.quick-menu { position: absolute; z-index: 8; bottom: 0; left: 50%; transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; width: min(328px, calc(100vw - 24px)); padding: 5px; border: 1px solid #93c9e848; border-radius: 17px; background: #111c30f7; box-shadow: 0 4px 16px #02071580, inset 0 1px 0 #ffffff12; backdrop-filter: blur(18px); cursor: default; user-select: none; }
-.quick-menu button { flex: 1 0 29%; min-width: 0; padding: 4px 5px; border-radius: 999px; font-size: 10px; line-height: 16px; white-space: nowrap; }
 .decor-milestones { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 12px; margin: 5px 0 10px; border-radius: 10px; background: #ffffff05; }
 .decor-milestones span { font-size: 17px; cursor: help; transition: opacity 160ms; }
 .decor-milestones .is-locked { opacity: 0.25; filter: grayscale(1); }

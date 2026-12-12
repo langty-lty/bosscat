@@ -387,35 +387,68 @@ describe("interactive region reporting", () => {
 describe("hover fade control islands", () => {
   it("includes only solid controls with their individual padding", () => {
     const rect = { x: 10, y: 20, width: 20, height: 10 };
-    const { root } = fixture(...[".cat-canvas-wrap", ".session-pill", ".desktop-update-button", ".pomodoro-pill", ".alert-hit", ".quick-menu", ".settings-panel", ".boss-report", ".toast", ".mini-toolbar"].map((selector) => element(selector, rect)));
+    const { root } = fixture(...[".cat-canvas-wrap", ".session-pill", ".desktop-update-button", ".pomodoro-pill", ".alert-hit", ".settings-panel", ".boss-report", ".toast", ".mini-toolbar"].map((selector) => element(selector, rect)));
     expect(collectControlRegions(root, false)).toEqual([
       { x: 6, y: 16, width: 28, height: 18 },
       { x: 8, y: 18, width: 24, height: 14 },
       { x: 8, y: 18, width: 24, height: 14 },
-      { x: 6, y: 16, width: 28, height: 18 }, rect, rect, rect,
+      rect, rect, rect,
     ]);
-    expect(collectControlRegions(root, true).at(-1)).toEqual({ x: 2, y: 12, width: 36, height: 26 });
+    expect(collectControlRegions(root, true).at(-1)).toEqual({ x: -2, y: 8, width: 44, height: 34 });
   });
   it("ignores empty and nonfinite control rectangles and rounds before sending", () => {
-    const { root } = fixture(element(".quick-menu", { x: 1, y: 2, width: 0, height: 12 }), element(".toast", { x: NaN, y: 0, width: 20, height: 20 }), element(".pomodoro-pill", { x: 10.4, y: 20.6, width: 30.4, height: 40.6 }));
+    const { root } = fixture(element(".mini-toolbar", { x: 1, y: 2, width: 0, height: 12 }), element(".toast", { x: NaN, y: 0, width: 20, height: 20 }), element(".pomodoro-pill", { x: 10.4, y: 20.6, width: 30.4, height: 40.6 }));
     expect(collectControlRegions(root, true)).toEqual([{ x: 8, y: 19, width: 34, height: 45 }]);
   });
-  it("adds the quick menu to ordinary interactive regions too", () => {
-    const { root } = fixture(element(".quick-menu", { x: 10, y: 20, width: 100, height: 50 }));
-    expect(collectInteractiveRegions(root, "free", false)).toEqual([{ x: 6, y: 16, width: 108, height: 58 }]);
+  it.each(["free", "right", "left", "top", "bottom"] as const)("omits the bridge but retains the padded toolbar in %s hover fade mode", (dock) => {
+    const { root } = fixture(element(".cat-canvas-wrap", canvasRect), element(".mini-toolbar", { x: 300, y: 0, width: 22, height: 22 }));
+    expect(collectInteractiveRegions(root, dock, true, true)).toEqual([
+      computeTightCanvasRect(canvasRect, dock),
+      { x: 292, y: -8, width: 38, height: 38 },
+    ]);
+    expect(collectInteractiveRegions(root, dock, true)).toHaveLength(3);
+    expect(collectInteractiveRegions(root, dock, false, true)).toEqual([computeTightCanvasRect(canvasRect, dock)]);
   });
   it("sends an always-interactive gear even when its toolbar is not hovered", () => {
     const toolbar = element(".mini-toolbar", { x: 220, y: 80, width: 22, height: 22 });
     const { root } = fixture(element(".cat-canvas-wrap", canvasRect), toolbar);
     mount(root, "free", [], true);
     expect(invoke).toHaveBeenLastCalledWith("set_interactive_regions", {
-      regions: [{ x: 26, y: 34, width: 168, height: 86 }],
-      controlRegions: [{ x: 212, y: 72, width: 38, height: 38 }],
+      regions: [{ x: 26, y: 34, width: 168, height: 86 }, { x: 212, y: 72, width: 38, height: 38 }],
+      controlRegions: [{ x: 208, y: 68, width: 46, height: 46 }],
     });
     toolbar.rect = { ...toolbar.rect, x: 230 };
     observerCallbacks[0]();
     expect(invoke).toHaveBeenCalledTimes(2);
-    expect(invoke).toHaveBeenLastCalledWith("set_interactive_regions", expect.objectContaining({ controlRegions: [{ x: 222, y: 72, width: 38, height: 38 }] }));
+    expect(invoke).toHaveBeenLastCalledWith("set_interactive_regions", expect.objectContaining({ controlRegions: [{ x: 218, y: 68, width: 46, height: 46 }] }));
     observerCallbacks[0](); expect(invoke).toHaveBeenCalledTimes(2);
+  });
+  it("clears a stuck WebKit hover attribute and never restores its bridge when mouseleave is lost", () => {
+    const { root, shell } = fixture(element(".cat-canvas-wrap", canvasRect), element(".mini-toolbar", { x: 300, y: 80, width: 22, height: 22 }));
+    mount(root);
+    shell.hovered = true;
+    shell.dispatchEvent(new Event("mouseenter"));
+    expect(shell.getAttribute("data-toolbar-hovered")).toBe("true");
+    cleanups.pop()!();
+    // WebKit can leave :hover stale as well as swallow the leave event.
+    shell.setAttribute("data-toolbar-hovered", "true");
+    mount(root, "free", [], true);
+    expect(shell.getAttribute("data-toolbar-hovered")).toBeNull();
+    const payload = { regions: collectInteractiveRegions(root, "free", true, true), controlRegions: collectControlRegions(root, true) };
+    expect(payload.regions).toHaveLength(2);
+    expect(invoke).toHaveBeenLastCalledWith("set_interactive_regions", payload);
+    const calls = vi.mocked(invoke).mock.calls.length;
+    shell.dispatchEvent(new Event("mouseenter"));
+    window.dispatchEvent(new Event("resize"));
+    expect(shell.getAttribute("data-toolbar-hovered")).toBeNull();
+    expect(invoke).toHaveBeenCalledTimes(calls);
+    shell.hovered = false;
+    shell.dispatchEvent(new Event("mouseleave")); vi.advanceTimersByTime(320);
+    expect(invoke).toHaveBeenCalledTimes(calls);
+    cleanups.pop()!(); mount(root);
+    expect(invoke).toHaveBeenLastCalledWith("set_interactive_regions", { regions: collectInteractiveRegions(root, "free", false) });
+    shell.dispatchEvent(new Event("mouseenter"));
+    expect(shell.getAttribute("data-toolbar-hovered")).toBe("true");
+    expect(invoke).toHaveBeenLastCalledWith("set_interactive_regions", { regions: collectInteractiveRegions(root, "free", true) });
   });
 });

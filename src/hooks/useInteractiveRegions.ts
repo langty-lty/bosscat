@@ -13,20 +13,20 @@ export function computeTightCanvasRect(rect: InteractiveRegion, dock: DockMode):
   }
 }
 
-const controls = ".desktop-update-button, .pomodoro-pill, .session-pill, .alert-hit, .quick-menu, .settings-panel, .boss-report, .toast";
+const controls = ".desktop-update-button, .pomodoro-pill, .session-pill, .alert-hit, .settings-panel, .boss-report, .toast";
 /** Solid islands remain interactive even when the pet itself is click-through. */
 export function collectControlRegions(root: ParentNode, toolbarVisible: boolean): InteractiveRegion[] {
-  const selector = ".desktop-update-button, .pomodoro-pill, .alert-hit, .quick-menu, .settings-panel, .boss-report, .toast" + (toolbarVisible ? ", .mini-toolbar" : "");
+  const selector = ".desktop-update-button, .pomodoro-pill, .alert-hit, .settings-panel, .boss-report, .toast" + (toolbarVisible ? ", .mini-toolbar" : "");
   return Array.from(root.querySelectorAll(selector)).flatMap((element) => {
     const rect = element.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return [];
-    const padding = element.matches(".mini-toolbar") ? 8 : element.matches(".desktop-update-button, .quick-menu") ? 4 : element.matches(".pomodoro-pill, .alert-hit") ? 2 : 0;
+    const padding = element.matches(".mini-toolbar") ? 12 : element.matches(".desktop-update-button") ? 4 : element.matches(".pomodoro-pill, .alert-hit") ? 2 : 0;
     const region = { x: Math.round(rect.x - padding), y: Math.round(rect.y - padding), width: Math.round(rect.width + 2 * padding), height: Math.round(rect.height + 2 * padding) };
     return Object.values(region).every(Number.isFinite) && region.width > 0 && region.height > 0 ? [region] : [];
   });
 }
 
-export function collectInteractiveRegions(root: ParentNode, dock: DockMode, toolbarVisible: boolean): InteractiveRegion[] {
+export function collectInteractiveRegions(root: ParentNode, dock: DockMode, toolbarVisible: boolean, skipToolbarBridge = false): InteractiveRegion[] {
   const regions: InteractiveRegion[] = [];
   const add = (rect: InteractiveRegion, padding = 0) => {
     if (rect.width <= 0 || rect.height <= 0) return;
@@ -36,10 +36,13 @@ export function collectInteractiveRegions(root: ParentNode, dock: DockMode, tool
   const canvases = Array.from(root.querySelectorAll(".cat-canvas-wrap"), (element) => computeTightCanvasRect(element.getBoundingClientRect(), dock))
     .filter((rect) => rect.width > 0 && rect.height > 0 && Object.values(rect).every(Number.isFinite));
   canvases.forEach((rect) => add(rect));
-  root.querySelectorAll(controls).forEach((element) => add(element.getBoundingClientRect(), element.matches(".desktop-update-button, .quick-menu") ? 4 : element.matches(".session-pill, .alert-hit") ? 2 : 0));
+  root.querySelectorAll(controls).forEach((element) => add(element.getBoundingClientRect(), element.matches(".desktop-update-button") ? 4 : element.matches(".session-pill, .alert-hit") ? 2 : 0));
   const toolbar = toolbarVisible ? root.querySelector(".mini-toolbar")?.getBoundingClientRect() : undefined;
   if (toolbar && toolbar.width > 0 && toolbar.height > 0) {
     add(toolbar, 8);
+    // Hover fade uses these regions to fade pets. Only the solid toolbar island
+    // should catch its approach; a canvas bridge would keep fading the window.
+    if (skipToolbarBridge) return regions;
     const distance = (rect: InteractiveRegion) => Math.hypot(
       Math.max(0, rect.x - toolbar.x - toolbar.width, toolbar.x - rect.x - rect.width),
       Math.max(0, rect.y - toolbar.y - toolbar.height, toolbar.y - rect.y - rect.height),
@@ -78,7 +81,7 @@ export function useInteractiveRegions(rootRef: RefObject<HTMLElement | null>, do
     if (!isTauri() || !root) return;
     const shell = root.querySelector(".desk-shell");
     const toolbar = root.querySelector(".mini-toolbar");
-    let hovered = shell?.matches(":hover") ?? false;
+    let hovered = !hoverFade && (shell?.matches(":hover") ?? false);
     let disposed = false;
     let hoverGraceTimer: ReturnType<typeof setTimeout> | undefined;
     const clearHoverGrace = () => {
@@ -86,13 +89,15 @@ export function useInteractiveRegions(rootRef: RefObject<HTMLElement | null>, do
       hoverGraceTimer = undefined;
     };
     const setHovered = (value: boolean) => {
-      hovered = value;
+      // Cursor passthrough can swallow mouseleave in WebKit. The enabled mode
+      // has a persistent toolbar, so it must never retain the hover attribute.
+      hovered = !hoverFade && value;
       if (hovered) shell?.setAttribute("data-toolbar-hovered", "true");
       else shell?.removeAttribute("data-toolbar-hovered");
     };
     const measure = () => {
       if (disposed) return;
-      const regions = collectInteractiveRegions(root, dock, hovered || toolbar?.matches(":focus-within") === true);
+      const regions = collectInteractiveRegions(root, dock, hovered || hoverFade || toolbar?.matches(":focus-within") === true, hoverFade);
       const payload = { regions, ...(hoverFade ? { controlRegions: collectControlRegions(root, true) } : {}) };
       const signature = JSON.stringify(payload);
       if (signature === lastSent.current) return;

@@ -18,10 +18,159 @@ use std::sync::{
     Arc, Mutex,
 };
 use tauri::{
-    menu::{Menu, MenuItem},
+    menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem},
     tray::TrayIconBuilder,
     Emitter, Manager, PhysicalPosition, WebviewWindow,
 };
+
+#[derive(Debug, PartialEq)]
+struct TrayLabels {
+    settings: &'static str,
+    report: &'static str,
+    hover_fade: &'static str,
+    ghost: &'static str,
+    active_only: &'static str,
+    merge_same_agent: &'static str,
+    always_on_top: &'static str,
+    sound: &'static str,
+    pomodoro: &'static str,
+    toggle: &'static str,
+    reset: &'static str,
+    check_update: &'static str,
+    quit: &'static str,
+}
+
+fn tray_menu_labels(language: &str) -> TrayLabels {
+    if language == "en" {
+        TrayLabels {
+            settings: "Settings…",
+            report: "Daily Boss Report…",
+            hover_fade: "Hover Fade-Through",
+            ghost: "Full Ghost Mode",
+            active_only: "Active AIs Only",
+            merge_same_agent: "One Pet per AI",
+            always_on_top: "Always on Top",
+            sound: "Sound Effects",
+            pomodoro: "☕ 25m Coffee Focus",
+            toggle: "Show / Hide Pets",
+            reset: "Reset Position",
+            check_update: "Check for Updates…",
+            quit: "Quit BossCat",
+        }
+    } else {
+        TrayLabels {
+            settings: "打开设置…",
+            report: "每日老板战报…",
+            hover_fade: "悬停虚化穿透",
+            ghost: "全窗鼠标穿透",
+            active_only: "仅显示干活中",
+            merge_same_agent: "同类只显示 1 只",
+            always_on_top: "始终置顶",
+            sound: "音效开关",
+            pomodoro: "☕ 25 分钟咖啡专注",
+            toggle: "显示 / 隐藏桌宠",
+            reset: "重置桌宠位置",
+            check_update: "检查更新…",
+            quit: "退出 BossCat",
+        }
+    }
+}
+
+struct TrayMenuHandles {
+    settings: MenuItem<tauri::Wry>,
+    report: MenuItem<tauri::Wry>,
+    hover_fade: CheckMenuItem<tauri::Wry>,
+    ghost: CheckMenuItem<tauri::Wry>,
+    active_only: CheckMenuItem<tauri::Wry>,
+    merge_same_agent: CheckMenuItem<tauri::Wry>,
+    always_on_top: CheckMenuItem<tauri::Wry>,
+    sound: CheckMenuItem<tauri::Wry>,
+    pomodoro: CheckMenuItem<tauri::Wry>,
+    toggle: MenuItem<tauri::Wry>,
+    reset: MenuItem<tauri::Wry>,
+    check_update: MenuItem<tauri::Wry>,
+    quit: MenuItem<tauri::Wry>,
+    language: Mutex<String>,
+}
+
+impl TrayMenuHandles {
+    fn new(app: &tauri::App) -> tauri::Result<Self> {
+        let labels = tray_menu_labels("zh-CN");
+        let item = |id, label| MenuItem::with_id(app, id, label, true, None::<&str>);
+        let check = |id, label, checked| {
+            CheckMenuItem::with_id(app, id, label, true, checked, None::<&str>)
+        };
+        Ok(Self {
+            settings: item("settings", labels.settings)?,
+            report: item("report", labels.report)?,
+            hover_fade: check("hover_fade", labels.hover_fade, false)?,
+            ghost: check("ghost", labels.ghost, false)?,
+            active_only: check("active_only", labels.active_only, false)?,
+            merge_same_agent: check("merge_same_agent", labels.merge_same_agent, false)?,
+            always_on_top: check("always_on_top", labels.always_on_top, true)?,
+            sound: check("sound", labels.sound, false)?,
+            pomodoro: check("pomodoro", labels.pomodoro, false)?,
+            toggle: item("toggle", labels.toggle)?,
+            reset: item("reset", labels.reset)?,
+            check_update: item("check_update", labels.check_update)?,
+            quit: item("quit", labels.quit)?,
+            language: Mutex::new("zh-CN".into()),
+        })
+    }
+
+    fn menu(&self, app: &tauri::App) -> tauri::Result<Menu<tauri::Wry>> {
+        Menu::with_items(
+            app,
+            &[
+                &self.settings,
+                &self.report,
+                &PredefinedMenuItem::separator(app)?,
+                &self.hover_fade,
+                &self.ghost,
+                &self.active_only,
+                &self.merge_same_agent,
+                &self.always_on_top,
+                &self.sound,
+                &self.pomodoro,
+                &PredefinedMenuItem::separator(app)?,
+                &self.toggle,
+                &self.reset,
+                &self.check_update,
+                &PredefinedMenuItem::separator(app)?,
+                &self.quit,
+            ],
+        )
+    }
+
+    fn set_labels(&self, labels: TrayLabels) -> tauri::Result<()> {
+        self.settings.set_text(labels.settings)?;
+        self.report.set_text(labels.report)?;
+        self.hover_fade.set_text(labels.hover_fade)?;
+        self.ghost.set_text(labels.ghost)?;
+        self.active_only.set_text(labels.active_only)?;
+        self.merge_same_agent.set_text(labels.merge_same_agent)?;
+        self.always_on_top.set_text(labels.always_on_top)?;
+        self.sound.set_text(labels.sound)?;
+        self.pomodoro.set_text(labels.pomodoro)?;
+        self.toggle.set_text(labels.toggle)?;
+        self.reset.set_text(labels.reset)?;
+        self.check_update.set_text(labels.check_update)?;
+        self.quit.set_text(labels.quit)
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrayMenuSync {
+    pub hover_fade: bool,
+    pub ghost_mode: Option<bool>,
+    pub active_only: bool,
+    pub merge_same_agent: bool,
+    pub always_on_top: bool,
+    pub sound: bool,
+    pub pomodoro_running: bool,
+    pub language: Option<String>,
+}
 
 struct AppState {
     hub: server::SharedHub,
@@ -34,7 +183,7 @@ struct AppState {
     hover_fade: Arc<AtomicBool>,
     hover_faded: Arc<AtomicBool>,
     cursor_events_ignored: AtomicBool,
-    ghost_menu: MenuItem<tauri::Wry>,
+    tray_menu: TrayMenuHandles,
     tray: Mutex<Option<tauri::tray::TrayIcon<tauri::Wry>>>,
     tray_status_enabled: Arc<AtomicBool>,
     global_hotkeys_enabled: Arc<AtomicBool>,
@@ -161,6 +310,41 @@ fn set_tray_status(state: tauri::State<'_, AppState>, enabled: bool) -> Result<b
     state.tray_status_enabled.store(enabled, Ordering::Relaxed);
     state.refresh_tray()?;
     Ok(enabled)
+}
+
+#[tauri::command]
+fn sync_tray_menu(state: tauri::State<'_, AppState>, prefs: TrayMenuSync) -> Result<(), String> {
+    let menu = &state.tray_menu;
+    for (item, checked) in [
+        (&menu.hover_fade, prefs.hover_fade),
+        (
+            &menu.ghost,
+            prefs
+                .ghost_mode
+                .unwrap_or_else(|| state.ghost_mode.load(Ordering::Relaxed)),
+        ),
+        (&menu.active_only, prefs.active_only),
+        (&menu.merge_same_agent, prefs.merge_same_agent),
+        (&menu.always_on_top, prefs.always_on_top),
+        (&menu.sound, prefs.sound),
+        (&menu.pomodoro, prefs.pomodoro_running),
+    ] {
+        item.set_checked(checked).map_err(|e| e.to_string())?;
+    }
+    let language = match prefs.language.as_deref().unwrap_or("zh-CN") {
+        "en" => "en",
+        _ => "zh-CN",
+    };
+    let mut applied_language = menu
+        .language
+        .lock()
+        .map_err(|_| "Tray menu language unavailable")?;
+    if applied_language.as_str() != language {
+        menu.set_labels(tray_menu_labels(language))
+            .map_err(|e| e.to_string())?;
+        *applied_language = language.into();
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -307,14 +491,6 @@ fn set_follow_keyboard(state: tauri::State<'_, AppState>, enabled: bool) -> Resu
     Ok(())
 }
 
-fn ghost_mode_label(enabled: bool) -> &'static str {
-    if enabled {
-        "✓ 鼠标穿透中 (Exit Ghost Mode)"
-    } else {
-        "鼠标穿透 (Ghost Mode)"
-    }
-}
-
 fn apply_ghost_mode(
     app: &tauri::AppHandle,
     window: &WebviewWindow,
@@ -328,10 +504,7 @@ fn apply_ghost_mode(
     app.state::<AppState>()
         .cursor_events_ignored
         .store(enabled, Ordering::Relaxed);
-    let menu_result = app
-        .state::<AppState>()
-        .ghost_menu
-        .set_text(ghost_mode_label(enabled));
+    let menu_result = app.state::<AppState>().tray_menu.ghost.set_checked(enabled);
     app.emit("ghost-mode-changed", enabled)
         .map_err(|e| e.to_string())?;
     menu_result.map_err(|e| e.to_string())?;
@@ -372,6 +545,12 @@ fn show_interactive_pet_window(
     let state = app.state::<AppState>();
     if state.ghost_mode.load(Ordering::Relaxed) {
         apply_ghost_mode(app, window, &state.ghost_mode, false)?;
+    }
+    if state.cursor_events_ignored.load(Ordering::Relaxed) {
+        passthrough::restore_cursor_events(window, &state.cursor_events_ignored)?;
+    }
+    if state.hover_faded.swap(false, Ordering::Relaxed) {
+        let _ = window.emit("hover-fade-changed", false);
     }
     window.show().map_err(|e| e.to_string())?;
     window.set_focus().map_err(|e| e.to_string())
@@ -449,17 +628,30 @@ fn set_interactive_regions(
     Ok(())
 }
 
-#[tauri::command]
-fn set_hover_fade(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, AppState>,
+fn apply_hover_fade(
+    window: &WebviewWindow,
+    state: &AppState,
     enabled: bool,
 ) -> Result<bool, String> {
     state.hover_fade.store(enabled, Ordering::Relaxed);
-    if !enabled && state.hover_faded.swap(false, Ordering::Relaxed) {
-        let _ = app.emit("hover-fade-changed", false);
+    let _ = state.tray_menu.hover_fade.set_checked(enabled);
+    if !enabled {
+        state.hover_faded.store(false, Ordering::Relaxed);
+        let _ = window.emit("hover-fade-changed", false);
+        if !state.ghost_mode.load(Ordering::Relaxed) {
+            passthrough::restore_cursor_events(window, &state.cursor_events_ignored)?;
+        }
     }
     Ok(enabled)
+}
+
+#[tauri::command]
+fn set_hover_fade(
+    window: WebviewWindow,
+    state: tauri::State<'_, AppState>,
+    enabled: bool,
+) -> Result<bool, String> {
+    apply_hover_fade(&window, &state, enabled)
 }
 
 #[tauri::command]
@@ -726,6 +918,7 @@ pub fn run() {
             set_global_hotkeys,
             get_global_hotkeys,
             set_tray_status,
+            sync_tray_menu,
             send_system_notification,
             set_interactive_regions,
             set_hover_fade,
@@ -750,8 +943,8 @@ pub fn run() {
         .setup(|app| {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
-            let ghost =
-                MenuItem::with_id(app, "ghost", ghost_mode_label(false), true, None::<&str>)?;
+            let tray_menu = TrayMenuHandles::new(app)?;
+            let menu = tray_menu.menu(app)?;
             let hub = Arc::new(Mutex::new(state::SessionHub::new(
                 app.path().app_local_data_dir()?.join("daily-stats.json"),
             )));
@@ -832,33 +1025,12 @@ pub fn run() {
                 hover_fade: Arc::new(AtomicBool::new(false)),
                 hover_faded: Arc::new(AtomicBool::new(false)),
                 cursor_events_ignored: AtomicBool::new(false),
-                ghost_menu: ghost.clone(),
+                tray_menu,
                 tray: Mutex::new(None),
                 tray_status_enabled: Arc::new(AtomicBool::new(true)),
                 global_hotkeys_enabled: Arc::new(AtomicBool::new(false)),
                 workers: Mutex::new(workers),
             });
-            let toggle = MenuItem::with_id(
-                app,
-                "toggle",
-                "显示 / 隐藏 BossCat (Show / Hide)",
-                true,
-                None::<&str>,
-            )?;
-            let settings =
-                MenuItem::with_id(app, "settings", "设置 (Settings)", true, None::<&str>)?;
-            let report =
-                MenuItem::with_id(app, "report", "每日战报 (Daily Report)", true, None::<&str>)?;
-            let reset = MenuItem::with_id(
-                app,
-                "reset",
-                "重置位置 (Reset Position)",
-                true,
-                None::<&str>,
-            )?;
-            let quit = MenuItem::with_id(app, "quit", "退出 (Quit)", true, None::<&str>)?;
-            let menu =
-                Menu::with_items(app, &[&toggle, &settings, &ghost, &report, &reset, &quit])?;
             let tray = TrayIconBuilder::new()
                 .icon(
                     app.default_window_icon()
@@ -873,7 +1045,7 @@ pub fn run() {
                         return;
                     }
                     if let Some(window) = app.get_webview_window("pet") {
-                        let result = match event.id.as_ref() {
+                        let result: Result<(), String> = (|| match event.id.as_ref() {
                             "ghost" => {
                                 let state = app.state::<AppState>();
                                 apply_ghost_mode(
@@ -884,20 +1056,60 @@ pub fn run() {
                                 )
                                 .map(|_| ())
                             }
+                            "hover_fade" => {
+                                let state = app.state::<AppState>();
+                                let next = !state.hover_fade.load(Ordering::Relaxed);
+                                apply_hover_fade(&window, &state, next)?;
+                                if !state.ghost_mode.load(Ordering::Relaxed) {
+                                    passthrough::restore_cursor_events(
+                                        &window,
+                                        &state.cursor_events_ignored,
+                                    )?;
+                                }
+                                window
+                                    .emit("tray-action", "toggle-hover-fade")
+                                    .map_err(|e| e.to_string())
+                            }
                             "toggle" => toggle_pet_visibility(app),
-                            "settings" => (|| {
+                            "settings" => {
                                 show_interactive_pet_window(app, &window)?;
                                 window.emit("open-settings", ()).map_err(|e| e.to_string())
-                            })(),
-                            "report" => (|| {
+                            }
+                            "report" => {
                                 show_interactive_pet_window(app, &window)?;
                                 window
                                     .emit("open-boss-report", ())
                                     .map_err(|e| e.to_string())
-                            })(),
-                            "reset" => reset_window_position(window),
+                            }
+                            "active_only" => window
+                                .emit("tray-action", "toggle-active-only")
+                                .map_err(|e| e.to_string()),
+                            "merge_same_agent" => window
+                                .emit("tray-action", "toggle-merge-same-agent")
+                                .map_err(|e| e.to_string()),
+                            "always_on_top" => window
+                                .emit("tray-action", "toggle-always-on-top")
+                                .map_err(|e| e.to_string()),
+                            "sound" => window
+                                .emit("tray-action", "toggle-sound")
+                                .map_err(|e| e.to_string()),
+                            "pomodoro" => window
+                                .emit("tray-action", "toggle-pomodoro")
+                                .map_err(|e| e.to_string()),
+                            "reset" => {
+                                reset_window_position(window.clone())?;
+                                window
+                                    .emit("tray-action", "reset-position")
+                                    .map_err(|e| e.to_string())
+                            }
+                            "check_update" => {
+                                show_interactive_pet_window(app, &window)?;
+                                window
+                                    .emit("tray-action", "check-update")
+                                    .map_err(|e| e.to_string())
+                            }
                             _ => Ok(()),
-                        };
+                        })();
                         if let Err(error) = result {
                             eprintln!("BossCat tray action failed: {error}");
                         }
@@ -941,9 +1153,95 @@ mod tests {
     use super::{
         checked_dock, checked_size, clamp_window_position, detect_dock_from_rect,
         detect_dock_or_dragging, format_tray_status, position_before_resize, position_for_dock,
-        DOCK_SNAP_THRESHOLD,
+        tray_menu_labels, TrayLabels, TrayMenuSync, DOCK_SNAP_THRESHOLD,
     };
     use tauri::{PhysicalPosition, PhysicalRect, PhysicalSize};
+
+    #[test]
+    fn tray_labels_default_to_chinese() {
+        let expected = TrayLabels {
+            settings: "打开设置…",
+            report: "每日老板战报…",
+            hover_fade: "悬停虚化穿透",
+            ghost: "全窗鼠标穿透",
+            active_only: "仅显示干活中",
+            merge_same_agent: "同类只显示 1 只",
+            always_on_top: "始终置顶",
+            sound: "音效开关",
+            pomodoro: "☕ 25 分钟咖啡专注",
+            toggle: "显示 / 隐藏桌宠",
+            reset: "重置桌宠位置",
+            check_update: "检查更新…",
+            quit: "退出 BossCat",
+        };
+        for language in ["zh-CN", "", "unknown"] {
+            assert_eq!(tray_menu_labels(language), expected);
+        }
+    }
+
+    #[test]
+    fn tray_labels_support_english() {
+        assert_eq!(
+            tray_menu_labels("en"),
+            TrayLabels {
+                settings: "Settings…",
+                report: "Daily Boss Report…",
+                hover_fade: "Hover Fade-Through",
+                ghost: "Full Ghost Mode",
+                active_only: "Active AIs Only",
+                merge_same_agent: "One Pet per AI",
+                always_on_top: "Always on Top",
+                sound: "Sound Effects",
+                pomodoro: "☕ 25m Coffee Focus",
+                toggle: "Show / Hide Pets",
+                reset: "Reset Position",
+                check_update: "Check for Updates…",
+                quit: "Quit BossCat",
+            }
+        );
+    }
+
+    #[test]
+    fn tray_sync_deserializes_frontend_camel_case_preferences() {
+        let prefs: TrayMenuSync = serde_json::from_value(serde_json::json!({
+            "hoverFade": true,
+            "ghostMode": false,
+            "activeOnly": true,
+            "mergeSameAgent": true,
+            "alwaysOnTop": false,
+            "sound": true,
+            "pomodoroRunning": true,
+            "language": "en",
+        }))
+        .unwrap();
+        assert_eq!(
+            prefs,
+            TrayMenuSync {
+                hover_fade: true,
+                ghost_mode: Some(false),
+                active_only: true,
+                merge_same_agent: true,
+                always_on_top: false,
+                sound: true,
+                pomodoro_running: true,
+                language: Some("en".into()),
+            }
+        );
+    }
+
+    #[test]
+    fn tray_sync_preserves_absent_optional_ghost_mode_and_language() {
+        let prefs = serde_json::from_value::<TrayMenuSync>(serde_json::json!({
+            "hoverFade": false,
+            "activeOnly": false,
+            "mergeSameAgent": false,
+            "alwaysOnTop": false,
+            "sound": false,
+            "pomodoroRunning": false,
+        }))
+        .unwrap();
+        assert_eq!(prefs, TrayMenuSync::default());
+    }
 
     fn status_session(state: &str) -> crate::state::AgentSession {
         serde_json::from_value(serde_json::json!({

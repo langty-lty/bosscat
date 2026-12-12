@@ -21,6 +21,16 @@ describe("minimal automatic companion", () => {
     expect(markup).not.toContain("settings-panel");
     expect(markup).not.toContain("mode-badge");
     expect(markup).not.toContain("desktop-update-button");
+    expect(markup).not.toContain("quick-menu");
     expect(markup.match(/<canvas/g)).toHaveLength(1);
+  });
+  it("keeps the settings gear enabled before any hover fade event arrives", () => {
+    vi.stubGlobal("localStorage", { getItem: (key: string) => key === "bosscat.hoverFade" ? "true" : null });
+    vi.stubGlobal("navigator", { language: "en" });
+    const markup = renderToStaticMarkup(<App />);
+    expect(markup).toContain('class="desk-shell hover-fade-enabled"');
+    expect(markup).not.toContain("is-hover-faded");
+    expect(markup).not.toContain("quick-menu");
+    expect(markup).toContain('class="mini-toolbar-trigger"');
   });
 });

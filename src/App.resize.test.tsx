@@ -1,4 +1,3 @@
-import * as customCharacters from "./cat/customCharacters";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { currentMonitor, getCurrentWindow } from "@tauri-apps/api/window";
@@ -331,12 +330,12 @@ describe("steady scale controls", () => {
   });
   it("passes layout, waiting-session and toast changes to interactive region measurement", () => {
     let tree = openSettings();
-    expect(useInteractiveRegions).toHaveBeenLastCalledWith(tree.props.ref, "free", [1, 1, true, false, false, false, '[["bosscat-idle",false]]', false, undefined, false, null, "single", 8, false], false);
+    expect(useInteractiveRegions).toHaveBeenLastCalledWith(tree.props.ref, "free", [1, 1, true, false, false, false, '[["bosscat-idle",false]]', false, undefined, false, "single", 8, false], false);
     hooks.sessions = [createCat("approval", "codex", "waiting").session];
     tree = render();
     settings(tree).onNotify("Updated");
     tree = render();
-    expect(useInteractiveRegions).toHaveBeenLastCalledWith(tree.props.ref, "free", [1, 1, true, false, false, true, '[["approval",true]]', false, undefined, false, null, "single", 8, false], false);
+    expect(useInteractiveRegions).toHaveBeenLastCalledWith(tree.props.ref, "free", [1, 1, true, false, false, true, '[["approval",true]]', false, undefined, false, "single", 8, false], false);
   });
   it.each(DOCK_MODES.filter((dock) => dock !== "free"))("snaps %s immediately and opens Settings inward", (dock) => {
     let tree = openSettings();
@@ -1124,55 +1123,57 @@ describe("v0.6 desktop integration", () => {
 
 
 describe("v0.7 companion controls", () => {
-  function quick(tree: ReturnType<typeof App>) { return tree.props.children[0].props.children.find((node: any) => node?.props?.onNextCharacter)?.props; }
-  it("opens/toggles a capsule for the right-clicked pet without resizing and routes Settings to that pet", () => {
+  function expectNoQuickMenu(tree: ReturnType<typeof App>) {
+    expect(stage(tree)).not.toHaveProperty("onQuickMenu");
+    expect(tree.props.children[0].props.children.some((node: any) => node?.props?.className === "quick-menu")).toBe(false);
+  }
+  it("opens settings directly for each right-clicked pet and switches targets without closing", () => {
     hooks.sessions = [createCat("first", "claude").session, createCat("second", "codex").session];
-    let tree = render(); render(); vi.mocked(invoke).mockClear();
-    stage(tree).onQuickMenu("second"); tree = render();
-    expect(tree.props.children[1]).toBe(false); expect(stage(tree).activeId).toBe("second");
-    expect(quick(tree).canHideTarget).toBe(true);
-    expect(vi.mocked(invoke).mock.calls.some(([command]) => command === "set_window_size")).toBe(false);
-    stage(tree).onQuickMenu("second"); tree = render(); expect(quick(tree)).toBeUndefined();
-    stage(tree).onQuickMenu("second"); tree = render();
-    quick(tree).onClose(); quick(tree).onSettings(); tree = render();
-    expect(quick(tree)).toBeUndefined(); expect(settings(tree).activeId).toBe("second");
-    settings(tree).onClose(); tree = render(); stage(tree).onQuickMenu("first"); tree = render();
-    const previous = stage(tree).cats.find((cat: any) => cat.session.id === "first").character;
-    const secondCharacter = stage(tree).cats.find((cat: any) => cat.session.id === "second").character;
-    quick(tree).onNextCharacter(); tree = render();
-    expect(stage(tree).cats.find((cat: any) => cat.session.id === "first").character).not.toBe(previous);
-    expect(stage(tree).cats.find((cat: any) => cat.session.id === "second").character).toBe(secondCharacter);
-    quick(tree).onHide(); quick(tree).onClose(); tree = render();
-    expect(stage(tree).cats.map((cat: any) => cat.session.id)).toEqual(["second"]);
+    let tree = render();
+    stage(tree).onOpenSettings("second"); tree = render();
+    expect(settings(tree).activeId).toBe("second"); expect(stage(tree).activeId).toBe("second");
+    expect(stage(tree).settingsOpen).toBe(true); expectNoQuickMenu(tree);
+    stage(tree).onOpenSettings("second"); tree = render();
+    expect(settings(tree).activeId).toBe("second");
+    stage(tree).onOpenSettings("first"); tree = render();
+    expect(settings(tree).activeId).toBe("first"); expectNoQuickMenu(tree);
+    tree = openReport(tree); stage(tree).onOpenSettings("second"); tree = render();
+    expect(settings(tree).activeId).toBe("second"); expect(tree.props.children[2]).toBe(false);
   });
-  it("keeps idle fallback visible, starts 25-minute focus and persists quick toggles", () => {
-    let tree = render(); stage(tree).onQuickMenu("bosscat-idle"); tree = render();
-    expect(quick(tree).canHideTarget).toBe(false);
-    quick(tree).onActiveOnly(); quick(tree).onHoverFade(); quick(tree).onPomodoro(); tree = render();
-    expect(quick(tree)).toMatchObject({ activeOnly: true, hoverFade: true, pomodoroRunning: true, pomodoroFormatted: "25:00" });
-    expect(localStorage.setItem).toHaveBeenCalledWith("bosscat.hoverFade", "true");
-    expect(localStorage.setItem).toHaveBeenCalledWith("bosscat.activeOnly", "true");
-    quick(tree).onPomodoro(); tree = render();
-    expect(tree.props.children[0].props.children.find((node: any) => node?.props?.className === "pomodoro-pill").props.children).toContain(" ⏸");
+  it("toggles settings on a background right-click and closes an open report", () => {
+    let tree = render(); const event = { preventDefault: vi.fn() };
+    tree.props.children[0].props.onContextMenu(event); tree = render();
+    expect(event.preventDefault).toHaveBeenCalledOnce(); expect(settings(tree)).toBeDefined(); expectNoQuickMenu(tree);
+    tree.props.children[0].props.onContextMenu(event); tree = render(); expect(tree.props.children[1]).toBe(false);
+    tree = openReport(); tree.props.children[0].props.onContextMenu(event); tree = render();
+    expect(settings(tree)).toBeDefined(); expect(tree.props.children[2]).toBe(false);
   });
-  it("syncs fade-through, resets faded visuals and suspends it for all open panels", () => {
+  it("keeps the gear enabled across fade changes and suspends fade-through for every open panel", () => {
     let tree = openSettings(); settings(tree).onHoverFade(true); tree = render();
     expect(invoke).toHaveBeenCalledWith("set_hover_fade", { enabled: false });
+    expect(tree.props.children[0].props.className).not.toContain("hover-fade-enabled");
     settings(tree).onClose(); tree = render();
     expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === "set_hover_fade").at(-1)).toEqual(["set_hover_fade", { enabled: true }]);
-    emit("hover-fade-changed", true); tree = render(); expect(tree.props.children[0].props.className).toContain("is-hover-faded");
-    expect(vi.mocked(useInteractiveRegions).mock.lastCall?.[3]).toBe(true);
-    stage(tree).onQuickMenu("bosscat-idle"); render(); tree = render();
+    expect(tree.props.children[0].props.className).toContain("hover-fade-enabled");
     expect(tree.props.children[0].props.className).not.toContain("is-hover-faded");
+    emit("hover-fade-changed", true); tree = render();
+    expect(tree.props.children[0].props.className).toContain("is-hover-faded");
+    expect(vi.mocked(useInteractiveRegions).mock.lastCall?.[3]).toBe(true);
+    emit("hover-fade-changed", false); tree = render();
+    expect(tree.props.children[0].props.className).toContain("hover-fade-enabled");
+    expect(tree.props.children[0].props.className).not.toContain("is-hover-faded");
+    emit("hover-fade-changed", true); tree = render(); stage(tree).onOpenSettings("bosscat-idle"); tree = render();
+    expect(tree.props.children[0].props.className).not.toMatch(/hover-fade-enabled|is-hover-faded/);
     expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === "set_hover_fade").at(-1)).toEqual(["set_hover_fade", { enabled: false }]);
     emit("hover-fade-changed", true); tree = render(); expect(tree.props.children[0].props.className).not.toContain("is-hover-faded");
-    quick(tree).onClose(); quick(tree).onSettings(); tree = render();
     settings(tree).onOpenReport(); tree = render();
-    expect(invoke).toHaveBeenCalledWith("set_hover_fade", { enabled: false });
+    expect(tree.props.children[0].props.className).not.toMatch(/hover-fade-enabled|is-hover-faded/);
     tree.props.children[2].props.onClose(); tree = render();
+    expect(tree.props.children[0].props.className).toContain("hover-fade-enabled");
     expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === "set_hover_fade").at(-1)).toEqual(["set_hover_fade", { enabled: true }]);
-    stage(tree).onOpenSettings("bosscat-idle"); tree = render(); settings(tree).onHoverFade(false); render(); tree = render();
-    expect(tree.props.children[0].props.className).not.toContain("is-hover-faded");
+    stage(tree).onOpenSettings("bosscat-idle"); tree = render(); settings(tree).onHoverFade(false); tree = render();
+    settings(tree).onClose(); tree = render();
+    expect(tree.props.children[0].props.className).not.toMatch(/hover-fade-enabled|is-hover-faded/);
   });
   it("omits chat presence by default, syncs opt-in and retains explicit chat hooks", () => {
     hooks.sessions = [{ ...createCat("chatgpt-presence", "chatgpt").session, source: "presence" }, { ...createCat("chat-hook", "doubao", "coding").session, source: "hook" }];
@@ -1220,15 +1221,150 @@ describe("v0.7 companion controls", () => {
 });
 
 
-describe("quick capsule character coverage", () => {
-  it("cycles from the last built-in through custom PNG characters and wraps back", () => {
-    const custom = { id: "custom:quick-test" as const, name: "Custom", idleImage: "data:image/png;base64,YQ==", createdAt: 1 };
-    vi.spyOn(customCharacters, "getCustomCharacters").mockReturnValue([custom]);
-    let tree = openSettings(); settings(tree).onCharacter("ernie-girl"); tree = render(); settings(tree).onClose(); tree = render();
-    stage(tree).onQuickMenu("bosscat-idle"); tree = render();
-    const quick = (tree: ReturnType<typeof App>) => tree.props.children[0].props.children.find((node: any) => node?.props?.onNextCharacter)?.props;
-    quick(tree).onNextCharacter(); tree = render(); expect(stage(tree).cats[0].character).toBe(custom.id);
-    quick(tree).onNextCharacter(); tree = render(); expect(stage(tree).cats[0].character).toBe("overtime-cat");
-    emit("open-settings", undefined); tree = render(); expect(quick(tree)).toBeUndefined();
+describe("native menu preference sync", () => {
+  const release = { currentVersion: "0.7.1", latestVersion: "0.7.2", hasUpdate: true, releaseUrl: "https://github.com/test/bosscat/releases/tag/v0.7.2", buildId: "test" };
+  const syncs = () => vi.mocked(invoke).mock.calls.filter(([command]) => command === "sync_tray_menu");
+  const prefs = () => (syncs().at(-1)![1] as any).prefs;
+  const subscriptions = () => vi.mocked(listen).mock.calls.filter(([event]) => event === "tray-action");
+  async function settled() { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); return render(); }
+  beforeEach(() => {
+    vi.mocked(invoke).mockImplementation(async (command) => {
+      if (command === "get_detected_agents") return [];
+      if (command === "check_app_update") return release;
+      return false;
+    });
+    vi.spyOn(soundEngine, "setEnabled").mockResolvedValue(undefined);
+  });
+
+  it("sends the complete initial snapshot and syncs each setting change without resubscribing", async () => {
+    let tree = openSettings();
+    expect(prefs()).toEqual({ hoverFade: false, ghostMode: false, activeOnly: false, mergeSameAgent: false, alwaysOnTop: true, sound: false, pomodoroRunning: false, language: "en" });
+    for (const [handler, key] of [["onHoverFade", "hoverFade"], ["onActiveOnly", "activeOnly"], ["onMergeSameAgent", "mergeSameAgent"]]) {
+      const count = syncs().length;
+      settings(tree)[handler](true); tree = render();
+      expect(prefs()[key]).toBe(true); expect(syncs()).toHaveLength(count + 1);
+    }
+    settings(tree).onPin(); tree = await settled(); expect(prefs().alwaysOnTop).toBe(false);
+    settings(tree).onSound(); tree = await settled(); expect(prefs().sound).toBe(true);
+    settings(tree).pomodoro.start(45); tree = render(); expect(prefs().pomodoroRunning).toBe(true);
+    settings(tree).pomodoro.reset(); tree = render(); expect(prefs().pomodoroRunning).toBe(false);
+    settings(tree).onLanguage(); tree = render(); expect(prefs().language).toBe("zh-CN");
+    emit("ghost-mode-changed", true); tree = render(); expect(prefs().ghostMode).toBe(true);
+    emit("ghost-mode-changed", false); render(); expect(prefs().ghostMode).toBe(false);
+    expect(subscriptions()).toHaveLength(1);
+  });
+
+  it.each([
+    ["toggle-hover-fade", "hoverFade", "bosscat.hoverFade"],
+    ["toggle-active-only", "activeOnly", "bosscat.activeOnly"],
+    ["toggle-merge-same-agent", "mergeSameAgent", "bosscat.mergeSameAgent"],
+  ])("applies %s twice and syncs and persists both states", (action, key, storageKey) => {
+    let tree = openSettings();
+    emit("tray-action", action); tree = render(); expect(settings(tree)[key]).toBe(true); expect(prefs()[key]).toBe(true);
+    expect(localStorage.setItem).toHaveBeenCalledWith(storageKey, "true");
+    emit("tray-action", action); tree = render(); expect(settings(tree)[key]).toBe(false); expect(prefs()[key]).toBe(false);
+    expect(localStorage.setItem).toHaveBeenCalledWith(storageKey, "false");
+    expect(subscriptions()).toHaveLength(1);
+  });
+
+  it("toggles always-on-top from the latest state and invokes the window action", async () => {
+    let tree = openSettings();
+    emit("tray-action", "toggle-always-on-top"); tree = await settled();
+    expect(invoke).toHaveBeenCalledWith("set_always_on_top", { enabled: false });
+    expect(settings(tree).pinned).toBe(false); expect(prefs().alwaysOnTop).toBe(false);
+    emit("tray-action", "toggle-always-on-top"); tree = await settled();
+    expect(invoke).toHaveBeenLastCalledWith("sync_tray_menu", { prefs: expect.objectContaining({ alwaysOnTop: true }) });
+    expect(invoke).toHaveBeenCalledWith("set_always_on_top", { enabled: true }); expect(settings(tree).pinned).toBe(true);
+    expect(subscriptions()).toHaveLength(1);
+  });
+
+  it("toggles sound through the sound engine and syncs the actual result", async () => {
+    let tree = openSettings();
+    emit("tray-action", "toggle-sound"); tree = await settled();
+    expect(soundEngine.setEnabled).toHaveBeenLastCalledWith(true); expect(settings(tree).sound).toBe(true); expect(prefs().sound).toBe(true);
+    emit("tray-action", "toggle-sound"); tree = await settled();
+    expect(soundEngine.setEnabled).toHaveBeenLastCalledWith(false); expect(settings(tree).sound).toBe(false); expect(prefs().sound).toBe(false);
+    expect(subscriptions()).toHaveLength(1);
+  });
+
+  it("starts 25-minute focus and resets an active or paused timer using the same subscription", () => {
+    let tree = openSettings(); emit("tray-action", "toggle-pomodoro"); tree = render();
+    expect(settings(tree).pomodoro).toMatchObject({ running: true, paused: false, minutes: 25, formatted: "25:00" });
+    expect(prefs().pomodoroRunning).toBe(true);
+    emit("tray-action", "toggle-pomodoro"); tree = render();
+    expect(settings(tree).pomodoro.running).toBe(false); expect(prefs().pomodoroRunning).toBe(false);
+    settings(tree).pomodoro.start(45); tree = render(); settings(tree).pomodoro.togglePause(); tree = render();
+    expect(settings(tree).pomodoro.paused).toBe(true);
+    emit("tray-action", "toggle-pomodoro"); tree = render();
+    expect(settings(tree).pomodoro).toMatchObject({ running: false, paused: false });
+    emit("tray-action", "toggle-pomodoro"); tree = render();
+    expect(settings(tree).pomodoro).toMatchObject({ running: true, minutes: 25, formatted: "25:00" });
+    expect(subscriptions()).toHaveLength(1);
+  });
+
+  it("reconciles a native reset without re-snapping or resetting the native position twice", async () => {
+    let tree = openSettings(); settings(tree).onDock("right"); tree = render();
+    settings(tree).onLanguage(); tree = render();
+    expect(settings(tree).dock).toBe("right");
+    vi.mocked(invoke).mockClear();
+    emit("tray-action", "reset-position"); tree = render();
+    expect(settings(tree).dock).toBe("free"); expect(tree.props.className).toContain("dock-free");
+    expect(localStorage.setItem).toHaveBeenCalledWith("bosscat.dock", "free");
+    expect(tree.props.children[3].props.children).toBe("已回到工位。");
+    expect(vi.mocked(invoke).mock.calls.some(([command]) => command === "reset_window_position" || command === "snap_window_to_edge")).toBe(false);
+    moveWindow(); vi.advanceTimersByTime(180); await Promise.resolve();
+    expect(invoke).not.toHaveBeenCalledWith("detect_dock_edge");
+    expect(subscriptions()).toHaveLength(1);
+  });
+
+  it("opens settings from a report and checks for updates even when auto-check is disabled", async () => {
+    vi.stubGlobal("localStorage", { getItem: (key: string) => key === "bosscat.autoCheckUpdate" ? "false" : null, setItem: vi.fn() });
+    let tree = openReport(); expect(tree.props.children[2]).toBeTruthy();
+    expect(invoke).not.toHaveBeenCalledWith("check_app_update");
+    emit("tray-action", "check-update"); tree = render();
+    expect(tree.props.children[2]).toBe(false); expect(settings(tree).checkingUpdate).toBe(true);
+    tree = await settled(); expect(settings(tree).availableUpdate).toEqual(release); expect(settings(tree).checkingUpdate).toBe(false);
+    expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === "check_app_update")).toHaveLength(1);
+    expect(subscriptions()).toHaveLength(1);
+  });
+
+  it("keeps failed sound and pin actions from changing menu preferences", async () => {
+    let tree = openSettings();
+    vi.mocked(invoke).mockImplementation(async (command) => { if (command === "set_always_on_top") throw Error("pin denied"); return false; });
+    vi.mocked(soundEngine.setEnabled).mockRejectedValue(Error("sound denied"));
+    emit("tray-action", "toggle-always-on-top"); tree = await settled();
+    expect(settings(tree).pinned).toBe(true); expect(prefs().alwaysOnTop).toBe(true); expect(settings(tree).windowBusy).toBe(false);
+    emit("tray-action", "toggle-sound"); tree = await settled();
+    expect(settings(tree).sound).toBe(false); expect(prefs().sound).toBe(false);
+    expect(tree.props.children[3].props.children).toContain("sound denied");
+  });
+
+  it("ignores unknown native actions and silently absorbs unsupported menu sync", async () => {
+    vi.mocked(invoke).mockImplementation(async (command) => { if (command === "sync_tray_menu") throw Error("unsupported"); return command === "get_detected_agents" ? [] : false; });
+    let tree = openSettings(); tree = await settled();
+    const count = syncs().length;
+    emit("tray-action", "unknown-action"); tree = render();
+    expect(syncs()).toHaveLength(count); expect(settings(tree).activeOnly).toBe(false); expect(tree.props.children[3]).toBe("");
+  });
+
+  it("cleans a delayed native subscription once and ignores events after unmount", async () => {
+    const unlisten = vi.fn();
+    let finish = (_cleanup: () => void) => {};
+    vi.mocked(listen).mockImplementation((event) => event === "tray-action" ? new Promise((resolve) => { finish = resolve; }) : Promise.resolve(() => {}));
+    render(); const callback = subscriptions()[0][1];
+    hooks.slots.forEach((slot) => slot?.cleanup?.()); hooks.slots = [];
+    finish(unlisten); await Promise.resolve(); await Promise.resolve();
+    expect(unlisten).toHaveBeenCalledOnce();
+    const count = hooks.slots.length;
+    callback({ payload: "toggle-hover-fade" } as never);
+    expect(hooks.slots).toHaveLength(count);
+    vi.mocked(listen).mockResolvedValue(() => {});
+  });
+
+  it("reports native subscription errors without unhandled rejections", async () => {
+    vi.mocked(listen).mockImplementation((event) => event === "tray-action" ? Promise.reject(Error("listen denied")) : Promise.resolve(() => {}));
+    render(); const tree = await settled();
+    expect(tree.props.children[3].props.children).toContain("listen denied");
+    vi.mocked(listen).mockResolvedValue(() => {});
   });
 });

@@ -4,17 +4,16 @@ import { listen } from "@tauri-apps/api/event";
 import { currentMonitor, getCurrentWindow } from "@tauri-apps/api/window";
 import { soundEngine } from "./audio/soundEngine";
 import { getInitialCharacter, persistCharacter } from "./cat/characters";
-import { fallbackCustomReferences, getCustomCharacters } from "./cat/customCharacters";
+import { fallbackCustomReferences } from "./cat/customCharacters";
 import { pickBanterLine, pickPetLine, pickCrewTheaterReaction, pickSpendMilestoneLine, type CatReaction } from "./cat/banter";
-import { CHARACTER_IDS, DOCK_MODES, normalizeProvider, clampIntensity } from "./types/agent";
+import { DOCK_MODES, normalizeProvider, clampIntensity } from "./types/agent";
 import { clearDomSelection } from "./cat/CatDeskCanvas";
 import { CatStage } from "./components/CatStage";
 import { computeDeskDecor } from "./cat/deskDecor";
-import { QuickContextMenu } from "./components/QuickContextMenu";
 import { getInitialHoverFade, persistHoverFade, getInitialIncludeChatApps, persistIncludeChatApps, getInitialDeskDecor, persistDeskDecor } from "./preferences";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { BossReportModal } from "./components/BossReportModal";
-import type { AgentSession, CatSkinId, CharacterId, DockMode, DetectedAgent, AppVersionInfo, UpdateCheckResult, TokenUsageReport } from "./types/agent";
+import type { AgentSession, CatSkinId, CharacterId, DockMode, DetectedAgent, AppVersionInfo, UpdateCheckResult, TokenUsageReport, TrayMenuPreferences } from "./types/agent";
 import { useLiveSessions } from "./hooks/useLiveSessions";
 import { useInteractiveRegions } from "./hooks/useInteractiveRegions";
 import { usePomodoro } from "./hooks/usePomodoro";
@@ -176,20 +175,15 @@ export default function App() {
   const [activeId, setActiveId] = useState("bosscat-idle");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
-  const [quickMenu, setQuickMenu] = useState<string | null>(null);
-  const closeQuickMenu = useCallback(() => setQuickMenu(null), []);
+  const effectiveHoverFade = hoverFade && !settingsOpen && !reportOpen;
   useEffect(() => {
-    if (quickMenu && !cats.some((cat) => cat.session.id === quickMenu)) setQuickMenu(null);
-  }, [quickMenu, cats.map((cat) => cat.session.id).join(":")]);
-  useEffect(() => {
-    const enabled = hoverFade && !settingsOpen && !reportOpen && !quickMenu;
-    if (!enabled) setHoverFaded(false);
+    if (!effectiveHoverFade) setHoverFaded(false);
     if (!isTauri()) return;
     let disposed = false;
-    void invoke<boolean>("set_hover_fade", { enabled: Boolean(enabled) }).catch(() => {});
-    const cleanup = listen<boolean>("hover-fade-changed", (event) => { if (!disposed) setHoverFaded(enabled && Boolean(event.payload)); }).catch(() => {});
+    void invoke<boolean>("set_hover_fade", { enabled: effectiveHoverFade }).catch(() => {});
+    const cleanup = listen<boolean>("hover-fade-changed", (event) => { if (!disposed) setHoverFaded(effectiveHoverFade && Boolean(event.payload)); }).catch(() => {});
     return () => { disposed = true; void cleanup.then((unlisten) => unlisten?.()); };
-  }, [hoverFade, settingsOpen, reportOpen, quickMenu]);
+  }, [effectiveHoverFade]);
   const sideDock = dock === "left" || dock === "right";
   // Leave a usable scrolling drawer when a large pet nearly fills a short monitor.
   const panelSpace = (settingsOpen || reportOpen) && !sideDock ? Math.min(260, workAreaHeight * 0.55) + 12 : 0;
@@ -217,6 +211,11 @@ export default function App() {
     soundEngine.enter("done");
     if (notificationsEnabled && isTauri()) void invoke("send_system_notification", { title: `BossCat · ${t.pomodoro}`, body: t.coffeeBreak }).catch(() => {});
   });
+  useEffect(() => {
+    if (!isTauri()) return;
+    const prefs: TrayMenuPreferences = { hoverFade, ghostMode, activeOnly, mergeSameAgent, alwaysOnTop, sound, pomodoroRunning: pomodoro.running, language };
+    void invoke("sync_tray_menu", { prefs }).catch(() => {});
+  }, [hoverFade, ghostMode, activeOnly, mergeSameAgent, alwaysOnTop, sound, pomodoro.running, language]);
   const notify = useCallback((message: string) => setToast(message), []);
   useEffect(() => {
     if (!isTauri()) return;
@@ -250,7 +249,7 @@ export default function App() {
     : cats;
   const banterKey = JSON.stringify(cats.map(({ session, character }) => [session.id, session.state, character]));
   const waitingKey = JSON.stringify(cats.map(({ session }) => [session.id, session.state === "waiting"]));
-  useInteractiveRegions(app, dock, [cats.length, renderedScale, settingsOpen, reportOpen, pomodoro.running, Boolean(toast), waitingKey, justUpdated, availableUpdate?.latestVersion, hoverFaded, quickMenu, layoutRows, maxCats, activeOnly], hoverFade);
+  useInteractiveRegions(app, dock, [cats.length, renderedScale, settingsOpen, reportOpen, pomodoro.running, Boolean(toast), waitingKey, justUpdated, availableUpdate?.latestVersion, hoverFaded, layoutRows, maxCats, activeOnly], hoverFade);
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -274,7 +273,7 @@ export default function App() {
 
   const applyGhostMode = useCallback((enabled: boolean) => {
     setGhostMode(enabled);
-    if (enabled) { setQuickMenu(null); setSettingsOpen(false); setReportOpen(false); notify(t.ghostModeOn); }
+    if (enabled) { setSettingsOpen(false); setReportOpen(false); notify(t.ghostModeOn); }
   }, [notify, t]);
 
   useEffect(() => {
@@ -447,8 +446,8 @@ export default function App() {
     };
     refreshMonitor();
     for (const [event, action] of [
-      ["open-settings", () => { setQuickMenu(null); setReportOpen(false); setSettingsOpen(true); }],
-      ["open-boss-report", () => { setQuickMenu(null); setSettingsOpen(false); setReportOpen(true); }],
+      ["open-settings", () => { setReportOpen(false); setSettingsOpen(true); }],
+      ["open-boss-report", () => { setSettingsOpen(false); setReportOpen(true); }],
       ["tauri://move", refreshMonitor],
       ["tauri://scale-change", refreshMonitor],
     ] as const) {
@@ -624,8 +623,32 @@ export default function App() {
     catch (error) { notify(`${t.openUpdateFailed}: ${String(error)}`); }
   }
 
+  // Keep one native subscription while each event uses the latest preferences
+  // and callbacks, including asynchronous sound/window actions and timer state.
+  const trayActionHandler = useRef<(action: string) => void>(() => {});
+  trayActionHandler.current = (action) => {
+    switch (action) {
+      case "toggle-hover-fade": setHoverFade((current) => !current); break;
+      case "toggle-active-only": setActiveOnly((current) => !current); break;
+      case "toggle-merge-same-agent": setMergeSameAgent((current) => !current); break;
+      case "toggle-always-on-top": void windowAction("set_always_on_top"); break;
+      case "toggle-sound": void toggleSound(); break;
+      case "toggle-pomodoro": if (pomodoro.running) pomodoro.reset(); else pomodoro.start(25); break;
+      // The native menu already moved the window; only reconcile frontend state.
+      case "reset-position": setDock("free"); lastSentDock.current = "free"; ignoreMoveUntil.current = Date.now() + 650; notify(t.backAtDesk); break;
+      case "check-update": setReportOpen(false); setSettingsOpen(true); void checkUpdate(); break;
+    }
+  };
+  useEffect(() => {
+    if (!isTauri()) return;
+    let disposed = false;
+    const cleanup = listen<string>("tray-action", ({ payload }) => { if (!disposed) trayActionHandler.current(payload); })
+      .catch((error: unknown) => { if (!disposed) notify(`${updateText.current.trayFailed}: ${String(error)}`); });
+    return () => { disposed = true; void cleanup.then((unlisten) => unlisten?.()); };
+  }, [notify]);
+
   return <main ref={app} style={{ "--grid-cols": String(grid.cols), "--canvas-width": `${Math.round(deskCanvasSize(dock).width * renderedScale)}px`, "--compact-height": `${compactWindowSize(renderedScale, cats.length, dock, layoutRows).height}px` } as CSSProperties} className={`boss-app dock-${dock}${layoutRows === "multi" && cats.length >= 3 ? " rows-multi" : ""}${settingsOpen || reportOpen ? " panel-open" : ""}`}>
-    <div className={`desk-shell${hoverFaded && hoverFade && !settingsOpen && !reportOpen && !quickMenu ? " is-hover-faded" : ""}`} style={{ opacity }} ref={desk} onContextMenu={(event) => { event.preventDefault(); setQuickMenu(null); setReportOpen(false); setSettingsOpen((current) => !current); }} onPointerDown={(event) => {
+    <div className={`desk-shell${effectiveHoverFade ? " hover-fade-enabled" : ""}${effectiveHoverFade && hoverFaded ? " is-hover-faded" : ""}`} style={{ opacity }} ref={desk} onContextMenu={(event) => { event.preventDefault(); setReportOpen(false); setSettingsOpen((current) => !current); }} onPointerDown={(event) => {
       if (event.button !== 0 || (event.target as Element).closest(".cat-canvas-wrap, button")) return;
       clearDomSelection();
       if (!isTauri()) return;
@@ -641,19 +664,14 @@ export default function App() {
       void getCurrentWindow().startDragging().then(settleDockAfterDrag).catch((error: unknown) => notify(`${t.windowFailed}: ${String(error)}`));
     }} onPointerUp={() => { shellDrag.current = null; }} onPointerCancel={() => { shellDrag.current = null; }} onLostPointerCapture={() => { shellDrag.current = null; }}>
       <nav className="mini-toolbar" aria-label={t.controls}>
-        <button type="button" className="mini-toolbar-trigger" aria-label={t.settings} aria-pressed={settingsOpen} title={t.settings} onClick={() => { setQuickMenu(null); setReportOpen(false); setSettingsOpen((current) => !current); }}>⚙</button>
+        <button type="button" className="mini-toolbar-trigger" aria-label={t.settings} aria-pressed={settingsOpen} title={t.settings} onClick={() => { setReportOpen(false); setSettingsOpen((current) => !current); }}>⚙</button>
       </nav>
-      <CatStage decor={decor} onQuickMenu={(id) => { setActiveId(id); setSettingsOpen(false); setReportOpen(false); setQuickMenu((current) => current === id ? null : id); }} flip={flip} quotaBadges={quota.badges} language={language} live scale={renderedScale} dock={dock} cats={visualCats} reactions={reactions} onPet={petSession} idleDetail={live.sessions.length > 0 ? cats[0].session.detail : undefined} activeId={active.session.id} settingsOpen={settingsOpen} onDragStart={beginUserDrag} onDragEnd={settleDockAfterDrag} onSelect={(id) => { setQuickMenu(null); setActiveId(id); }} onOpenSettings={(id) => { setQuickMenu(null); setActiveId(id); setReportOpen(false); setSettingsOpen(true); }} onFocusSession={(session) => void focusSession(session)} />
+      <CatStage decor={decor} flip={flip} quotaBadges={quota.badges} language={language} live scale={renderedScale} dock={dock} cats={visualCats} reactions={reactions} onPet={petSession} idleDetail={live.sessions.length > 0 ? cats[0].session.detail : undefined} activeId={active.session.id} settingsOpen={settingsOpen} onDragStart={beginUserDrag} onDragEnd={settleDockAfterDrag} onSelect={setActiveId} onOpenSettings={(id) => { setActiveId(id); setReportOpen(false); setSettingsOpen(true); }} onFocusSession={(session) => void focusSession(session)} />
       {pomodoro.running && <button type="button" className="pomodoro-pill" aria-label={t.pomodoro} title={t.pomodoroToggleTitle} onClick={pomodoro.togglePause}>☕ {pomodoro.formatted}{pomodoro.paused ? " ⏸" : ""}</button>}
       {(availableUpdate?.hasUpdate || (justUpdated && versionInfo)) && <button type="button" className={`desktop-update-button ${availableUpdate?.hasUpdate ? "has-update" : "just-updated"}`} title={(availableUpdate?.hasUpdate ? t.desktopUpdateTitle : t.desktopUpdatedTitle).replace("{version}", availableUpdate?.hasUpdate ? availableUpdate.latestVersion : versionInfo!.currentVersion)} onClick={() => {
         if (availableUpdate?.hasUpdate) void openUpdate();
-        else { setQuickMenu(null); setJustUpdated(false); setReportOpen(false); setSettingsOpen(true); }
+        else { setJustUpdated(false); setReportOpen(false); setSettingsOpen(true); }
       }}>{availableUpdate?.hasUpdate ? `↑ v${availableUpdate.latestVersion}` : `✨ v${versionInfo!.currentVersion}`}</button>}
-      {quickMenu && <QuickContextMenu language={language} activeOnly={activeOnly} hoverFade={hoverFade} pomodoroRunning={pomodoro.running} pomodoroFormatted={pomodoro.formatted}
-        canHideTarget={active.session.id !== "bosscat-idle" && live.sessions.some((session) => session.id === active.session.id)}
-        onNextCharacter={() => { const choices: CharacterId[] = [...CHARACTER_IDS, ...getCustomCharacters().map((entry) => entry.id)]; updateCharacter(choices[(choices.indexOf(active.character) + 1) % choices.length]); }}
-        onActiveOnly={() => setActiveOnly((current) => !current)} onHoverFade={() => setHoverFade((current) => !current)} onPomodoro={() => pomodoro.running ? pomodoro.togglePause() : pomodoro.start(25)}
-        onHide={() => toggleHidden(active.agentKey ?? getAgentKey(active.session))} onSettings={() => { setReportOpen(false); setSettingsOpen(true); }} onClose={closeQuickMenu} />}
     </div>
     {settingsOpen && <SettingsPanel hoverFade={hoverFade} onHoverFade={setHoverFade} includeChatApps={includeChatApps} onIncludeChatApps={setIncludeChatApps} deskDecor={deskDecor} onDeskDecor={setDeskDecor} decor={decor} opacity={opacity} onOpacity={(value) => setOpacity(clampOpacity(value))} flip={flip} onFlip={() => setFlip((current) => !current)} pomodoro={pomodoro}
       versionInfo={versionInfo} availableUpdate={availableUpdate} checkingUpdate={checkingUpdate} onCheckUpdate={() => void checkUpdate()} onOpenUpdate={() => void openUpdate()} autoCheckUpdate={autoCheckUpdate} onAutoCheckUpdate={() => setAutoCheckUpdate((current) => !current)}

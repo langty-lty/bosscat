@@ -1,15 +1,25 @@
 <p align="center"><img src="docs/assets/banner.svg" alt="BossCat — You sip coffee. Your AI cats smash the keyboard." width="100%" /></p>
 
 <p align="center">
+  <a href="https://github.com/langty-lty/bosscat/stargazers"><img src="https://img.shields.io/github/stars/langty-lty/bosscat?style=flat-square&amp;logo=github&amp;color=f59e0b" alt="GitHub Stars" /></a>
+  <a href="https://github.com/langty-lty/bosscat/releases/latest"><img src="https://img.shields.io/github/v/release/langty-lty/bosscat?style=flat-square&amp;logo=github&amp;color=85f1ca" alt="Latest Release" /></a>
   <img src="https://img.shields.io/badge/Tauri-v2-24c8db?style=flat-square" alt="Tauri v2" />
   <img src="https://img.shields.io/badge/Rust-stable-dea584?style=flat-square" alt="Rust stable" />
   <img src="https://img.shields.io/badge/React-19-61dafb?style=flat-square" alt="React 19" />
   <img src="https://img.shields.io/badge/TypeScript-strict-3178c6?style=flat-square" alt="TypeScript strict" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-ffc875?style=flat-square" alt="GPL-3.0 License" /></a>
   <img src="https://img.shields.io/badge/100%25-Local-85f1ca?style=flat-square" alt="100% Local" />
-  <img src="https://img.shields.io/badge/QQ-673102075-12b7f5?style=flat-square" alt="Author QQ 673102075" />
 </p>
 <p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a></p>
+
+<p align="center"><b>KuroCat types when you type. BossCat types when your AI agents type.</b></p>
+
+<p align="center">
+  BossCat is a transparent, always-on-top local desktop companion for Codex, Claude Code, Gemini, Cursor, T3, and your own tools.<br />
+  No account. No model keys. No cloud dashboard. No uploads. Just cats that make invisible agent work feel alive.
+</p>
+
+<p align="center"><img src="docs/assets/demo-preview.gif" alt="BossCat live desktop preview" width="100%" /></p>
 
 <p align="center"><b>One-click download — no build tools needed</b></p>
 <p align="center">
@@ -17,6 +27,9 @@
   <a href="https://github.com/langty-lty/bosscat/releases/latest"><img src="https://img.shields.io/badge/Windows-.exe-0078d4?style=for-the-badge" alt="Download for Windows: .exe NSIS installer" /></a>
   <a href="https://github.com/langty-lty/bosscat/releases/latest"><img src="https://img.shields.io/badge/Linux-.AppImage_%2F_.deb-fcc624?style=for-the-badge&logo=linux&logoColor=black" alt="Download for Linux: .AppImage or .deb" /></a>
 </p>
+
+<details>
+<summary>First launch on macOS / Windows (unsigned build tip)</summary>
 
 **macOS first launch (unsigned builds):** Move BossCat into Applications, then run this if Gatekeeper blocks opening it:
 
@@ -26,34 +39,20 @@ xattr -cr /Applications/BossCat.app
 
 Windows SmartScreen: **More info → Run anyway**.
 
-![BossCat live desktop preview](docs/assets/demo-preview.gif)
+</details>
 
-**KuroCat types when you type. BossCat types when your AI agents type.**
+## Why BossCat?
 
-You're the boss now. Your tiny desk crew thinks, types, runs tools, waves for approval, and celebrates a finished turn. You get the coffee.
-
-BossCat is a transparent, always-on-top desktop companion for Codex, Claude Code, Gemini, Cursor, T3, and your own tools. No account. No model keys. No cloud dashboard. Just cats that make invisible agent work feel alive.
-
-## v0.7.0 — A quieter desk, a livelier crew
-
-- **Hover Fade-Through.** Enable it in **Settings → Layout**: hovering over pets fades them to about **18% opacity** and passes clicks through to the code or text underneath. The outer **⚙** and approval alerts stay solid and clickable. Hold **⌥ / Alt** to temporarily restore solid pets for dragging or interaction.
-- **Coding-first desks + ⚡ one-click Hook setup.** ChatGPT and Doubao desktop chat apps are hidden by default; enable **Settings → AIs → Include chat apps** to bring them back. **Settings → Prefs → Connect more AIs** can automatically configure `~/.claude/settings.json` and `~/.codex/config.toml`, with automatic `.bosscat.bak` backups and a self-contained `~/.bosscat/hooks/codex-notify.*` helper for Codex.
-- **Night-Owl Lamp + local token desk ornaments.** After **22:00 local time**, desks light a warm night-shift lamp. Local usage milestones unlock a **🌱 succulent sprout**, **🖥️ secondary mini monitor**, **⌨️ gold custom keycaps**, and **🐾 lucky cat figurine**; progress stays entirely on this computer.
-- **Multi-Cat Crew Theater + spend milestone banter.** With multiple AIs side-by-side, completion and errors prompt playful teammate lines that name their peers. Crossing daily **estimated spend** milestones adds a little wallet-heartache banter; these estimates are not actual bills.
-- **Lightweight right-click quick capsule.** Right-click a pet for **Change character / Active only / Hover Fade-Through / 25m coffee / Hide this AI / More settings…** in a floating quick bar that does not resize the window. The outer **⚙** still opens full Settings.
-- **Public multi-platform releases.** Pushing a `v*` tag runs GitHub Actions to build and automatically publish **macOS Universal `.dmg` (Apple Silicon & Intel)**, **Windows `.exe` (NSIS)**, and **Linux `.AppImage` / `.deb`** installers on [GitHub Releases](https://github.com/langty-lty/bosscat/releases/latest).
-
-## v0.6.0 — More coffee, fewer interruptions
-
-- **Keyboard rescue, anywhere.** Toggle mouse passthrough (**Ghost Mode**) with **⌥ + ⇧ + G** (macOS) / **Alt + Shift + G** (Windows); show/hide BossCat with **⌥ + ⇧ + B** (macOS) / **Alt + Shift + B** (Windows). Global shortcuts need no Accessibility permission and can be disabled in Settings. No more hunting for the tray icon to get your cats back.
-- **A paw on your shoulder.** Optional native system notifications tell you when a background AI enters `waiting` (approval needed), hits `error`, or reaches `done` after a task lasting **at least 30 seconds**. Toggle them in Settings.
-- **The crew checks in from the tray.** Optional live status shows **✋1** (waiting), **⚠1** (error), or **⚡2** (running) beside the macOS menu bar icon and in Windows/macOS tray tooltips. The status text disappears when everyone is idle; toggle it in Settings.
-- **Keep an eye on the coffee budget.** An optional live quota HUD adds a thin progress line to character nameplates, with a reset countdown / estimated daily spend. A warning at **85% quota usage** helps you prepare for rate limits. Toggle the HUD in Settings.
-- **A little more ghost, a quick turn around.** **Settings → Layout** now has a **30%–100% opacity** slider and **Flip** for horizontal character mirroring. Keep your companion faint beside the code; speech bubbles and terminal text stay upright and readable.
-- **Boss coffee breaks + shareable cats.** Start a **25 / 45-minute** coffee focus timer; the whole crew reminds the boss to rest when time is up. Export/import custom PNG characters as **`.bosscat.json` skin packs**, with a strict **3 MB** limit and PNG-only image validation. Bring your own cat, then share it with a friend.
-- **Desktop update prompts, one-click version checks.** Upgrading or rebuilding locally lights up a **✨ vX.Y.Z** desktop badge so you know the new build is live; when a newer GitHub release is found, an **↑ vX.Y.Z** pill appears on the desk, and the Settings header shows your build stamp plus **↻ Check updates** (auto-check can be toggled in Prefs).
+| Your desk, upgraded | What you get |
+| --- | --- |
+| **A crew for every agent** | Zero-config activity for Claude Code, Codex, Cursor, Gemini, T3, Windsurf, and more; some tools use log-based estimates. Up to **8 desks**, **14 built-in characters**, and custom PNG skin packs. |
+| **Catch approvals; keep code in reach** | Approval flags and optional system notifications; click an approval bubble to focus its window. **60 Hz** smart passthrough on Windows/macOS, **18% opacity** Hover Fade-Through, and a global hide shortcut. |
+| **A daily coffee receipt** | Export a **1200 × 630** English or Chinese report PNG. Explore **today / 7 days / 30 days** of local tokens, cache hit rates, and estimated costs. |
+| **100% local privacy** | Local metadata and loopback events; no retained conversation text, API keys, accounts, telemetry, or uploads. |
 
 ## Meet your crew
+
+You're the boss now. Your tiny desk crew thinks, types, runs tools, waves for approval, and celebrates a finished turn. You get the coffee.
 
 ![All 14 animated BossCat characters at their desks](docs/assets/characters-showcase.png)
 
@@ -77,7 +76,7 @@ Your own orange cat deserves a desk too. **Settings → Cast → Custom → Impo
 - **Native Windows & macOS companionship.** Discover background and minimized work windows, including other Spaces on macOS; click a live cat's name or approval bubble to bring its matching window forward. Autostart uses the Windows registry or a macOS LaunchAgent, and macOS keeps the pet as an auxiliary window over full-screen apps. Identical terminal titles/tabs can be ambiguous; Linux native focus is not implemented yet. macOS may request optional **Accessibility / Input Monitoring** permissions in **System Settings → Privacy & Security** for window activation or keyboard rhythm; local watchers, hooks, and the global shortcuts above work without them.
 - **Daily Boss Report Card + local token analytics.** Export a **1200 × 630** English or Chinese PNG with a multi-character crew portrait, boss rank, activity, tools, tokens, alerts, and provider shares. In the same dialog, explore **today / 7 days / 30 days** of token usage, cache hit rates, model/provider breakdowns, and estimated costs. Choose live data or a clearly labeled sample.
 - **Automatic companion.** Up to eight pets follow AI activity, with optional merging and filtering. No visible sessions leaves one calm default pet waiting for work. Typing, approval flags, errors, and confetti happen automatically. Idle pets can follow your keyboard rhythm: only keypress timing is counted, never what you type.
-- **Fits your desk.** Left-drag the character/desk to move it, with a **5 px drag threshold** to avoid accidental moves. Right-click a pet for its **quick capsule**; click **More settings…** or the outer-edge mini **⚙** for full **Settings**. **Ctrl / ⌘ + mouse wheel** or the size slider scales pets crisply from **35% to 160%** (Mini 55% / Small 75% / Medium 100% / Large 130%). Scale is remembered, and the window shrinks when panels close or finished pets leave.
+- **Fits your desk.** Left-drag the character/desk to move it, with a **5 px drag threshold** to avoid accidental moves. Right-click any pet to open its **Settings** directly, or click the outer-edge mini **⚙**. **Ctrl / ⌘ + mouse wheel** or the size slider scales pets crisply from **35% to 160%** (Mini 55% / Small 75% / Medium 100% / Large 130%). Scale is remembered, and the window shrinks when panels close or finished pets leave.
 - **Tiny paws, smooth manners.** Smart region-based mouse passthrough on Windows and macOS checks at about **60 Hz**, sending clicks in empty areas to the window underneath; **Settings → Prefs → Ghost mode** makes the whole window click-through. Restore interaction from the tray/menu bar or, with global shortcuts enabled, **⌥ + ⇧ + G** (macOS) / **Alt + Shift + G** (Windows). Double-click for head pats and banter bubbles; nameplates show a **project-directory badge** and highlight approvals/errors.
 - **Privacy by construction.** Monitoring, stats, and PNG generation happen locally. No telemetry, account, API key, or outbound upload. Sharing a report is your choice.
 
@@ -85,29 +84,47 @@ Your own orange cat deserves a desk too. **Settings → Cast → Custom → Impo
 
 Drag near any monitor work-area edge to snap, or choose **Settings → Layout → Dock → Free / Bottom / Top / Left / Right**. All 14 built-in characters keep their seven live states: full desks at the taskbar, paws draped from the top, or sideways peeking heads with upright clickable approval alerts. Side crews use one vertical column in Single row mode or two in Multi-row mode; Settings and Report always open inward. Docking is remembered locally, and **Free** detaches the window from the edge.
 
-## Quick start
+## Your daily coffee receipt
 
-Install Node.js 22+ (24 recommended), Rust stable, and your platform's [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/). In a checkout:
+Open **Report → Card**, choose a language, character, palette, and data source, then **Save PNG** or **Copy PNG**. The report initially uses your active character and a crew portrait of up to four desk companions, including custom PNGs. Desktop saves to Downloads, falling back to Desktop/app-local data; the toast gives the full path. Browser mode downloads a file. Clipboard unavailable? Save PNG and share the file. Nothing uploads automatically.
 
-```sh
-npm ci
-npm run tauri dev
-```
+The **Usage** tab reads local Codex, Claude Code, and Gemini logs, including Antigravity and T3-hosted sessions, for **today / 7 days / 30 days**. Inspect input/output tokens, cached tokens, cache hit rate, requests, provider/model breakdowns, and **estimated USD costs**; other desktop companions such as DSH/ChatGPT contribute activity time only. Pricing is a bundled model-family estimate, not an invoice; unknown models are marked **Unpriced**. Tokens and costs follow the selected range, while activity time and tool calls still describe today. The daily snapshot below is separate from this historical usage scan.
 
-Browser-only UI preview: `npm run dev` (local AI monitoring requires the desktop app).
+![English sample Boss Report Card](docs/assets/report-en.png)
 
-At rest, only your pets and tiny name/status pills remain. Hover for the outer-edge mini **⚙** button to open **Settings** directly (**Report** is available from the Settings header or tray menu), or right-click a desk for its quick capsule without resizing the window. Settings has four tabs: **Cast / Layout / AIs / Prefs** for characters/skin packs, sizing/docking/grid/opacity/flip/coffee focus/Hover Fade-Through, session filters/chat app visibility/slot appearances, and sound/language/pin/autostart/keyboard/ghost/shortcut/notification/tray/HUD/Hook setup controls. Sound starts muted. Open **Report → Sample preview** to see a full card before connecting agents.
+[See the Chinese sample card.](docs/assets/report-zh-CN.png)
 
-### Windows GNU toolchain
+Ranks unlock at 0 / 30 minutes / 2 / 4 / 6 cumulative AI hours: **Coffee Intern → Pawject Manager → Chief Coffee Officer → Keyboard Kingdom Boss → Supreme Paw Overlord**. Active duration sums concurrent agents. “Time saved” is a playful delegation estimate equal to active time; coffee uses one cup per 20 AI minutes. Neither measures human productivity. Tokens are observed counters, not billing; line counts require explicit hook deltas. Sample cards carry a visible sample label.
 
-MSVC is recommended for Windows installers. When using GNU from a checkout with non-ASCII characters in its path, set an ASCII build directory **before Cargo/Tauri commands** in that terminal:
+Only today's aggregate snapshot persists in app-local `daily-stats.json`. Startup logs establish a baseline rather than recounting history. Windows, macOS, and Linux use the local calendar date. Usage ranges start at local midnight and follow calendar days across daylight-saving changes. Without new evidence, active states become idle after 35 seconds; completion celebrates for 12 seconds. Idle pets leave after 45 seconds beside ongoing work, or after 90 seconds when all are idle, leaving your default resting pet. Other stale sessions expire after ten minutes.
 
-```powershell
-$env:CARGO_TARGET_DIR = "$env:LOCALAPPDATA\BossCat\target"
-npm.cmd run tauri dev
-```
+## What's new
 
-Ensure MinGW's `gcc` and `dlltool` are on `PATH`. Use `npm.cmd` if PowerShell blocks `npm.ps1`. GNU may emit a non-fatal `.rsrc merge failure: multiple non-default manifests` warning; Windows release CI uses MSVC.
+### v0.7.1 — Direct Settings and native quick toggles
+
+- **Settings in one click, quick toggles in the menu bar.** Right-click any pet to open **Settings** directly. The **macOS Menu Bar / Windows System Tray menu** provides **Hover Fade-Through / Full Ghost Mode / Active AIs Only / One Pet per AI / Always on Top / Sound Effects / ☕ 25m Coffee Focus** with live native checkmarks, plus **Check for Updates…**.
+- **Instant interaction restore.** Disabling Hover Fade-Through restores clicks immediately. Opening Settings, Report, or the update checker from the menu bar / tray also restores the pet window for interaction.
+
+### v0.7.0 — A quieter desk, a livelier crew
+
+- **Hover Fade-Through.** Enable it in **Settings → Layout**: hovering over pets fades them to about **18% opacity** and passes clicks through to the code or text underneath. The outer **⚙** and approval alerts stay solid and clickable. Hold **⌥ / Alt** to temporarily restore solid pets for dragging or interaction.
+- **Coding-first desks + ⚡ one-click Hook setup.** ChatGPT and Doubao desktop chat apps are hidden by default; enable **Settings → AIs → Include chat apps** to bring them back. **Settings → Prefs → Connect more AIs** can automatically configure `~/.claude/settings.json` and `~/.codex/config.toml`, with automatic `.bosscat.bak` backups and a self-contained `~/.bosscat/hooks/codex-notify.*` helper for Codex.
+- **Night-Owl Lamp + local token desk ornaments.** After **22:00 local time**, desks light a warm night-shift lamp. Local usage milestones unlock a **🌱 succulent sprout**, **🖥️ secondary mini monitor**, **⌨️ gold custom keycaps**, and **🐾 lucky cat figurine**; progress stays entirely on this computer.
+- **Multi-Cat Crew Theater + spend milestone banter.** With multiple AIs side-by-side, completion and errors prompt playful teammate lines that name their peers. Crossing daily **estimated spend** milestones adds a little wallet-heartache banter; these estimates are not actual bills.
+- **Public multi-platform releases.** Pushing a `v*` tag runs GitHub Actions to build and automatically publish **macOS Universal `.dmg` (Apple Silicon & Intel)**, **Windows `.exe` (NSIS)**, and **Linux `.AppImage` / `.deb`** installers on [GitHub Releases](https://github.com/langty-lty/bosscat/releases/latest).
+
+<details>
+<summary>v0.6.0 — More coffee, fewer interruptions</summary>
+
+- **Keyboard rescue, anywhere.** Toggle mouse passthrough (**Ghost Mode**) with **⌥ + ⇧ + G** (macOS) / **Alt + Shift + G** (Windows); show/hide BossCat with **⌥ + ⇧ + B** (macOS) / **Alt + Shift + B** (Windows). Global shortcuts need no Accessibility permission and can be disabled in Settings. No more hunting for the tray icon to get your cats back.
+- **A paw on your shoulder.** Optional native system notifications tell you when a background AI enters `waiting` (approval needed), hits `error`, or reaches `done` after a task lasting **at least 30 seconds**. Toggle them in Settings.
+- **The crew checks in from the tray.** Optional live status shows **✋1** (waiting), **⚠1** (error), or **⚡2** (running) beside the macOS menu bar icon and in Windows/macOS tray tooltips. The status text disappears when everyone is idle; toggle it in Settings.
+- **Keep an eye on the coffee budget.** An optional live quota HUD adds a thin progress line to character nameplates, with a reset countdown / estimated daily spend. A warning at **85% quota usage** helps you prepare for rate limits. Toggle the HUD in Settings.
+- **A little more ghost, a quick turn around.** **Settings → Layout** now has a **30%–100% opacity** slider and **Flip** for horizontal character mirroring. Keep your companion faint beside the code; speech bubbles and terminal text stay upright and readable.
+- **Boss coffee breaks + shareable cats.** Start a **25 / 45-minute** coffee focus timer; the whole crew reminds the boss to rest when time is up. Export/import custom PNG characters as **`.bosscat.json` skin packs**, with a strict **3 MB** limit and PNG-only image validation. Bring your own cat, then share it with a friend.
+- **Desktop update prompts, one-click version checks.** Upgrading or rebuilding locally lights up a **✨ vX.Y.Z** desktop badge so you know the new build is live; when a newer GitHub release is found, an **↑ vX.Y.Z** pill appears on the desk, and the Settings header shows your build stamp plus **↻ Check updates** (auto-check can be toggled in Prefs).
+
+</details>
 
 ## Connect your agents
 
@@ -183,19 +200,29 @@ Required: `id`, `provider`, `state`. Any provider name is accepted and normalize
 | `POST /hooks/claude` | Native Claude hook |
 | `POST /hooks/codex` | Native Codex notify |
 
-## Your daily coffee receipt
+## Quick start
 
-Open **Report → Card**, choose a language, character, palette, and data source, then **Save PNG** or **Copy PNG**. The report initially uses your active character and a crew portrait of up to four desk companions, including custom PNGs. Desktop saves to Downloads, falling back to Desktop/app-local data; the toast gives the full path. Browser mode downloads a file. Clipboard unavailable? Save PNG and share the file. Nothing uploads automatically.
+Install Node.js 22+ (24 recommended), Rust stable, and your platform's [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/). In a checkout:
 
-The **Usage** tab reads local Codex, Claude Code, and Gemini logs, including Antigravity and T3-hosted sessions, for **today / 7 days / 30 days**. Inspect input/output tokens, cached tokens, cache hit rate, requests, provider/model breakdowns, and **estimated USD costs**; other desktop companions such as DSH/ChatGPT contribute activity time only. Pricing is a bundled model-family estimate, not an invoice; unknown models are marked **Unpriced**. Tokens and costs follow the selected range, while activity time and tool calls still describe today. The daily snapshot below is separate from this historical usage scan.
+```sh
+npm ci
+npm run tauri dev
+```
 
-![English sample Boss Report Card](docs/assets/report-en.png)
+Browser-only UI preview: `npm run dev` (local AI monitoring requires the desktop app).
 
-[See the Chinese sample card.](docs/assets/report-zh-CN.png)
+At rest, only your pets and tiny name/status pills remain. Hover for the outer-edge mini **⚙** button to open **Settings** directly (**Report** is available from the Settings header or tray menu), or right-click any pet to open **Settings** directly. Common quick toggles and **Check for Updates…** are available from the **macOS Menu Bar / Windows System Tray menu**, with live native checkmarks for toggles. Settings has four tabs: **Cast / Layout / AIs / Prefs** for characters/skin packs, sizing/docking/grid/opacity/flip/coffee focus/Hover Fade-Through, session filters/chat app visibility/slot appearances, and sound/language/pin/autostart/keyboard/ghost/shortcut/notification/tray/HUD/Hook setup controls. Sound starts muted. Open **Report → Sample preview** to see a full card before connecting agents.
 
-Ranks unlock at 0 / 30 minutes / 2 / 4 / 6 cumulative AI hours: **Coffee Intern → Pawject Manager → Chief Coffee Officer → Keyboard Kingdom Boss → Supreme Paw Overlord**. Active duration sums concurrent agents. “Time saved” is a playful delegation estimate equal to active time; coffee uses one cup per 20 AI minutes. Neither measures human productivity. Tokens are observed counters, not billing; line counts require explicit hook deltas. Sample cards carry a visible sample label.
+### Windows GNU toolchain
 
-Only today's aggregate snapshot persists in app-local `daily-stats.json`. Startup logs establish a baseline rather than recounting history. Windows, macOS, and Linux use the local calendar date. Usage ranges start at local midnight and follow calendar days across daylight-saving changes. Without new evidence, active states become idle after 35 seconds; completion celebrates for 12 seconds. Idle pets leave after 45 seconds beside ongoing work, or after 90 seconds when all are idle, leaving your default resting pet. Other stale sessions expire after ten minutes.
+MSVC is recommended for Windows installers. When using GNU from a checkout with non-ASCII characters in its path, set an ASCII build directory **before Cargo/Tauri commands** in that terminal:
+
+```powershell
+$env:CARGO_TARGET_DIR = "$env:LOCALAPPDATA\BossCat\target"
+npm.cmd run tauri dev
+```
+
+Ensure MinGW's `gcc` and `dlltool` are on `PATH`. Use `npm.cmd` if PowerShell blocks `npm.ps1`. GNU may emit a non-fatal `.rsrc merge failure: multiple non-default manifests` warning; Windows release CI uses MSVC.
 
 ## What stays on your machine
 
