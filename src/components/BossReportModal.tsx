@@ -5,16 +5,15 @@ import { filterTokenUsage, formatCacheHitRate, formatTokens, formatUsd, hasActiv
 import { REPORT_HEIGHT, REPORT_WIDTH, renderReportCard, SAMPLE_CREW, type CrewMember } from "../report/renderReportCard";
 import { MASCOT_CHARACTER_IDS, AI_GIRL_CHARACTER_IDS, getProviderName, type CatSkinId, type CharacterId, type DailyBossStats, type TokenUsageReport, type UsageRange } from "../types/agent";
 
-import { characterPalettes, getCustomCharacters, loadCustomCharacterImages } from "../cat/customCharacters";
+import { characterName, characterPalettes, getCustomCharacters, loadCustomCharacterImages } from "../cat/customCharacters";
 import { DAILY_BUDGET_OPTIONS, defaultCharacterForProvider, getInitialKnownAgents } from "../preferences";
 import { translations, type Language } from "../i18n";
 
 interface Props { dailyBudgetUsd?: number; onDailyBudget?: (budget: number) => void; language: Language; skin: CatSkinId; character: CharacterId; demo: boolean; crew?: CrewMember[]; onSkin: (skin: CatSkinId) => void; onClose: () => void; onNotify: (message: string) => void }
 
 export function BossReportModal({ dailyBudgetUsd = 0, onDailyBudget, skin, character: activeCharacter, demo, crew: activeCrew, language: appLanguage, onSkin, onClose, onNotify }: Props) {
-  const [character, setCharacter] = useState(activeCharacter);
-  const [portraitOverride, setPortraitOverride] = useState(false);
-  useEffect(() => setCharacter(activeCharacter), [activeCharacter]);
+  const [selectedSlot, setSelectedSlot] = useState(0);
+  const [slotOverrides, setSlotOverrides] = useState<Record<string, { character?: CharacterId; skin?: CatSkinId }>>({});
   const [language, setLanguage] = useState<ReportLanguage>(appLanguage);
   const [source, setSource] = useState<"live" | "sample">(demo ? "sample" : "live");
   const [tab, setTab] = useState<"card" | "usage">("card");
@@ -49,8 +48,22 @@ export function BossReportModal({ dailyBudgetUsd = 0, onDailyBudget, skin, chara
   const maxCost = Math.max(0.01, dailyBudgetUsd, ...daily.map((day) => day.estimatedCostUsd));
   const activeDays = historyDays.filter((day) => day.totalTokens > 0).length;
   const defaultCrew = Object.keys(stats.providerSeconds).slice(0, 4).map((key) => ({ character: knownAgents[key]?.character ?? defaultCharacterForProvider(key), skin: knownAgents[key]?.skin ?? skin, name: knownAgents[key]?.name }));
-  const crew = (source === "sample" ? SAMPLE_CREW : activeCrew?.length ? activeCrew : defaultCrew).map((member, i) => i ? member : { ...member, character: source === "sample" && !portraitOverride ? member.character : character, skin });
+  const rawBaseCrew = source === "sample" ? SAMPLE_CREW : activeCrew?.length ? activeCrew : defaultCrew;
+  const effectiveBaseCrew = (rawBaseCrew.length ? rawBaseCrew : [{ character: activeCharacter, skin }]).slice(0, 4);
+  const activeSlot = Math.min(selectedSlot, Math.max(0, effectiveBaseCrew.length - 1));
+  const crew = effectiveBaseCrew.map((member, i) => ({
+    ...member,
+    ...(source === "live" && i === 0 ? { character: activeCharacter, skin } : {}),
+    ...slotOverrides[`${source}:${i}`],
+  }));
+  const character = crew[0]?.character ?? activeCharacter;
+  const selectedMember = crew[activeSlot] ?? { character, skin };
   const renderKey = JSON.stringify({ stats, language, skin, character, source, usage, range, crew });
+
+  function updateSelectedMember(appearance: { character?: CharacterId; skin?: CatSkinId }) {
+    const key = `${source}:${activeSlot}`;
+    setSlotOverrides((overrides) => ({ ...overrides, [key]: { ...overrides[key], ...appearance } }));
+  }
 
   useEffect(() => {
     if (!isTauri() || source !== "live") return;
@@ -179,8 +192,9 @@ export function BossReportModal({ dailyBudgetUsd = 0, onDailyBudget, skin, chara
         <button aria-pressed={source === "live"} onClick={() => setSource("live")}>{zh ? "今日实况" : "Today's live stats"}</button>
         <button aria-pressed={source === "sample"} onClick={() => setSource("sample")}>{zh ? "样例预览" : "Sample preview"}</button>
       </div>
-      <label className="report-skin">{t.character}<select value={character} onChange={(event) => { setCharacter(event.target.value as CharacterId); setPortraitOverride(true); }}>{([[t.characterGroups.mascots, MASCOT_CHARACTER_IDS], [t.characterGroups.girls, AI_GIRL_CHARACTER_IDS]] as const).map(([label, ids]) => <optgroup key={label} label={label}>{ids.map((id) => <option value={id} key={id}>{t.characters[id]}</option>)}</optgroup>)}{customCharacters.length > 0 && <optgroup label="自定义 / Custom">{customCharacters.map((entry) => <option value={entry.id} key={entry.id}>{entry.name}</option>)}</optgroup>}</select></label>
-      <label className="report-skin">{t.palette}<select value={skin} onChange={(event) => onSkin(event.target.value as CatSkinId)}>{SKIN_IDS.map((id) => <option value={id} key={id}>{characterPalettes(character, language)[id]}</option>)}</select></label>
+      {tab === "card" && crew.length > 1 && <div className="report-toggle report-crew-slots" role="group" aria-label={zh ? "选择战报角色" : "Choose report character"}>{crew.map((member, i) => <button key={i} aria-pressed={i === activeSlot} onClick={() => setSelectedSlot(i)}>{`${i + 1}. ${member.name ?? characterName(member.character, language)}`}</button>)}</div>}
+      <label className="report-skin">{t.character}<select value={selectedMember.character} onChange={(event) => updateSelectedMember({ character: event.target.value as CharacterId })}>{([[t.characterGroups.mascots, MASCOT_CHARACTER_IDS], [t.characterGroups.girls, AI_GIRL_CHARACTER_IDS]] as const).map(([label, ids]) => <optgroup key={label} label={label}>{ids.map((id) => <option value={id} key={id}>{t.characters[id]}</option>)}</optgroup>)}{customCharacters.length > 0 && <optgroup label="自定义 / Custom">{customCharacters.map((entry) => <option value={entry.id} key={entry.id}>{entry.name}</option>)}</optgroup>}</select></label>
+      <label className="report-skin">{t.palette}<select value={selectedMember.skin} onChange={(event) => { const nextSkin = event.target.value as CatSkinId; updateSelectedMember({ skin: nextSkin }); if (activeSlot === 0 && source === "live") onSkin(nextSkin); }}>{SKIN_IDS.map((id) => <option value={id} key={id}>{characterPalettes(selectedMember.character, language)[id]}</option>)}</select></label>
     </div>
     {source === "sample" && <p className="report-notice">{zh ? "样例预览：展示数据，不计入你的真实统计。" : "Sample preview: illustrated activity, separate from your real stats."}</p>}
     {source === "live" && !isTauri() && <p className="report-notice">{zh ? "浏览器没有本地实时统计；试试「样例预览」，或打开桌面版。" : "Live stats need the desktop app. Try Sample preview to see a full card."}</p>}

@@ -3,9 +3,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { BossReportModal } from "./BossReportModal";
 import { CHARACTER_IDS } from "../types/agent";
+import { characterName } from "../cat/customCharacters";
 import { translations } from "../i18n";
 import { filterTokenUsage, SAMPLE_BOSS_STATS, SAMPLE_TOKEN_USAGE, sampleTokenUsage } from "../report/bossRank";
-import { renderReportCard } from "../report/renderReportCard";
+import { renderReportCard, SAMPLE_CREW, type CrewMember } from "../report/renderReportCard";
 
 const hooks = vi.hoisted(() => ({ active: false, index: 0, slots: [] as any[], pending: [] as (() => void)[] }));
 vi.mock("@tauri-apps/api/core", () => ({ isTauri: vi.fn(() => false), invoke: vi.fn() }));
@@ -73,12 +74,151 @@ function report(overrides: Partial<Parameters<typeof BossReportModal>[0]> = {}) 
 
 describe("report character picker", () => {
   it.each(["zh-CN", "en"] as const)("groups all 14 characters in %s", (language) => {
-    const markup = renderToStaticMarkup(<BossReportModal language={language} skin="sakura" character="qwen-girl" demo onSkin={vi.fn()} onClose={vi.fn()} onNotify={vi.fn()} />);
+    const markup = renderToStaticMarkup(<BossReportModal language={language} skin="sakura" character="qwen-girl" demo={false} onSkin={vi.fn()} onClose={vi.fn()} onNotify={vi.fn()} />);
     const picker = markup.match(/<select[\s\S]*?<\/select>/)![0];
     expect(picker.match(/<optgroup/g)).toHaveLength(2);
     expect(picker.match(/<option/g)).toHaveLength(14);
     for (const id of CHARACTER_IDS) expect(picker).toContain(translations[language].characters[id]);
     expect(picker).toContain('value="qwen-girl" selected=""');
+  });
+});
+
+describe("report crew portrait controls", () => {
+  const liveCrew: CrewMember[] = [
+    { name: "DSH", character: "whale", skin: "tuxedo" },
+    { name: "Gemini", character: "doubao", skin: "calico" },
+    { name: "Codex", character: "lobster", skin: "cyber-void" },
+  ];
+  const slots = (tree: any) => nodes(tree).find((node) => node.props?.className === "report-toggle report-crew-slots");
+  const pickers = (tree: any) => nodes(nodes(tree).find((node) => node.props?.className === "report-controls")).filter((node) => node.type === "select");
+  const pickerValues = (tree: any) => pickers(tree).map((picker) => picker.props.value);
+  const renderedCrew = () => vi.mocked(renderReportCard).mock.lastCall?.[1].crew;
+
+  it.each([
+    [false, "en"], [false, "zh-CN"], [true, "en"], [true, "zh-CN"],
+  ] as const)("numbers the %s sample crew in %s on the Card tab only", (demo, language) => {
+    const { render, button } = report({ crew: liveCrew, demo, language });
+    const tree = render(), group = slots(tree);
+    expect(group?.props.role).toBe("group");
+    expect(group?.props["aria-label"]).toBe(language === "en" ? "Choose report character" : "选择战报角色");
+    const members = demo ? SAMPLE_CREW : liveCrew;
+    const choices = nodes(group).filter((node) => node.type === "button");
+    expect(choices.map((node) => node.props.children)).toEqual(members.map((member, i) => `${i + 1}. ${member.name ?? characterName(member.character, language)}`));
+    expect(choices.map((node) => node.props["aria-pressed"])).toEqual(members.map((_, i) => i === 0));
+    const controls = nodes(tree).find((node) => node.props?.className === "report-controls");
+    expect(controls.props.children.indexOf(group)).toBeLessThan(controls.props.children.indexOf(nodes(controls).find((node) => node.type === "label")));
+    button(language === "en" ? "Usage" : "Token 账单").props.onClick();
+    expect(slots(render())).toBeUndefined();
+    button(language === "en" ? "Card" : "战报卡片").props.onClick();
+    expect(slots(render())).toBeDefined();
+  });
+
+  it.each([
+    [false, 1], [false, 2], [true, 1], [true, 2], [true, 3],
+  ] as const)("edits only the selected crew member (sample: %s, slot index: %i)", async (demo, index) => {
+    const { props, render, flush } = report({ crew: liveCrew, demo });
+    const original = (demo ? SAMPLE_CREW : liveCrew).map((member) => ({ ...member }));
+    const choices = nodes(slots(render())).filter((node) => node.type === "button");
+    choices[index].props.onClick();
+    let tree = render();
+    expect(pickerValues(tree)).toEqual([original[index].character, original[index].skin]);
+    expect(nodes(slots(tree)).filter((node) => node.type === "button").map((node) => node.props["aria-pressed"])).toEqual(original.map((_, i) => i === index));
+    pickers(tree)[0].props.onChange({ target: { value: "qwen-girl" } });
+    tree = render();
+    expect(pickers(tree)[1].props.children.map((option: any) => option.props.children)).toEqual(Object.values(translations.en.palettes["qwen-girl"]));
+    pickers(tree)[1].props.onChange({ target: { value: "sakura" } });
+    await flush();
+    expect(renderedCrew()).toEqual(original.map((member, i) => i === index ? { ...member, character: "qwen-girl", skin: "sakura" } : member));
+    expect(pickerValues(render())).toEqual(["qwen-girl", "sakura"]);
+    expect(props.onSkin).not.toHaveBeenCalled();
+    choices[0].props.onClick();
+    expect(pickerValues(render())).toEqual([original[0].character, original[0].skin]);
+    choices[index].props.onClick();
+    expect(pickerValues(render())).toEqual(["qwen-girl", "sakura"]);
+    expect(demo ? SAMPLE_CREW : liveCrew).toEqual(original);
+  });
+
+  it.each([false, true])("syncs the first palette to the parent only in live mode (sample: %s)", async (demo) => {
+    const { props, render, flush } = report({ crew: liveCrew, demo });
+    pickers(render())[1].props.onChange({ target: { value: "calico" } });
+    const tree = await flush();
+    expect(pickerValues(tree)).toEqual(["whale", "calico"]);
+    expect(renderedCrew()?.[0].skin).toBe("calico");
+    if (demo) expect(props.onSkin).not.toHaveBeenCalled();
+    else expect(props.onSkin).toHaveBeenCalledExactlyOnceWith("calico");
+  });
+
+  it("follows live prop changes until each first-slot field is overridden", async () => {
+    const { props, render, flush } = report({ crew: liveCrew });
+    render(); await flush();
+    props.character = "gpt-girl"; props.skin = "sakura";
+    let tree = await flush();
+    expect(pickerValues(tree)).toEqual(["gpt-girl", "sakura"]);
+    expect(renderedCrew()?.[0]).toEqual({ ...liveCrew[0], character: "gpt-girl", skin: "sakura" });
+    pickers(tree)[0].props.onChange({ target: { value: "qwen-girl" } });
+    props.character = "doubao"; props.skin = "calico";
+    tree = await flush();
+    expect(pickerValues(tree)).toEqual(["qwen-girl", "calico"]);
+    pickers(tree)[1].props.onChange({ target: { value: "cyber-void" } });
+    props.character = "lobster"; props.skin = "tuxedo";
+    tree = await flush();
+    expect(pickerValues(tree)).toEqual(["qwen-girl", "cyber-void"]);
+    expect(renderedCrew()?.[0]).toEqual({ ...liveCrew[0], character: "qwen-girl", skin: "cyber-void" });
+  });
+
+  it("keeps sample defaults and per-slot overrides separate from live appearances", async () => {
+    const { props, render, button, flush } = report({ crew: liveCrew, demo: true, character: "gpt-girl", skin: "sakura" });
+    let tree = await flush();
+    expect(pickerValues(tree)).toEqual([SAMPLE_CREW[0].character, SAMPLE_CREW[0].skin]);
+    nodes(slots(tree)).filter((node) => node.type === "button")[1].props.onClick();
+    tree = render();
+    pickers(tree)[0].props.onChange({ target: { value: "qwen-girl" } });
+    pickers(tree)[1].props.onChange({ target: { value: "cyber-void" } });
+    button("Today's live stats").props.onClick();
+    tree = await flush();
+    expect(pickerValues(tree)).toEqual([liveCrew[1].character, liveCrew[1].skin]);
+    pickers(tree)[0].props.onChange({ target: { value: "gpt-girl" } });
+    pickers(tree)[1].props.onChange({ target: { value: "sakura" } });
+    button("Sample preview").props.onClick();
+    tree = await flush();
+    expect(pickerValues(tree)).toEqual(["qwen-girl", "cyber-void"]);
+    expect(renderedCrew()).toEqual(SAMPLE_CREW.map((member, i) => i === 1 ? { ...member, character: "qwen-girl", skin: "cyber-void" } : member));
+    button("Today's live stats").props.onClick();
+    tree = await flush();
+    expect(pickerValues(tree)).toEqual(["gpt-girl", "sakura"]);
+    expect(renderedCrew()).toEqual([
+      { ...liveCrew[0], character: props.character, skin: props.skin },
+      { ...liveCrew[1], character: "gpt-girl", skin: "sakura" }, liveCrew[2],
+    ]);
+    expect(props.onSkin).not.toHaveBeenCalled();
+  });
+
+  it("clamps a removed slot to the remaining portrait member", async () => {
+    const { props, render, flush } = report({ crew: liveCrew });
+    nodes(slots(render())).filter((node) => node.type === "button")[2].props.onClick();
+    expect(pickerValues(render())).toEqual([liveCrew[2].character, liveCrew[2].skin]);
+    props.crew = [liveCrew[0]];
+    let tree = render();
+    expect(slots(tree)).toBeUndefined();
+    expect(pickerValues(tree)).toEqual([props.character, props.skin]);
+    pickers(tree)[0].props.onChange({ target: { value: "qwen-girl" } });
+    tree = await flush();
+    expect(pickerValues(tree)).toEqual(["qwen-girl", props.skin]);
+    expect(renderedCrew()).toEqual([{ ...liveCrew[0], character: "qwen-girl" }]);
+  });
+
+  it("uses one editable fallback member when no live crew or provider exists", async () => {
+    const { props, render, flush } = report({ crew: [], character: "qwen-girl", skin: "sakura" });
+    let tree = await flush();
+    expect(slots(tree)).toBeUndefined();
+    expect(pickerValues(tree)).toEqual([props.character, props.skin]);
+    expect(renderedCrew()).toEqual([{ character: "qwen-girl", skin: "sakura" }]);
+    pickers(tree)[0].props.onChange({ target: { value: "doubao" } });
+    pickers(tree)[1].props.onChange({ target: { value: "calico" } });
+    tree = await flush();
+    expect(pickerValues(tree)).toEqual(["doubao", "calico"]);
+    expect(renderedCrew()).toEqual([{ character: "doubao", skin: "calico" }]);
+    expect(props.onSkin).toHaveBeenCalledExactlyOnceWith("calico");
   });
 });
 
