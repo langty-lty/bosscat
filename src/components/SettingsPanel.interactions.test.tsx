@@ -5,7 +5,7 @@ import { SettingsPanel } from "./SettingsPanel";
 import { createCat } from "../demo/scenarios";
 import { getInitialKnownAgents, getSlotAppearance, mergeKnownAgents, setAgentHidden, setSlotAppearance, type KnownAgentRegistry } from "../preferences";
 import { liveCats } from "../hooks/liveCats";
-import { CHARACTER_IDS, DOCK_MODES, type CharacterId, type CatSkinId } from "../types/agent";
+import { CHARACTER_IDS, MODEL_STYLE_IDS, DOCK_MODES, type CharacterId, type CatSkinId } from "../types/agent";
 import { translations } from "../i18n";
 import * as custom from "../cat/customCharacters";
 import { computeAttributionSeal } from "../attribution";
@@ -690,5 +690,28 @@ describe("desk and focus settings", () => {
     const button = find(tree, (node) => node.props?.className?.includes("header-update-button"));
     expect(button.props.disabled).toBe(true); expect(button.props["aria-busy"]).toBe(true); expect(button.props.children).toBe(translations.en.updateStages[stage]);
     byClass(tree, "update-release-link").props.onClick(); expect(onReleasePage).toHaveBeenCalledOnce();
+  });
+});
+
+
+describe("model style selector", () => {
+  it.each(["en", "zh-CN"] as const)("selects all four global styles from the cast card in %s", (language) => {
+    const onModelStyle = vi.fn();
+    const { props, tree, render } = panel({ language, onModelStyle });
+    const group = byLabel(tree, translations[language].modelStyle);
+    expect(group.props.className).toBe("segmented-pills model-style-pills");
+    const buttons = nodes(group).filter((node) => node.type === "button");
+    expect(buttons).toHaveLength(4);
+    expect(buttons.map((node) => node.props.children)).toEqual(Object.values(translations[language].modelStyles));
+    expect(buttons.map((node) => node.props["aria-pressed"])).toEqual([true, false, false, false]);
+    MODEL_STYLE_IDS.forEach((style, index) => {
+      buttons[index].props.onClick();
+      expect(onModelStyle).toHaveBeenLastCalledWith(style);
+      props.modelStyle = style;
+      expect(nodes(byLabel(render(), translations[language].modelStyle)).filter((node) => node.type === "button").map((node) => node.props["aria-pressed"])).toEqual(MODEL_STYLE_IDS.map((id) => id === style));
+    });
+    const section = nodes(tree).find((node) => node.type === "section" && node.props.className === "settings-section");
+    const children = nodes(section.props.children).filter((node) => ["target-switcher", "setting-choice-card model-style-card", "character-tabs"].includes(node.props?.className));
+    expect(children.map((node) => node.props.className)).toEqual(["target-switcher", "setting-choice-card model-style-card", "character-tabs"]);
   });
 });

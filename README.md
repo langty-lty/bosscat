@@ -60,7 +60,7 @@ Once the maintainer publishes `Casks/bosscat.rb` in the separate `langty-lty/hom
 brew tap langty-lty/bosscat && brew install --cask bosscat
 ```
 
-The Cask targets **v0.8.0** and clears quarantine automatically. Its DMG checksum is currently `:no_check` during release preparation; maintainers must pin the published DMG SHA-256 before distributing the tap. For Cask upgrades, refresh the formula in the tap and run `brew upgrade --cask bosscat`.
+The Cask targets **v0.9.0** and clears quarantine automatically. Its DMG checksum is currently `:no_check` during release preparation; maintainers must pin the published DMG SHA-256 before distributing the tap. For Cask upgrades, refresh the formula in the tap and run `brew upgrade --cask bosscat`.
 
 </details>
 
@@ -81,7 +81,7 @@ Windows SmartScreen: **More info → Run anyway**.
 
 | Your desk, upgraded | What you get |
 | --- | --- |
-| **A crew for every agent** | Zero-config activity for Claude Code, Codex, Cursor, Gemini, T3, Windsurf, and more; some tools use log-based estimates. Up to **8 desks**, **14 built-in characters**, and custom PNG skin packs. |
+| **A crew for every agent** | Zero-config activity for Claude Code, Codex, Cursor, Gemini, T3, Windsurf, and more; some tools use log-based estimates. Up to **8 desks**, **14 built-in characters** with **4 Character Modeling Styles**, and custom PNG skin packs. |
 | **Catch approvals; keep code in reach** | Approval flags and optional system notifications; click an approval bubble to focus its window. **60 Hz** smart passthrough on Windows/macOS, **18% opacity** Hover Fade-Through, and a global hide shortcut. |
 | **A daily coffee receipt** | Export a **1200 × 630** English or Chinese report PNG. Explore **today / 7 days / 30 days** of local tokens, cache hit rates, and estimated costs. |
 | **100% local privacy** | Local metadata and loopback events; no retained conversation text, API keys, accounts, telemetry, or uploads. |
@@ -93,6 +93,15 @@ You're the boss now. Your tiny desk crew thinks, types, runs tools, waves for ap
 ![All 14 animated BossCat characters at their desks](docs/assets/characters-showcase.png)
 
 Open **Settings → Cast** for two compact categories: **Mascots & memes (5)** — Overtime Cat, Claude Lobster, Milk Dragon, Soy Milk and Cyber Cat; **AI girl collection (9)** — Whale Maid (DeepSeek), GPT Girl, Claude Girl, Gemini Girl, Grok Girl, GLM Girl, Qwen Girl, Kimi Girl and ERNIE Girl. All 14 support seven animated states, four palettes, crisp scaling and the Boss Report Card. Codex defaults to Milk Dragon, Claude to Lobster, DSH/T3 to Whale Maid, Gemini to Gemini Girl, and Cursor/WorkBuddy to Overtime Cat. **Settings → AIs → Recognized AIs** lists locally discovered and previously seen tools, with online indicators, grouped character choices, palettes, hiding/restoring tools, offline forgetting, and an **Add AI** field. Each AI remembers its character and palette across sessions on this computer; unknown tools receive stable defaults.
+
+**4 Character Modeling Styles — new in v0.9.0.** All **14 built-in characters (5 Mascots + 9 AI Girls)** come in four built-in styles, each in a **3/4 angled coding workstation perspective**:
+
+| Modeling style | Look and feel |
+| --- | --- |
+| **Gacha Chibi (原画立绘)** | Lush Japanese 2-head-tall chibi illustration. |
+| **Cel Sticker (赛璐璐贴纸)** | Crisp Live2D-style cel shading with a white sticker rim. |
+| **3D Figurine (3D 手办)** | Pop-Mart / Nendoroid satin PVC blind-box figurine render. |
+| **HD Pixel (高精像素)** | Crisp anime pixel-art desktop companion sprites. |
 
 Your own orange cat deserves a desk too. **Settings → Cast → Custom → Import PNG character** stores up to **8 custom PNG characters** locally. Supply an idle image and optional coding, alternate coding, and alert images; imports preserve aspect ratio and shrink to fit **256 × 256**. Custom characters work on the desk, in per-slot assignments, and in report portraits.
 
@@ -135,6 +144,11 @@ Ranks unlock at 0 / 30 minutes / 2 / 4 / 6 cumulative AI hours: **Coffee Intern 
 Only today's aggregate snapshot persists in app-local `daily-stats.json`. Startup logs establish a baseline rather than recounting history. Windows, macOS, and Linux use the local calendar date. Usage ranges start at local midnight and follow calendar days across daylight-saving changes. Without new evidence, active states become idle after 35 seconds; completion celebrates for 12 seconds. Idle pets leave after 45 seconds beside ongoing work, or after 90 seconds when all are idle, leaving your default resting pet. Other stale sessions expire after ten minutes.
 
 ## What's new
+
+### v0.9.0 — 4-Style Character Modeling Overhaul
+
+- **4 Character Modeling Styles for the whole crew.** Gacha Chibi (原画立绘), Cel Sticker (赛璐璐贴纸), 3D Figurine (3D 手办), and HD Pixel (高精像素) cover all **14 built-in characters: 5 Mascots + 9 AI Girls**.
+- **A shared coding workstation perspective.** Every style places the character at a **3/4 angled coding workstation**, from lush chibi illustrations and white-rim cel stickers to satin PVC figurines and crisp anime pixel sprites.
 
 ### v0.8.0 — A desk that sounds, focuses and reports better
 

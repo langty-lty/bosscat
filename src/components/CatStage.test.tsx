@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { CatStage, isSessionStalled } from "./CatStage";
 import { createCat } from "../demo/scenarios";
-import { AGENT_STATES, CHARACTER_IDS, DOCK_MODES } from "../types/agent";
+import { AGENT_STATES, CHARACTER_IDS, MODEL_STYLE_IDS, DOCK_MODES } from "../types/agent";
 import { translations } from "../i18n";
 
 describe("live session pills", () => {
@@ -200,4 +200,10 @@ describe("desk themes and stalled sessions", () => {
     expect(renderToStaticMarkup(stage.props.children[1])).toContain("💸 Over budget");
     expect(renderToStaticMarkup(CatStage({ ...props, cats: [createCat("bosscat-idle")], overBudgetId: "bosscat-idle" }))).not.toContain("Over budget");
   });
+});
+
+
+it.each(MODEL_STYLE_IDS)("forwards the %s model style to every desk", (modelStyle) => {
+  const stage = CatStage({ modelStyle, cats: [createCat("builtin"), createCat("custom", "codex", "idle", 0, "custom:style")], activeId: "builtin", language: "en", live: false, onSelect: vi.fn(), onFocusSession: vi.fn() });
+  for (const desk of stage.props.children) expect(desk.props.children[0].props.modelStyle).toBe(modelStyle);
 });

@@ -1,5 +1,5 @@
 import { providerHash, SKIN_IDS } from "./cat/skins";
-import { DOCK_MODES, type DockMode, getProviderName, normalizeProvider, type AgentSession, type AgentSlotAppearance, type CatSkinId, type CharacterId, type DetectedAgent, type KnownAgent } from "./types/agent";
+import { MODEL_STYLE_IDS, type ModelStyleId, DOCK_MODES, type DockMode, getProviderName, normalizeProvider, type AgentSession, type AgentSlotAppearance, type CatSkinId, type CharacterId, type DetectedAgent, type KnownAgent } from "./types/agent";
 import { isAvailableCharacter, isCustomCharacterId } from "./cat/customCharacters";
 import { isDeskThemeId, type DeskThemeId } from "./cat/deskThemes";
 import { SOUND_PROFILES, AMBIENT_MODES, type SoundProfile, type AmbientMode } from "./audio/soundEngine";
@@ -10,6 +10,12 @@ function readChoice<T extends string>(key: string, valid: (value: unknown) => va
 function persistValue(key: string, value: string) {
   try { localStorage.setItem(key, value); } catch { /* Keep the preference for this session. */ }
 }
+export function isModelStyleId(value: unknown): value is ModelStyleId {
+  return typeof value === "string" && MODEL_STYLE_IDS.includes(value as ModelStyleId);
+}
+export const getInitialModelStyle = (): ModelStyleId => readChoice("bosscat.modelStyle", isModelStyleId, "gacha-chibi");
+export const persistModelStyle = (value: ModelStyleId): void => persistValue("bosscat.modelStyle", isModelStyleId(value) ? value : "gacha-chibi");
+
 export const getInitialDeskTheme = (): DeskThemeId => readChoice("bosscat.deskTheme", isDeskThemeId, "cyber-neon");
 export const persistDeskTheme = (value: DeskThemeId) => persistValue("bosscat.deskTheme", isDeskThemeId(value) ? value : "cyber-neon");
 export const getInitialSoundProfile = (): SoundProfile => readChoice("bosscat.soundProfile", (v): v is SoundProfile => SOUND_PROFILES.includes(v as SoundProfile), "thocky");

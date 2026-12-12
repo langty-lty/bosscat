@@ -255,7 +255,7 @@ describe("desk theme and stalled prop forwarding", () => {
       const cleanup = vi.mocked(useEffect).mock.calls[0][0]();
       paint(performance.now() + 150);
       const renderer = character === "overtime-cat" ? draw : customDraw;
-      expect(renderer.mock.lastCall?.slice(-3)).toEqual([decor, deskTheme, true]);
+      expect(renderer.mock.lastCall?.slice(-4)).toEqual([decor, deskTheme, true, "gacha-chibi"]);
       if (typeof cleanup === "function") cleanup();
     }
   });
@@ -272,13 +272,13 @@ describe("desk theme and stalled prop forwarding", () => {
     CatDeskCanvas(props);
     const cleanup = vi.mocked(useEffect).mock.calls[0][0]();
     paint(performance.now() + 16);
-    expect(draw.mock.lastCall?.slice(-2)).toEqual(["cyber-neon", false]);
+    expect(draw.mock.lastCall?.slice(-3)).toEqual(["cyber-neon", false, "gacha-chibi"]);
     const requests = raf.mock.calls.length;
     renderRefs.index = 0;
-    CatDeskCanvas({ ...props, deskTheme: "retro-cream", stalled: true });
+    CatDeskCanvas({ ...props, deskTheme: "retro-cream", stalled: true, modelStyle: "hd-pixel" });
     expect(raf).toHaveBeenCalledTimes(requests);
     paint(performance.now() + 32);
-    expect(draw.mock.lastCall?.slice(-2)).toEqual(["retro-cream", true]);
+    expect(draw.mock.lastCall?.slice(-3)).toEqual(["retro-cream", true, "hd-pixel"]);
     if (typeof cleanup === "function") cleanup();
   });
 });

@@ -6,7 +6,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { POMODORO_PRESETS, type usePomodoro } from "../hooks/usePomodoro";
 import { SKIN_IDS } from "../cat/skins";
 import { getCharacterSkin } from "../cat/characters";
-import { DOCK_MODES, type DockMode, MASCOT_CHARACTER_IDS, AI_GIRL_CHARACTER_IDS, normalizeProvider, type CatSkinId, type CharacterId, type HookConnectionInfo, type HookInstallResult, type AppVersionInfo, type UpdateCheckResult, type UpdateProgressEvent } from "../types/agent";
+import { MODEL_STYLE_IDS, type ModelStyleId, DOCK_MODES, type DockMode, MASCOT_CHARACTER_IDS, AI_GIRL_CHARACTER_IDS, normalizeProvider, type CatSkinId, type CharacterId, type HookConnectionInfo, type HookInstallResult, type AppVersionInfo, type UpdateCheckResult, type UpdateProgressEvent } from "../types/agent";
 import { translations, type Language } from "../i18n";
 import { resolveOfficialAttribution } from "../attribution";
 import { DAILY_BUDGET_OPTIONS, getAgentKey, getSlotAppearance, LAYOUT_ROW_MODES, MAX_CATS_OPTIONS, MAX_DESK_CATS, mergeKnownAgents, removeSlotAppearance, setSlotAppearance, type KnownAgentRegistry, type LayoutRows, type MaxCats } from "../preferences";
@@ -14,6 +14,7 @@ import type { DemoCat } from "../demo/scenarios";
 import { characterPackFilename, serializeCharacterPack, importCharacterPackJson, type CustomCharacter, characterPalettes, deleteCustomCharacter, fallbackCustomReferences, getCustomCharacters, isCustomCharacterId, MAX_CUSTOM_CHARACTERS, prepareCustomPngDataUrl, saveCustomCharacter } from "../cat/customCharacters";
 
 interface Props {
+  modelStyle?: ModelStyleId; onModelStyle?: (style: ModelStyleId) => void;
   deskTheme?: DeskThemeId; onDeskTheme?: (theme: DeskThemeId) => void;
   soundProfile?: SoundProfile; onSoundProfile?: (profile: SoundProfile) => void;
   ambientMode?: AmbientMode; onAmbientMode?: (mode: AmbientMode) => void;
@@ -171,6 +172,12 @@ export function SettingsPanel(props: Props) {
         {props.cats.map(({ session }, index) => <button key={session.id} aria-pressed={session.id === props.activeId} onClick={() => props.onSelect?.(session.id)} title={session.name}>{index + 1}. {session.name}</button>)}
         {canHideActive && <button className="hide-active" aria-label={`${t.hideAI} ${active?.session.name}`} aria-pressed={false} title={t.hideAITitle} onClick={() => props.onToggleHidden(activeKey)}>{t.hideAI}</button>}
       </div>}
+      <div className="setting-choice-card model-style-card">
+        <span>{t.modelStyle}</span>
+        <div className="segmented-pills model-style-pills" role="group" aria-label={t.modelStyle}>
+          {MODEL_STYLE_IDS.map((id) => <button type="button" key={id} aria-pressed={(props.modelStyle ?? "gacha-chibi") === id} onClick={() => props.onModelStyle?.(id)}>{t.modelStyles[id]}</button>)}
+        </div>
+      </div>
       <div className="character-tabs" role="group" aria-label={t.cast}>{groups.map(([id, , ids]) => <button key={id} aria-pressed={group === id} aria-controls="character-choices" onClick={() => setGroup(id)}>{id === "mascots" ? (zh ? "萌宠" : "Mascots") : (zh ? "AI 娘" : "AI Girls")} ({ids.length})</button>)}<button aria-pressed={group === "custom"} aria-controls="character-choices" onClick={() => setGroup("custom")}>{zh ? "自定义" : "Custom"} ({customCharacters.length})</button></div>
       <div id="character-choices" className="character-pills">{group === "custom" ? customCharacters.map((entry) => <span className="custom-character-pill" key={entry.id}><button aria-pressed={props.character === entry.id} onClick={() => props.onCharacter(entry.id)}><img src={entry.idleImage} alt="" />{entry.name}</button><button type="button" aria-label={`${zh ? "导出" : "Export"} ${entry.name}`} onClick={() => void exportCharacter(entry)}>↓</button><button aria-label={`${zh ? "删除" : "Delete"} ${entry.name}`} onClick={() => removeCharacter(entry.id)}>×</button></span>) : (group === "mascots" ? MASCOT_CHARACTER_IDS : AI_GIRL_CHARACTER_IDS).map((id) => <button key={id} aria-pressed={props.character === id} title={t.characterHints[id]} onClick={() => props.onCharacter(id)}>{t.characters[id]}</button>)}</div>
       {group === "custom" && <details className="custom-import"><summary>+ {zh ? "导入 PNG 角色" : "Import PNG character"}</summary><form onSubmit={(event) => void importCharacter(event)}>

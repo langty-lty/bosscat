@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { BossReportModal } from "./BossReportModal";
-import { CHARACTER_IDS } from "../types/agent";
+import * as modelSprites from "../cat/modelSprites";
+import { CHARACTER_IDS, MODEL_STYLE_IDS } from "../types/agent";
 import { characterName } from "../cat/customCharacters";
 import { translations } from "../i18n";
 import { filterTokenUsage, SAMPLE_BOSS_STATS, SAMPLE_TOKEN_USAGE, sampleTokenUsage } from "../report/bossRank";
@@ -43,7 +44,7 @@ beforeEach(() => {
 afterEach(() => {
   hooks.slots.forEach((slot) => slot?.cleanup?.());
   hooks.slots = []; hooks.pending = []; hooks.index = 0; hooks.active = false;
-  vi.clearAllMocks(); vi.unstubAllGlobals();
+  vi.restoreAllMocks(); vi.clearAllMocks(); vi.unstubAllGlobals();
 });
 
 function nodes(tree: any): any[] {
@@ -90,7 +91,7 @@ describe("report crew portrait controls", () => {
     { name: "Codex", character: "lobster", skin: "cyber-void" },
   ];
   const slots = (tree: any) => nodes(tree).find((node) => node.props?.className === "report-toggle report-crew-slots");
-  const pickers = (tree: any) => nodes(nodes(tree).find((node) => node.props?.className === "report-controls")).filter((node) => node.type === "select");
+  const pickers = (tree: any) => nodes(nodes(tree).find((node) => node.props?.className === "report-controls")).filter((node) => node.type === "select").slice(0, 2);
   const pickerValues = (tree: any) => pickers(tree).map((picker) => picker.props.value);
   const renderedCrew = () => vi.mocked(renderReportCard).mock.lastCall?.[1].crew;
 
@@ -456,6 +457,48 @@ describe("daily charts and report sharing", () => {
     vi.mocked(invoke).mockRejectedValueOnce(Error("clipboard denied"));
     await button("📋 Copy PNG").props.onClick(); await flush();
     expect(props.onNotify).toHaveBeenCalledWith(expect.stringContaining("Use Save PNG"));
+    expect(button("Save PNG").props.disabled).toBe(false);
+  });
+});
+
+
+describe("report model style controls", () => {
+  const stylePicker = (tree: any, language: "en" | "zh-CN" = "en") => nodes(nodes(tree).find((node) => node.type === "label" && node.props.children[0] === translations[language].modelStyle)).find((node) => node.type === "select");
+  it.each(["en", "zh-CN"] as const)("syncs style selection and preloads every portrait in %s", async (language) => {
+    const preload = vi.spyOn(modelSprites, "preloadModelSprites").mockResolvedValue();
+    const onModelStyle = vi.fn();
+    const crew: CrewMember[] = [{ character: "whale", skin: "tuxedo" }, { character: "custom:style", skin: "sakura" }];
+    const { props, render, flush } = report({ language, modelStyle: "live2d-cel", onModelStyle, crew });
+    let tree = await flush();
+    expect(stylePicker(tree, language).props.value).toBe("live2d-cel");
+    expect(stylePicker(tree, language).props.children.map((node: any) => node.props.children)).toEqual(Object.values(translations[language].modelStyles));
+    for (const style of MODEL_STYLE_IDS) {
+      stylePicker(render(), language).props.onChange({ target: { value: style } });
+      tree = await flush();
+      expect(onModelStyle).toHaveBeenLastCalledWith(style);
+      expect(stylePicker(tree, language).props.value).toBe(style);
+      expect(preload).toHaveBeenLastCalledWith(style, ["whale", "whale", "custom:style"]);
+      expect(vi.mocked(renderReportCard).mock.lastCall?.[1].modelStyle).toBe(style);
+    }
+    props.modelStyle = "figurine-3d";
+    render();
+    tree = await flush();
+    expect(stylePicker(tree, language).props.value).toBe("figurine-3d");
+    expect(vi.mocked(renderReportCard).mock.lastCall?.[1].modelStyle).toBe("figurine-3d");
+  });
+  it("keeps export disabled until the selected style finishes and discards stale previews", async () => {
+    const pending: (() => void)[] = [];
+    vi.spyOn(modelSprites, "preloadModelSprites").mockImplementation(() => new Promise<void>((resolve) => pending.push(resolve)));
+    const { render, flush, button } = report();
+    render();
+    expect(button("Save PNG").props.disabled).toBe(true);
+    stylePicker(render()).props.onChange({ target: { value: "hd-pixel" } });
+    render();
+    pending[0](); await flush();
+    expect(renderReportCard).not.toHaveBeenCalled();
+    expect(button("Save PNG").props.disabled).toBe(true);
+    pending[1](); await flush();
+    expect(vi.mocked(renderReportCard).mock.lastCall?.[1].modelStyle).toBe("hd-pixel");
     expect(button("Save PNG").props.disabled).toBe(false);
   });
 });

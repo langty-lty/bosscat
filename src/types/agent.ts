@@ -43,6 +43,8 @@ export interface UpdateProgressEvent {
 export const DOCK_MODES: DockMode[] = ["free", "bottom", "top", "left", "right"];
 export type AgentProvider = string;
 export type AgentState = "idle" | "thinking" | "coding" | "tool" | "waiting" | "error" | "done";
+export const MODEL_STYLE_IDS = ["gacha-chibi", "live2d-cel", "figurine-3d", "hd-pixel"] as const;
+export type ModelStyleId = typeof MODEL_STYLE_IDS[number];
 export type CatSkinId = "tuxedo" | "calico" | "cyber-void" | "sakura";
 export const MASCOT_CHARACTER_IDS = ["overtime-cat", "lobster", "milk-dragon", "doubao", "cyber-cat"] as const;
 export const AI_GIRL_CHARACTER_IDS = ["whale", "gpt-girl", "claude-girl", "gemini-girl", "grok-girl", "glm-girl", "qwen-girl", "kimi-girl", "ernie-girl"] as const;

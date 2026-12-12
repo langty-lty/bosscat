@@ -1,5 +1,5 @@
 import { drawDeskOrnaments, type DeskDecorState } from "./deskDecor";
-import type { AgentSession, CharacterId, DockMode } from "../types/agent";
+import type { AgentSession, CharacterId, DockMode, ModelStyleId } from "../types/agent";
 import { waitingText, type Language } from "../i18n";
 import type { CatSkin } from "./skins";
 import { getProviderTheme } from "./skins";
@@ -15,11 +15,11 @@ export function dockAlertRect(dock: DockMode) {
   return dock === "bottom" ? { ...ALERT_RECT, y: ALERT_RECT.y + 22 } : ALERT_RECT;
 }
 
-export function drawDocked(ctx: CanvasRenderingContext2D, dock: DockMode, session: AgentSession, skin: CatSkin, time: number, animation: CatAnimation, reducedMotion: boolean, language: Language, character: CharacterId, pettedUntil = 0, banterText?: string, flip = false, decor?: DeskDecorState, deskTheme: DeskThemeId = "cyber-neon", stalled = false) {
+export function drawDocked(ctx: CanvasRenderingContext2D, dock: DockMode, session: AgentSession, skin: CatSkin, time: number, animation: CatAnimation, reducedMotion: boolean, language: Language, character: CharacterId, pettedUntil = 0, banterText?: string, flip = false, decor?: DeskDecorState, deskTheme: DeskThemeId = "cyber-neon", stalled = false, modelStyle: ModelStyleId = "gacha-chibi") {
   if (dock === "free" || dock === "bottom") {
     ctx.save();
     if (dock === "bottom") ctx.translate(0, 22);
-    drawCat(ctx, session, skin, time, animation, reducedMotion, language, character, false, pettedUntil, banterText, flip, decor, deskTheme, stalled);
+    drawCat(ctx, session, skin, time, animation, reducedMotion, language, character, false, pettedUntil, banterText, flip, decor, deskTheme, stalled, modelStyle);
     ctx.restore(); return;
   }
   const t = reducedMotion ? 0 : time;
@@ -50,10 +50,10 @@ export function drawDocked(ctx: CanvasRenderingContext2D, dock: DockMode, sessio
 
   const peek = side && state === "waiting" ? 9 : state === "coding" ? 3 + Math.sin(t * 13) * 2 : 0;
   ctx.save(); ctx.translate(128, -10 + (side ? -peek : peek)); ctx.scale(0.66, 0.66); ctx.translate(-150, 0);
-  // Reuse the original face, ears, horns and headwear; hide the torso behind the edge.
+  // Crop the sprite above the keyboard rail; custom portraits retain their body renderer.
   ctx.beginPath(); ctx.roundRect(60, 12, 200, 145, [18, 18, 35, 35]); ctx.clip();
   ctx.translate(150, 100); ctx.rotate(state === "thinking" ? Math.sin(t * 1.2) * 0.035 : 0); ctx.translate(-150, -100);
-  drawCat(ctx, session, skin, t, animation, reducedMotion, language, character, true, pettedUntil);
+  drawCat(ctx, session, skin, t, animation, reducedMotion, language, character, true, pettedUntil, undefined, false, undefined, deskTheme, stalled, modelStyle);
   ctx.restore();
 
   // The compact keyboard shares the same materials, sculpted keys and luxury rim.

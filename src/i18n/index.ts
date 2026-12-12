@@ -1,6 +1,7 @@
 export type Language = "zh-CN" | "en";
 
 const zh = {
+  modelStyle: "建模画风", modelStyles: { "gacha-chibi": "原画立绘", "live2d-cel": "赛璐璐贴纸", "figurine-3d": "3D 手办", "hd-pixel": "高精像素" },
   deskTheme: "外设桌搭", deskThemes: { "cyber-neon": "赛博霓虹", "mac-minimal": "Mac 银黑", "retro-cream": "复古奶油", "sakura-desk": "樱花桌搭" },
   soundProfile: "键盘轴体音色", soundProfiles: { thocky: "麻将音", clicky: "清脆青轴", meow: "猫爪气泡" },
   ambientMode: "专注白噪音", ambientModes: { off: "关闭", purr: "猫咪呼噜", rain: "深夜细雨" },
@@ -86,6 +87,7 @@ const zh = {
 };
 
 const en: typeof zh = {
+  modelStyle: "Model style", modelStyles: { "gacha-chibi": "Gacha Chibi", "live2d-cel": "Cel Sticker", "figurine-3d": "3D Figurine", "hd-pixel": "HD Pixel" },
   deskTheme: "Desk setup", deskThemes: { "cyber-neon": "Cyber Neon", "mac-minimal": "Mac Silver", "retro-cream": "Retro HHKB", "sakura-desk": "Sakura" },
   soundProfile: "Switch sound", soundProfiles: { thocky: "Thocky", clicky: "Clicky", meow: "Meow" },
   ambientMode: "White noise", ambientModes: { off: "Off", purr: "Purr", rain: "Rain" },

@@ -1,0 +1,111 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { CHARACTER_IDS, MODEL_STYLE_IDS } from "../types/agent";
+import { getCharacterSkin } from "./characters";
+import { SKIN_IDS } from "./skins";
+import { clearModelSpriteCache, getLoadedModelSprite, modelSpriteUrl, paletteFilterForSkin, preloadModelSprites, setModelSpriteForTest } from "./modelSprites";
+
+class SpriteImage extends EventTarget {
+  static created: SpriteImage[] = [];
+  src = "";
+  complete = false;
+  naturalWidth = 0;
+  naturalHeight = 0;
+  onerror?: () => void;
+  constructor() { super(); SpriteImage.created.push(this); }
+  load() { this.complete = true; this.naturalWidth = 1024; this.naturalHeight = 1024; this.dispatchEvent(new Event("load")); }
+  fail() { this.complete = true; this.onerror?.(); this.dispatchEvent(new Event("error")); }
+}
+
+afterEach(() => {
+  clearModelSpriteCache(); SpriteImage.created = [];
+  vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs();
+});
+
+describe("model sprite assets", () => {
+  it.each(MODEL_STYLE_IDS.flatMap((style) => CHARACTER_IDS.map((character) => ({ style, character }))))("resolves $style / $character", ({ style, character }) => {
+    expect(modelSpriteUrl(style, character)).toBe(`/models/${style}/${character}.png`);
+  });
+  it.each(["/nested", "/nested/", "/nested///", ""])("normalizes the deployment base %s", (base) => {
+    vi.stubEnv("BASE_URL", base);
+    expect(modelSpriteUrl("hd-pixel", "whale")).toBe(`${base ? "/nested/" : "/"}models/hd-pixel/whale.png`);
+  });
+  it("lazily caches each style and character and exposes only complete images", () => {
+    vi.stubGlobal("Image", SpriteImage);
+    expect(getLoadedModelSprite("gacha-chibi", "whale")).toBeUndefined();
+    const image = SpriteImage.created[0];
+    expect(image.src).toBe("/models/gacha-chibi/whale.png");
+    expect(getLoadedModelSprite("gacha-chibi", "whale")).toBeUndefined();
+    expect(SpriteImage.created).toHaveLength(1);
+    image.load();
+    expect(getLoadedModelSprite("gacha-chibi", "whale")).toBe(image);
+    getLoadedModelSprite("hd-pixel", "whale"); getLoadedModelSprite("gacha-chibi", "lobster");
+    expect(SpriteImage.created).toHaveLength(3);
+  });
+  it("records failures without throwing or retrying every animation frame", async () => {
+    vi.stubGlobal("Image", SpriteImage);
+    getLoadedModelSprite("live2d-cel", "doubao");
+    SpriteImage.created[0].fail();
+    expect(getLoadedModelSprite("live2d-cel", "doubao")).toBeUndefined();
+    await preloadModelSprites("live2d-cel", ["doubao"]);
+    expect(SpriteImage.created).toHaveLength(1);
+  });
+  it("supports injection, removal, and clearing cached images", () => {
+    vi.stubGlobal("Image", undefined);
+    const image = { complete: true, naturalWidth: 10 } as HTMLImageElement;
+    const url = modelSpriteUrl("figurine-3d", "overtime-cat");
+    setModelSpriteForTest(url, image);
+    expect(getLoadedModelSprite("figurine-3d", "overtime-cat")).toBe(image);
+    setModelSpriteForTest(url, undefined);
+    expect(getLoadedModelSprite("figurine-3d", "overtime-cat")).toBeUndefined();
+    setModelSpriteForTest(url, image); clearModelSpriteCache();
+    expect(getLoadedModelSprite("figurine-3d", "overtime-cat")).toBeUndefined();
+  });
+  it("settles mixed successes and errors early, deduplicates and ignores custom characters", async () => {
+    vi.useFakeTimers(); vi.stubGlobal("Image", SpriteImage);
+    const promise = preloadModelSprites("gacha-chibi", ["whale", "custom:body", "whale", "doubao"]);
+    expect(SpriteImage.created).toHaveLength(2);
+    expect(vi.getTimerCount()).toBe(1);
+    SpriteImage.created[0].load(); SpriteImage.created[1].fail();
+    await promise;
+    expect(vi.getTimerCount()).toBe(0);
+    await preloadModelSprites("gacha-chibi", ["whale", "doubao"]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+  it("bounds missing assets by the timeout and removes event listeners", async () => {
+    vi.useFakeTimers(); vi.stubGlobal("Image", SpriteImage);
+    vi.stubGlobal("navigator", { userAgent: "browser" });
+    let settled = false;
+    const promise = preloadModelSprites("hd-pixel", ["cyber-cat"], 40).then(() => { settled = true; });
+    const remove = vi.spyOn(SpriteImage.created[0], "removeEventListener");
+    await vi.advanceTimersByTimeAsync(39); expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1); await promise;
+    expect(settled).toBe(true); expect(vi.getTimerCount()).toBe(0);
+    expect(remove.mock.calls.map(([event]) => event)).toEqual(["load", "error"]);
+    SpriteImage.created[0].load();
+    expect(getLoadedModelSprite("hd-pixel", "cyber-cat")).toBe(SpriteImage.created[0]);
+  });
+  it("caps the jsdom fallback at 15ms while honoring a shorter explicit timeout", async () => {
+    vi.useFakeTimers(); vi.stubGlobal("Image", SpriteImage);
+    vi.stubGlobal("navigator", { userAgent: "Mozilla jsdom/26" });
+    const first = preloadModelSprites("hd-pixel", ["cyber-cat"]);
+    await vi.advanceTimersByTimeAsync(15); await first;
+    const next = preloadModelSprites("hd-pixel", ["cyber-cat"], 3);
+    await vi.advanceTimersByTimeAsync(3); await next;
+    expect(vi.getTimerCount()).toBe(0);
+  });
+  it("finishes immediately without browser Image support or built-in characters", async () => {
+    vi.useFakeTimers(); vi.stubGlobal("Image", undefined);
+    await preloadModelSprites("gacha-chibi", ["whale", "custom:body"]);
+    await preloadModelSprites("gacha-chibi", []);
+    expect(getLoadedModelSprite("gacha-chibi", "whale")).toBeUndefined();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe("sprite palette grading", () => {
+  const filters = ["none", "sepia(0.16) saturate(1.14) hue-rotate(-10deg)", "saturate(1.16) hue-rotate(18deg)", "sepia(0.12) saturate(1.18) hue-rotate(-24deg) brightness(1.03)"];
+  it.each(CHARACTER_IDS)("detects all four palettes for %s", (character) => {
+    SKIN_IDS.forEach((id, index) => expect(paletteFilterForSkin(character, getCharacterSkin(character, id))).toBe(filters[index]));
+    expect(paletteFilterForSkin(character, { ...getCharacterSkin(character, "sakura"), fur: "unknown" })).toBe("none");
+  });
+});

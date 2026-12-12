@@ -1,11 +1,12 @@
 import { computeDeskDecor } from "./deskDecor";
 import * as deskThemes from "./deskThemes";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AGENT_STATES, CHARACTER_IDS, DOCK_MODES } from "../types/agent";
+import { AGENT_STATES, CHARACTER_IDS, MODEL_STYLE_IDS, DOCK_MODES } from "../types/agent";
 import { createCat } from "../demo/scenarios";
 import { deskCanvasSize } from "../preferences";
 import { getCharacterSkin } from "./characters";
 import { dockAlertRect, drawDocked, drawCustomCharacterDocked } from "./drawDocked";
+import { clearModelSpriteCache, modelSpriteUrl, setModelSpriteForTest } from "./modelSprites";
 import { SKIN_IDS } from "./skins";
 
 function recordingContext() {
@@ -17,6 +18,7 @@ function recordingContext() {
   const fills: (typeof path & { color: string })[] = [];
   const strokes: { color: string; width: number }[] = [];
   const texts: { value: string; x: number; y: number; maxWidth?: number; matrix: Matrix }[] = [];
+  const images: { args: any[]; smoothing: boolean; matrix: Matrix }[] = [];
   const scales: [number, number][] = [];
   const props: Record<string, any> = {};
   const ctx = new Proxy(props, { get: (target, key: string) => {
@@ -33,15 +35,16 @@ function recordingContext() {
     if (key === "fill") return () => fills.push({ ...path, color: props.fillStyle });
     if (key === "stroke") return () => strokes.push({ color: props.strokeStyle, width: props.lineWidth });
     if (key === "clip") return () => { clipped = true; };
+    if (key === "drawImage") return (...args: any[]) => images.push({ args, smoothing: target.imageSmoothingEnabled, matrix: [...matrix] });
     if (key === "fillText") return (value: string, x: number, y: number, maxWidth?: number) => texts.push({ value, x, y, maxWidth, matrix: [...matrix] });
     if (key === "createLinearGradient" || key === "createRadialGradient") return () => ({ addColorStop() {} });
     return () => {};
   } }) as CanvasRenderingContext2D;
-  return { ctx, fills, strokes, texts, scales };
+  return { ctx, fills, strokes, texts, scales, images };
 }
 
 beforeEach(() => vi.stubGlobal("Path2D", class { constructor(path: string) { expect(path).not.toMatch(/NaN|undefined|Infinity/); } }));
-afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => { clearModelSpriteCache(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe("all-character edge poses", () => {
   it.each(DOCK_MODES)("mirrors %s only when the pose can keep facing inward", (dock) => {
@@ -55,7 +58,7 @@ describe("all-character edge poses", () => {
       expect(flipped.scales).not.toContainEqual([-1, 1]);
     } else {
       expect(flipped.scales).toContainEqual([-1, 1]);
-      const original = normal.fills.find((fill) => fill.width === (dock === "top" ? 116 : 125))!;
+      const original = normal.fills.find((fill) => fill.width === (dock === "top" ? 116 : 152))!;
       const mirrored = flipped.fills.find((fill) => fill.width === original.width)!;
       expect(mirrored.matrix[0]).toBe(-original.matrix[0]);
       const anchorX = (fill: typeof original) => fill.matrix[0] * fill.x + fill.matrix[2] * fill.y + fill.matrix[4];
@@ -154,7 +157,7 @@ describe("all-character edge poses", () => {
 
 describe("ornaments in every dock", () => {
   it.each(DOCK_MODES)("renders golden keyboard and vector ornaments in %s, including custom characters", (dock) => {
-    const cat = createCat("decor", "codex", "coding");
+    const cat = createCat("decor", "codex", "coding", 0.8, "custom:theme");
     const decor = computeDeskDecor({ hour: 23, totalTokens: 50_000_000 });
     for (const draw of [drawDocked, drawCustomCharacterDocked]) {
       const frame = recordingContext();
@@ -172,7 +175,7 @@ describe("themed docked peripherals", () => {
     const emblem = vi.spyOn(deskThemes, "drawLaptopEmblem");
     const theme = deskThemes.getDeskTheme(deskTheme);
     const decor = computeDeskDecor({ hour: 23, totalTokens: 50_000_000 });
-    for (const dock of DOCK_MODES) for (const character of ["overtime-cat", "custom:theme"] as const) for (const state of ["idle", "coding", "tool"] as const) {
+    for (const dock of DOCK_MODES) for (const character of ["custom:theme"] as const) for (const state of ["idle", "coding", "tool"] as const) {
       const cat = createCat("theme", "gemini", state, 0.8, character);
       const frame = recordingContext(); const compact = dock === "top" || dock === "left" || dock === "right";
       drawCustomCharacterDocked(frame.ctx, dock, cat.session, getCharacterSkin(character, "calico"), 2.4, { particles: [], state, enteredAt: 0, lastSpawn: 0 }, false, "en", character, 0, undefined, true, decor, deskTheme, true);
@@ -202,4 +205,24 @@ describe("themed docked peripherals", () => {
     drawDocked(b.ctx, dock, cat.session, getCharacterSkin(cat.character, "tuxedo"), 12, animation, true, "en", cat.character, 0, undefined, false, undefined, "sakura-desk", true);
     expect(a.fills).toEqual(b.fills); expect(a.strokes).toEqual(b.strokes);
   });
+});
+
+
+it.each(MODEL_STYLE_IDS.flatMap((style) => DOCK_MODES.map((dock) => ({ style, dock }))))("forwards $style to the $dock sprite pose while preserving the compact deck", ({ style, dock }) => {
+  const image = { complete: true, naturalWidth: 1024, naturalHeight: 1024 } as HTMLImageElement;
+  setModelSpriteForTest(modelSpriteUrl(style, "whale"), image);
+  const { session } = createCat("style-dock", "codex", "waiting", 0.8, "whale");
+  const frame = recordingContext();
+  drawDocked(frame.ctx, dock, session, getCharacterSkin("whale", "sakura"), 2, { particles: [], lastSpawn: 0, state: "waiting", enteredAt: 0 }, false, "en", "whale", 0, undefined, true, undefined, "retro-cream", true, style);
+  expect(frame.images).toHaveLength(1);
+  expect(frame.images[0].args[0]).toBe(image);
+  expect(frame.images[0].smoothing).toBe(style !== "hd-pixel");
+  const compact = ["top", "left", "right"].includes(dock);
+  expect(frame.images[0].args.length).toBe(compact ? 9 : 5);
+  if (compact) {
+    expect(frame.images[0].args.slice(1, 5)).toEqual([0, 0, 1024, 655]);
+    expect(frame.fills.some((fill) => fill.color === deskThemes.getDeskTheme("retro-cream").keyboard.case)).toBe(true);
+  }
+  expect(frame.fills.some((fill) => fill.color === "#ffc46b")).toBe(true);
+  expect(frame.texts.some(({ value }) => value === "Needs your approval!")).toBe(true);
 });

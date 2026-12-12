@@ -1,11 +1,11 @@
-import { getInitialDeskTheme, persistDeskTheme, getInitialSoundProfile, persistSoundProfile, getInitialAmbientMode, persistAmbientMode, getInitialAutoDnd, persistAutoDnd, DAILY_BUDGET_OPTIONS, clampDailyBudget, getInitialDailyBudget, persistDailyBudget, getMonitorKey, readMonitorLayout, saveMonitorLayout } from "./preferences";
+import { getInitialModelStyle, persistModelStyle, isModelStyleId, getInitialDeskTheme, persistDeskTheme, getInitialSoundProfile, persistSoundProfile, getInitialAmbientMode, persistAmbientMode, getInitialAutoDnd, persistAutoDnd, DAILY_BUDGET_OPTIONS, clampDailyBudget, getInitialDailyBudget, persistDailyBudget, getMonitorKey, readMonitorLayout, saveMonitorLayout } from "./preferences";
 import { DESK_THEME_IDS } from "./cat/deskThemes";
 import { SOUND_PROFILES, AMBIENT_MODES } from "./audio/soundEngine";
 import { getInitialHoverFade, persistHoverFade, getInitialIncludeChatApps, persistIncludeChatApps, getInitialDeskDecor, persistDeskDecor } from "./preferences";
 import { clampOpacity, getInitialOpacity, persistOpacity, getInitialFlip, persistFlip, getInitialQuotaHud, persistQuotaHud, getInitialGlobalHotkeys, persistGlobalHotkeys, getInitialNotificationsEnabled, persistNotificationsEnabled, getInitialTrayStatus, persistTrayStatus } from "./preferences";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { clampScale, compactWindowSize, deskCanvasSize, getInitialDock, persistDock, getInitialPalette, getInitialKnownAgents, getInitialScale, persistPalette, persistKnownAgents, persistScale, screenFitScale, defaultCharacterForProvider, getAgentKey, isAgentHidden, mergeKnownAgents, sessionAgent, setAgentHidden } from "./preferences";
-import { CHARACTER_IDS, DOCK_MODES, normalizeProvider } from "./types/agent";
+import { CHARACTER_IDS, MODEL_STYLE_IDS, type ModelStyleId, DOCK_MODES, normalizeProvider } from "./types/agent";
 import { getInitialBanterEnabled, persistBanterEnabled, getInitialFollowKeyboard, persistFollowKeyboard } from "./preferences";
 import { getInitialMergeSameAgent, persistMergeSameAgent, getSlotAppearance, setSlotAppearance, removeSlotAppearance } from "./preferences";
 import { MAX_DESK_CATS, MAX_CATS_OPTIONS, LAYOUT_ROW_MODES, deskGridDimensions, getInitialMaxCats, persistMaxCats, getInitialLayoutRows, persistLayoutRows, getInitialActiveOnly, persistActiveOnly } from "./preferences";
@@ -499,5 +499,30 @@ describe("per-monitor layout memory", () => {
     expect(stored.has("bosscat.monitorLayouts")).toBe(false);
     saveMonitorLayout("__proto__", { scale: 0.8, dock: "top" });
     expect(readMonitorLayout("__proto__")).toEqual({ scale: 0.8, dock: "top" }); expect(readMonitorLayout("constructor")).toBeUndefined();
+  });
+});
+
+
+describe("model style preferences", () => {
+  it.each(MODEL_STYLE_IDS)("validates, persists, and restores %s", (style) => {
+    const values = storage();
+    expect(getInitialModelStyle()).toBe("gacha-chibi");
+    expect(isModelStyleId(style)).toBe(true);
+    persistModelStyle(style);
+    expect(values.get("bosscat.modelStyle")).toBe(style);
+    expect(getInitialModelStyle()).toBe(style);
+  });
+  it.each([null, undefined, "", "unknown", 1, {}, ["hd-pixel"]])("rejects invalid style %j and falls back", (invalid) => {
+    const values = storage();
+    expect(isModelStyleId(invalid)).toBe(false);
+    values.set("bosscat.modelStyle", typeof invalid === "string" ? invalid : JSON.stringify(invalid) ?? "undefined");
+    expect(getInitialModelStyle()).toBe("gacha-chibi");
+    persistModelStyle(invalid as ModelStyleId);
+    expect(values.get("bosscat.modelStyle")).toBe("gacha-chibi");
+  });
+  it("keeps style selection usable when storage is blocked", () => {
+    vi.stubGlobal("localStorage", { getItem: () => { throw Error("blocked"); }, setItem: () => { throw Error("blocked"); } });
+    expect(getInitialModelStyle()).toBe("gacha-chibi");
+    expect(() => persistModelStyle("hd-pixel")).not.toThrow();
   });
 });

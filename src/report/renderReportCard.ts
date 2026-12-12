@@ -2,7 +2,7 @@ import { drawCat } from "../cat/drawCat";
 import { resolveOfficialAttribution } from "../attribution";
 import { getProviderTheme } from "../cat/skins";
 import { getCharacterSkin } from "../cat/characters";
-import { getProviderName, type AgentSession, type CatSkinId, type CharacterId, type DailyBossStats, type TokenUsageReport, type UsageRange } from "../types/agent";
+import { getProviderName, type ModelStyleId, type AgentSession, type CatSkinId, type CharacterId, type DailyBossStats, type TokenUsageReport, type UsageRange } from "../types/agent";
 import { characterName, drawCustomCharacterOnDesk, isCustomCharacterId } from "../cat/customCharacters";
 import { estimatePerks, formatCacheHitRate, formatCount, formatDuration, formatTokens, formatUsd, getBossRank, getProviderShares, positive, usageRangeLabel, type ReportLanguage } from "./bossRank";
 
@@ -10,10 +10,10 @@ export const REPORT_WIDTH = 1200;
 export const REPORT_HEIGHT = 630;
 export interface CrewMember { character: CharacterId; skin: CatSkinId; name?: string }
 export const SAMPLE_CREW: CrewMember[] = ["whale", "doubao", "lobster", "gpt-girl"].map((character) => ({ character: character as CharacterId, skin: "tuxedo" }));
-export interface ReportCardOptions { stats: DailyBossStats; language: ReportLanguage; skin: CatSkinId; character?: CharacterId; sample?: boolean; crew?: CrewMember[]; usage?: TokenUsageReport; range?: UsageRange }
+export interface ReportCardOptions { modelStyle?: ModelStyleId; stats: DailyBossStats; language: ReportLanguage; skin: CatSkinId; character?: CharacterId; sample?: boolean; crew?: CrewMember[]; usage?: TokenUsageReport; range?: UsageRange }
 
-// Only draws on the supplied context: no DOM, fonts, network, timers or random state.
-export function renderReportCard(ctx: CanvasRenderingContext2D, { stats, language, skin, character: selectedCharacter, sample = false, crew: portrait, usage, range = usage?.range ?? "today" }: ReportCardOptions) {
+// Renders synchronously using cached sprites; callers preload portraits before export.
+export function renderReportCard(ctx: CanvasRenderingContext2D, { modelStyle = "gacha-chibi", stats, language, skin, character: selectedCharacter, sample = false, crew: portrait, usage, range = usage?.range ?? "today" }: ReportCardOptions) {
   const character = selectedCharacter ?? "cyber-cat";
   const zh = language === "zh-CN";
   const amber = "#ffc875";
@@ -70,8 +70,9 @@ export function renderReportCard(ctx: CanvasRenderingContext2D, { stats, languag
     const x = count === 1 ? 820 : count === 2 ? 784 + index * 182 : count === 3 ? 752 + index * 132 : 804 + index % 2 * 181;
     const y = count === 1 ? 46 : count === 2 ? 113 + index * 18 : count === 3 ? 146 + index % 2 * 20 : 72 + Math.floor(index / 2) * 125;
     ctx.save(); ctx.translate(x, y); ctx.scale(scale, scale);
-    const draw = isCustomCharacterId(member.character) ? drawCustomCharacterOnDesk : drawCat;
-    draw(ctx, mascot, getCharacterSkin(member.character, member.skin), 1, { particles: [], lastSpawn: 0, state: "done", enteredAt: 0 }, true, language, member.character);
+    const animation = { particles: [], lastSpawn: 0, state: "done" as const, enteredAt: 0 };
+    if (isCustomCharacterId(member.character)) drawCustomCharacterOnDesk(ctx, mascot, getCharacterSkin(member.character, member.skin), 1, animation, true, language, member.character, 0, undefined, modelStyle);
+    else drawCat(ctx, mascot, getCharacterSkin(member.character, member.skin), 1, animation, true, language, member.character, false, 0, undefined, false, undefined, "cyber-neon", false, modelStyle);
     ctx.restore();
     if (count > 1) text(member.name ?? characterName(member.character, language), x + 12, y + 264 * scale, 11, amber, 600, 150 * scale + 40);
   });

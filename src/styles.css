@@ -328,3 +328,6 @@ select:hover { border-color: #ffffff2e; background-color: #212b45; }
 .spend-chart-axis { display: flex; justify-content: space-between; gap: 8px; margin-top: 7px; font-size: 9px; color: #8095b6; font-variant-numeric: tabular-nums; }
 @media (max-width: 400px) { .usage-heatmap { grid-template-columns: repeat(10, 14px); } .report-footer > div { flex-wrap: wrap; } }
 @media (prefers-reduced-motion: reduce) { .status-dot:is(.state-coding, .state-thinking, .state-tool) { animation: none; } .desk-shell, .usage-spend-bar { transition: none; } }
+
+.model-style-pills { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.model-style-pills button { min-width: 0; padding: 8px 10px; line-height: 1.35; }

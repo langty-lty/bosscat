@@ -1,4 +1,4 @@
-import { CHARACTER_IDS, isCustomCharacterId, type AgentSession, type AgentState, type BuiltInCharacterId, type CharacterId, type DockMode } from "../types/agent";
+import { CHARACTER_IDS, isCustomCharacterId, type AgentSession, type AgentState, type BuiltInCharacterId, type CharacterId, type DockMode, type ModelStyleId } from "../types/agent";
 import { translations, type Language } from "../i18n";
 import { drawCat, type CatAnimation } from "./drawCat";
 import { drawDocked } from "./drawDocked";
@@ -198,9 +198,9 @@ export function drawCustomCharacterBody(ctx: CanvasRenderingContext2D, id: Chara
 }
 
 // Keep desk effects, clickable alert geometry and edge poses shared with built-in characters.
-export function drawCustomCharacterOnDesk(ctx: CanvasRenderingContext2D, session: AgentSession, skin: CatSkin, time: number, animation: CatAnimation, reducedMotion: boolean, language: Language, character: CharacterId, pettedUntil = 0, banterText?: string) {
-  drawCat(ctx, session, skin, time, animation, reducedMotion, language, character, false, pettedUntil, banterText);
+export function drawCustomCharacterOnDesk(ctx: CanvasRenderingContext2D, session: AgentSession, skin: CatSkin, time: number, animation: CatAnimation, reducedMotion: boolean, language: Language, character: CharacterId, pettedUntil = 0, banterText?: string, modelStyle: ModelStyleId = "gacha-chibi") {
+  drawCat(ctx, session, skin, time, animation, reducedMotion, language, character, false, pettedUntil, banterText, false, undefined, "cyber-neon", false, modelStyle);
 }
-export function drawCustomCharacterDocked(ctx: CanvasRenderingContext2D, dock: DockMode, session: AgentSession, skin: CatSkin, time: number, animation: CatAnimation, reducedMotion: boolean, language: Language, character: CharacterId, pettedUntil = 0, banterText?: string, flip = false) {
-  drawDocked(ctx, dock, session, skin, time, animation, reducedMotion, language, character, pettedUntil, banterText, flip);
+export function drawCustomCharacterDocked(ctx: CanvasRenderingContext2D, dock: DockMode, session: AgentSession, skin: CatSkin, time: number, animation: CatAnimation, reducedMotion: boolean, language: Language, character: CharacterId, pettedUntil = 0, banterText?: string, flip = false, modelStyle: ModelStyleId = "gacha-chibi") {
+  drawDocked(ctx, dock, session, skin, time, animation, reducedMotion, language, character, pettedUntil, banterText, flip, undefined, "cyber-neon", false, modelStyle);
 }

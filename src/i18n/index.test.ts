@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AGENT_STATES, CHARACTER_IDS, PROVIDERS } from "../types/agent";
+import { AGENT_STATES, CHARACTER_IDS, MODEL_STYLE_IDS, PROVIDERS } from "../types/agent";
 import { SKIN_IDS } from "../cat/skins";
 import { detectLanguage, getInitialLanguage, localizeDetail, persistLanguage, translations } from ".";
 
@@ -47,6 +47,7 @@ describe("app language", () => {
     expect(leaves(translations.en).map(([key]) => key)).toEqual(leaves(translations["zh-CN"]).map(([key]) => key));
     for (const text of Object.values(translations)) {
       expect(leaves(text).every(([, value]) => value.trim().length > 0)).toBe(true);
+      expect(Object.keys(text.modelStyles)).toEqual([...MODEL_STYLE_IDS]);
       expect(Object.keys(text.states)).toEqual(AGENT_STATES);
       expect(Object.keys(text.skins)).toEqual(SKIN_IDS);
       expect(Object.keys(text.accessories)).toEqual(PROVIDERS);
@@ -119,4 +120,12 @@ it.each(["en", "zh-CN"] as const)("covers desk themes, audio, alerts and update 
   expect(Object.keys(t.updateStages)).toEqual(["downloading", "verifying", "installing", "restarting"]);
   expect(t.updateStages.verifying).toContain("SHA-256"); expect(t.globalHotkeysTitle).toContain("Shift+N");
   expect(t.stalled).toContain("⏳"); expect(t.overBudget).toContain("💸"); expect(t.copyReportPng).toContain("📋");
+});
+
+
+it("labels all four modeling styles in Chinese and English", () => {
+  expect(translations["zh-CN"].modelStyle).toBe("建模画风");
+  expect(translations.en.modelStyle).toBe("Model style");
+  expect(Object.values(translations["zh-CN"].modelStyles)).toEqual(["原画立绘", "赛璐璐贴纸", "3D 手办", "高精像素"]);
+  expect(Object.values(translations.en.modelStyles)).toEqual(["Gacha Chibi", "Cel Sticker", "3D Figurine", "HD Pixel"]);
 });

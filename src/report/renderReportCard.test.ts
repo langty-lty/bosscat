@@ -1,14 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { drawCat } from "../cat/drawCat";
+import { clearModelSpriteCache } from "../cat/modelSprites";
 import { getCharacterSkin } from "../cat/characters";
-import { CHARACTER_IDS } from "../types/agent";
+import { CHARACTER_IDS, MODEL_STYLE_IDS } from "../types/agent";
 import { SAMPLE_BOSS_STATS, SAMPLE_TOKEN_USAGE, usageRangeLabel } from "./bossRank";
 import { renderReportCard, SAMPLE_CREW } from "./renderReportCard";
 import { getCustomCharacters, saveCustomCharacter } from "../cat/customCharacters";
 import { getProviderTheme, SKIN_IDS } from "../cat/skins";
 
 vi.mock("../cat/drawCat", () => ({ drawCat: vi.fn() }));
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { clearModelSpriteCache(); vi.unstubAllGlobals(); });
 
 describe("report character rendering", () => {
   it.each(["en", "zh-CN"] as const)("prints official author and repository attribution without overlapping the disclaimer in %s", (language) => {
@@ -53,8 +54,8 @@ describe("report character rendering", () => {
     const drawImage = vi.fn();
     const ctx = new Proxy({}, { get: (_, key) => key === "drawImage" ? drawImage : key === "measureText" ? () => ({ width: 100 }) : key === "createLinearGradient" || key === "createRadialGradient" ? () => ({ addColorStop: vi.fn() }) : vi.fn() }) as CanvasRenderingContext2D;
     renderReportCard(ctx, { stats: SAMPLE_BOSS_STATS, language: "en", skin: "tuxedo", crew: [{ character: custom.id, skin: "tuxedo" }, ...SAMPLE_CREW] });
-    expect(drawImage).toHaveBeenCalledOnce();
-    expect(drawImage.mock.lastCall?.[0].src).toBe(custom.idleImage);
+    expect(drawImage).toHaveBeenCalledTimes(4);
+    expect(drawImage.mock.calls.filter(([image]) => image.src === custom.idleImage)).toHaveLength(1);
     vi.mocked(drawCat).mockReset();
     renderReportCard(ctx, { stats: SAMPLE_BOSS_STATS, language: "en", skin: "tuxedo", sample: true });
     expect(drawCat).toHaveBeenCalledTimes(4);
@@ -103,11 +104,21 @@ describe("report character rendering", () => {
     expect(call[0]).toBe(ctx);
     expect(call[1].state).toBe("done");
     expect(call[2]).toEqual(getCharacterSkin(character, "sakura"));
-    expect(call.slice(5)).toEqual([true, "zh-CN", character]);
+    expect(call.slice(5, 8)).toEqual([true, "zh-CN", character]);
+    expect(call.at(-1)).toBe("gacha-chibi");
   });
   it("keeps the classic character for existing report callers", () => {
     const ctx = new Proxy({}, { get: (_, key) => key === "measureText" ? () => ({ width: 100 }) : key === "createRadialGradient" ? () => ({ addColorStop: vi.fn() }) : vi.fn() }) as CanvasRenderingContext2D;
     renderReportCard(ctx, { stats: SAMPLE_BOSS_STATS, skin: "tuxedo", language: "en" });
     expect(vi.mocked(drawCat).mock.lastCall?.[7]).toBe("cyber-cat");
   });
+});
+
+
+it.each(MODEL_STYLE_IDS)("forwards %s to every report crew portrait", (modelStyle) => {
+  const ctx = new Proxy({}, { get: (_, key) => key === "measureText" ? () => ({ width: 100 }) : key === "createRadialGradient" ? () => ({ addColorStop: vi.fn() }) : vi.fn() }) as CanvasRenderingContext2D;
+  vi.mocked(drawCat).mockClear();
+  renderReportCard(ctx, { stats: SAMPLE_BOSS_STATS, skin: "tuxedo", language: "en", modelStyle, crew: [{ character: "custom:style", skin: "sakura" }, ...SAMPLE_CREW] });
+  expect(drawCat).toHaveBeenCalledTimes(4);
+  for (const call of vi.mocked(drawCat).mock.calls) expect(call.at(-1)).toBe(modelStyle);
 });

@@ -1,5 +1,5 @@
 cask "bosscat" do
-  version "0.8.0"
+  version "0.9.0"
   # Replace with the published DMG SHA-256 when cutting the release/tap update.
   # Do not invent a checksum for an artifact that has not been published yet.
   sha256 :no_check
