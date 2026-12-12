@@ -21,7 +21,7 @@ const lines: Record<BuiltInCharacterId, Lines> = {
     pet: [["嘿嘿好痒~", "Hehe, that tickles~"]],
   },
   doubao: {
-    idle: [["我在思考人生", "Pondering life. And buns."], ["豆包今天也很圆", "Round bun, sharp mind."]],
+    idle: [["我在思考人生", "Pondering life & soymilk."], ["豆奶今天也很圆", "Sweet soymilk, sharp mind."]],
     coding: [["小手忙，脑袋更忙", "Tiny hands, big thoughts."]],
     error: [["脑袋里打了个结", "My thoughts got tangled."]],
     done: [["包好了，请签收！", "All wrapped. Bun voyage!"]],
