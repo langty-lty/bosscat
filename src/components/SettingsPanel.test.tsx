@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { SettingsPanel } from "./SettingsPanel";
 import { mergeKnownAgents, setAgentHidden } from "../preferences";
-import { CHARACTER_IDS, MASCOT_CHARACTER_IDS, AI_GIRL_CHARACTER_IDS } from "../types/agent";
+import { CHARACTER_IDS, MASCOT_CHARACTER_IDS, MILK_FAMILY_CHARACTER_IDS, AI_GIRL_CHARACTER_IDS, isMilkFamilyCharacter } from "../types/agent";
 import { translations } from "../i18n";
 import { getCustomCharacters, saveCustomCharacter } from "../cat/customCharacters";
 import { createCat } from "../demo/scenarios";
@@ -22,7 +22,7 @@ describe("compact settings", () => {
     expect(markup).toContain('aria-label="Hide Codex 2"');
     expect(cats.map((cat) => cat.session.id)).toEqual(["a", "b"]);
   });
-  it("shows the third custom category and imported characters with a compact uploader", () => {
+  it("shows the fourth custom category and imported characters with a compact uploader", () => {
     const storage = new Map<string, string>();
     vi.stubGlobal("localStorage", { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value) });
     getCustomCharacters();
@@ -41,7 +41,7 @@ describe("compact settings", () => {
     const noop = vi.fn();
     const markup = renderToStaticMarkup(<SettingsPanel language="en" scale={1} character={character} skin="tuxedo" knownAgents={recognized} sound={false} pinned windowBusy={false} liveError="" onScale={noop} onScaleDragStart={noop} onScaleDragEnd={noop} onCharacter={noop} onSkin={noop} onKnownAgents={noop} onToggleHidden={noop} onSound={noop} onPin={noop} onLanguage={noop} onReset={noop} onClose={noop} onNotify={noop} />);
     const choices = markup.split('id="character-choices"')[1].split('</div>')[0];
-    const ids = MASCOT_CHARACTER_IDS.some((id) => id === character) ? MASCOT_CHARACTER_IDS : AI_GIRL_CHARACTER_IDS;
+    const ids = MASCOT_CHARACTER_IDS.some((id) => id === character) ? MASCOT_CHARACTER_IDS : isMilkFamilyCharacter(character) ? MILK_FAMILY_CHARACTER_IDS : AI_GIRL_CHARACTER_IDS;
     expect(choices.match(/<button/g)).toHaveLength(ids.length);
     for (const id of ids) expect(choices).toContain(translations.en.characters[id]);
     expect(choices).toContain('aria-pressed="true"');

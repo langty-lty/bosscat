@@ -12,7 +12,7 @@ class SpriteImage extends EventTarget {
   naturalHeight = 0;
   onerror?: () => void;
   constructor() { super(); SpriteImage.created.push(this); }
-  load() { this.complete = true; this.naturalWidth = 1024; this.naturalHeight = 1024; this.dispatchEvent(new Event("load")); }
+  load() { this.complete = true; this.naturalWidth = 576; this.naturalHeight = 544; this.dispatchEvent(new Event("load")); }
   fail() { this.complete = true; this.onerror?.(); this.dispatchEvent(new Event("error")); }
 }
 
@@ -24,6 +24,19 @@ afterEach(() => {
 describe("model sprite assets", () => {
   it.each(MODEL_STYLE_IDS.flatMap((style) => CHARACTER_IDS.map((character) => ({ style, character }))))("resolves $style / $character", ({ style, character }) => {
     expect(modelSpriteUrl(style, character)).toBe(`/models/${style}/${character}.png`);
+  });
+  it.each(MODEL_STYLE_IDS)("preloads all 22 Retina front-facing portraits for %s without replacing their dimensions", async (style) => {
+    vi.stubGlobal("Image", SpriteImage);
+    const ready = preloadModelSprites(style, [...CHARACTER_IDS, "custom:portrait"]);
+    expect(SpriteImage.created).toHaveLength(22);
+    SpriteImage.created.forEach((image) => image.load());
+    await ready;
+    CHARACTER_IDS.forEach((character, index) => {
+      const image = getLoadedModelSprite(style, character);
+      expect(image).toBe(SpriteImage.created[index]);
+      expect(image).toMatchObject({ src: modelSpriteUrl(style, character), naturalWidth: 576, naturalHeight: 544 });
+    });
+    expect(SpriteImage.created).toHaveLength(22);
   });
   it.each(["/nested", "/nested/", "/nested///", ""])("normalizes the deployment base %s", (base) => {
     vi.stubEnv("BASE_URL", base);

@@ -5,7 +5,7 @@ import { SettingsPanel } from "./SettingsPanel";
 import { createCat } from "../demo/scenarios";
 import { getInitialKnownAgents, getSlotAppearance, mergeKnownAgents, setAgentHidden, setSlotAppearance, type KnownAgentRegistry } from "../preferences";
 import { liveCats } from "../hooks/liveCats";
-import { CHARACTER_IDS, MODEL_STYLE_IDS, DOCK_MODES, type CharacterId, type CatSkinId } from "../types/agent";
+import { CHARACTER_IDS, MASCOT_CHARACTER_IDS, MILK_FAMILY_CHARACTER_IDS, AI_GIRL_CHARACTER_IDS, MODEL_STYLE_IDS, DOCK_MODES, type CharacterId, type CatSkinId } from "../types/agent";
 import { translations } from "../i18n";
 import * as custom from "../cat/customCharacters";
 import { computeAttributionSeal } from "../attribution";
@@ -55,6 +55,44 @@ function panel(overrides: Partial<Parameters<typeof SettingsPanel>[0]> = {}, tab
 }
 
 describe("compact settings pages", () => {
+  it.each(MILK_FAMILY_CHARACTER_IDS.flatMap((character) => (["zh-CN", "en"] as const).map((language) => ({ character, language }))))("selects $character from the Milk Family tab in $language", ({ character, language }) => {
+    const { props, tree, render } = panel({ character, language });
+    const tabs = byClass(tree, "character-tabs");
+    const buttons = nodes(tabs).filter((node) => node.type === "button");
+    expect(buttons.map((button) => button.props.children.flat().join(""))).toEqual(language === "zh-CN"
+      ? ["萌宠 (5)", "奶龙家族 (8)", "AI 娘 (9)", "自定义 (0)"]
+      : ["Mascots (5)", "Milk Fam (8)", "AI Girls (9)", "Custom (0)"]);
+    expect(buttons.map((button) => button.props["aria-pressed"])).toEqual([false, true, false, false]);
+    buttons[0].props.onClick();
+    expect(byClass(render(), "character-pills").props.children).toHaveLength(5);
+    buttons[1].props.onClick();
+    const cast = render();
+    const choices = byClass(cast, "character-pills").props.children;
+    expect(choices.map((button: any) => button.key)).toEqual([...MILK_FAMILY_CHARACTER_IDS]);
+    const choice = choices.find((button: any) => button.key === character);
+    expect(choice.props.title).toBe(translations[language].characterHints[character]);
+    choice.props.onClick();
+    expect(props.onCharacter).toHaveBeenCalledExactlyOnceWith(character);
+    const palettes = byClass(cast, "palette-dots").props.children;
+    expect(palettes.map((button: any) => button.props["aria-label"])).toEqual(Object.values(translations[language].palettes[character]));
+    palettes[3].props.onClick();
+    expect(props.onSkin).toHaveBeenCalledExactlyOnceWith("sakura");
+  });
+  it.each(["zh-CN", "en"] as const)("offers Milk Family for recognized AIs and numbered slots in %s", (language) => {
+    const known = setSlotAppearance(recognized, recognized.dsh, 2, { character: "whale", skin: "sakura" });
+    const { props, tree } = panel({ language, knownAgents: known }, "ais");
+    for (const name of ["DSH", "DSH 2"]) {
+      const select = byLabel(tree, name);
+      const family = nodes(select).find((node) => node.type === "optgroup" && node.props.label === translations[language].characterGroups.milkFamily);
+      expect(family.props.children.map((option: any) => option.props.value)).toEqual([...MILK_FAMILY_CHARACTER_IDS]);
+      for (const character of MILK_FAMILY_CHARACTER_IDS) {
+        select.props.onChange({ target: { value: character } });
+        const updated = vi.mocked(props.onKnownAgents).mock.lastCall![0];
+        expect(getSlotAppearance(updated, "dsh", name === "DSH" ? 1 : 2).character).toBe(character);
+        expect(name === "DSH" ? updated.dsh.slots : updated.dsh.character).toEqual(name === "DSH" ? known.dsh.slots : known.dsh.character);
+      }
+    }
+  });
   it.each(["cast", "layout", "ais", "prefs"].flatMap((tab) => (["en", "zh-CN"] as const).map((language) => ({ tab, language }))))("keeps official credit, Star and QQ copying available on $tab in $language", async ({ tab, language }) => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal("navigator", { clipboard: { writeText } });
@@ -163,7 +201,7 @@ describe("compact settings pages", () => {
     add(2);
     expect(byLabel(render(), "DSH 2").props.value).toBe("whale");
     const options = nodes(byLabel(render(), "DSH 2")).filter((node) => node.type === "option").map((node) => node.props.value);
-    expect(options).toEqual([...CHARACTER_IDS, entry.id]);
+    expect(options).toEqual([...MASCOT_CHARACTER_IDS, ...MILK_FAMILY_CHARACTER_IDS, ...AI_GIRL_CHARACTER_IDS, entry.id]);
     byLabel(render(), "DSH 2").props.onChange({ target: { value: entry.id } });
     byLabel(render(), "DSH 2: Sakura").props.onClick();
     expect(props.knownAgents.dsh.slots?.["2"]).toEqual({ character: entry.id, skin: "sakura" });
@@ -345,14 +383,14 @@ describe("compact settings pages", () => {
     lobster.props.onClick(); expect(props.onCharacter).toHaveBeenCalledWith("lobster");
     byClass(cast, "palette-dots").props.children[3].props.onClick(); expect(props.onSkin).toHaveBeenCalledWith("sakura");
   });
-  it("edits recognized characters and palettes, groups all 14 options, and only forgets offline AIs", () => {
+  it("edits recognized characters and palettes, groups all 22 options, and only forgets offline AIs", () => {
     const { props, tree } = panel({}, "ais");
     const rows = byClass(tree, "provider-cast").props.children;
     expect(rows.map((row: any) => row.key)).toEqual(["dsh", "workbuddy"]);
     expect(byLabel(rows[0], "Forget DSH")).toBeUndefined();
     const select = byLabel(tree, "DSH");
     const groups = select.props.children.flat().filter(Boolean);
-    expect(groups).toHaveLength(2);
+    expect(groups).toHaveLength(3);
     expect(groups.flatMap((group: any) => group.props.children.map((option: any) => option.props.value)).sort()).toEqual([...CHARACTER_IDS].sort());
     select.props.onChange({ target: { value: "lobster" } });
     expect(props.onKnownAgents).toHaveBeenLastCalledWith({ ...recognized, dsh: { ...recognized.dsh, character: "lobster" } });

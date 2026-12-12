@@ -1205,11 +1205,11 @@ describe("v0.7 companion controls", () => {
     render(); render(); hooks.sessions = [{ ...hooks.sessions[0], state: "done" }, hooks.sessions[1]]; render(); let tree = render();
     expect(stage(tree).reactions.a.text).toMatch(/Codex/);
     hooks.sessions = [{ ...hooks.sessions[0], state: "idle" }, { ...hooks.sessions[1], state: "error" }]; render(); tree = render();
-    expect(stage(tree).reactions.a.text).not.toContain("hit a snag");
+    expect(stage(tree).reactions.a.text).not.toContain("blew up again");
     vi.advanceTimersByTime(20_000); render();
     hooks.sessions = [hooks.sessions[0], { ...hooks.sessions[1], state: "coding" }]; render();
     hooks.sessions = [hooks.sessions[0], { ...hooks.sessions[1], state: "error" }]; render(); tree = render();
-    expect(stage(tree).reactions.a.text).toContain("Codex hit a snag");
+    expect(stage(tree).reactions.a.text).toContain("LMAO, Codex blew up again!");
   });
   it("warns each spend level once, choosing the highest crossed threshold and respecting banter preference", () => {
     hooks.report = { estimatedCostUsd: 4.99 }; let tree = openSettings(); expect(stage(tree).reactions["bosscat-idle"]).toBeUndefined();

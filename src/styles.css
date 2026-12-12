@@ -109,8 +109,8 @@ input[type="range"] { accent-color: #8bdfff; cursor: pointer; }
 .dock-left .settings-panel, .dock-right .settings-panel, .dock-left .boss-report, .dock-right .boss-report { max-height: calc(100dvh - 44px); }
 .dock-left .settings-panel [role="tabpanel"], .dock-right .settings-panel [role="tabpanel"] { max-height: min(560px, calc(100dvh - 136px)); }
 .dock-left .state-label, .dock-right .state-label { overflow: hidden; text-overflow: ellipsis; min-width: 0; flex-shrink: 1; }
-.character-tabs { display: flex; gap: 5px; margin-bottom: 8px; }
-.character-tabs button { flex: 1; padding: 6px 4px; font-size: 11px; }
+.character-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; }
+.character-tabs button { min-width: 0; padding: 8px 6px; font-size: 11px; white-space: nowrap; }
 .character-pills { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
 .character-pills button { white-space: nowrap; padding: 6px 3px; font-size: 11px; }
 .palette-dots { display: flex; gap: 11px; padding: 11px 3px 3px; }

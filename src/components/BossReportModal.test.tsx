@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { BossReportModal } from "./BossReportModal";
 import * as modelSprites from "../cat/modelSprites";
-import { CHARACTER_IDS, MODEL_STYLE_IDS } from "../types/agent";
+import { CHARACTER_IDS, MILK_FAMILY_CHARACTER_IDS, MODEL_STYLE_IDS } from "../types/agent";
 import { characterName } from "../cat/customCharacters";
 import { translations } from "../i18n";
 import { filterTokenUsage, SAMPLE_BOSS_STATS, SAMPLE_TOKEN_USAGE, sampleTokenUsage } from "../report/bossRank";
@@ -74,11 +74,29 @@ function report(overrides: Partial<Parameters<typeof BossReportModal>[0]> = {}) 
 }
 
 describe("report character picker", () => {
-  it.each(["zh-CN", "en"] as const)("groups all 14 characters in %s", (language) => {
+  it.each(MILK_FAMILY_CHARACTER_IDS.flatMap((character) => (["zh-CN", "en"] as const).map((language) => ({ character, language }))))("selects $character for an independent report slot in $language", async ({ character, language }) => {
+    const crew: CrewMember[] = [
+      { name: "Lead", character: "whale", skin: "tuxedo" },
+      { name: "Buddy", character: "lobster", skin: "calico" },
+    ];
+    const { props, render, flush } = report({ language, crew });
+    const slotGroup = nodes(render()).find((node) => node.props?.className === "report-toggle report-crew-slots");
+    nodes(slotGroup).filter((node) => node.type === "button")[1].props.onClick();
+    const selects = () => nodes(nodes(render()).find((node) => node.props?.className === "report-controls")).filter((node) => node.type === "select");
+    const family = nodes(selects()[0]).find((node) => node.type === "optgroup" && node.props.label === translations[language].characterGroups.milkFamily);
+    expect(family.props.children.map((option: any) => option.props.value)).toEqual([...MILK_FAMILY_CHARACTER_IDS]);
+    selects()[0].props.onChange({ target: { value: character } });
+    expect(selects()[1].props.children.map((option: any) => option.props.children)).toEqual(Object.values(translations[language].palettes[character]));
+    selects()[1].props.onChange({ target: { value: "sakura" } });
+    await flush();
+    expect(vi.mocked(renderReportCard).mock.lastCall?.[1].crew).toEqual([crew[0], { ...crew[1], character, skin: "sakura" }]);
+    expect(props.onSkin).not.toHaveBeenCalled();
+  });
+  it.each(["zh-CN", "en"] as const)("groups all 22 characters in %s", (language) => {
     const markup = renderToStaticMarkup(<BossReportModal language={language} skin="sakura" character="qwen-girl" demo={false} onSkin={vi.fn()} onClose={vi.fn()} onNotify={vi.fn()} />);
     const picker = markup.match(/<select[\s\S]*?<\/select>/)![0];
-    expect(picker.match(/<optgroup/g)).toHaveLength(2);
-    expect(picker.match(/<option/g)).toHaveLength(14);
+    expect(picker.match(/<optgroup/g)).toHaveLength(3);
+    expect(picker.match(/<option/g)).toHaveLength(22);
     for (const id of CHARACTER_IDS) expect(picker).toContain(translations[language].characters[id]);
     expect(picker).toContain('value="qwen-girl" selected=""');
   });

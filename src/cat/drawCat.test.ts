@@ -5,41 +5,63 @@ import { CAT_WIDTH, drawCat, updateParticles, type CatAnimation } from "./drawCa
 import { getSkin, SKIN_IDS } from "./skins";
 import { createCat } from "../demo/scenarios";
 import type { Language } from "../i18n";
-import { AGENT_STATES, CHARACTER_IDS, MODEL_STYLE_IDS } from "../types/agent";
+import { AGENT_STATES, CHARACTER_IDS, MODEL_STYLE_IDS, isCustomCharacterId, isMilkFamilyCharacter } from "../types/agent";
 import { clearModelSpriteCache, modelSpriteUrl, paletteFilterForSkin, setModelSpriteForTest } from "./modelSprites";
 import { getCharacterSkin } from "./characters";
+import { isAnimeGirl } from "./animeGirls";
 
 beforeEach(() => vi.stubGlobal("Path2D", class { constructor(public path: string) { expect(path).not.toMatch(/NaN|undefined|Infinity/); } }));
 afterEach(() => { clearModelSpriteCache(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 function flipContext() {
   type Matrix = [number, number, number, number, number, number];
+  type Rect = { x: number; y: number; width: number; height: number };
   let matrix: Matrix = [1, 0, 0, 1, 0, 0];
-  const stack: Matrix[] = [];
-  const texts: { value: string; x: number; y: number; matrix: Matrix }[] = [];
+  let clip: Rect | undefined;
+  const stack: { matrix: Matrix; props: Record<string, any>; clip?: Rect }[] = [];
+  let order = 0;
+  const texts: { value: string; x: number; y: number; color: string; font: string; alpha: number; matrix: Matrix }[] = [];
   const geometry: Matrix[] = [];
-  const images: { args: any[]; matrix: Matrix; smoothing: boolean; quality: string; filter: string }[] = [];
+  const images: { args: any[]; matrix: Matrix; smoothing: boolean; quality: string; filter: string; clip?: Rect; order: number }[] = [];
   const transforms: [number, number][] = [];
-  const rects: { x: number; y: number; width: number; height: number; color: string; matrix: Matrix }[] = [];
-  let rectangle: { x: number; y: number; width: number; height: number } | undefined;
-  const ctx = new Proxy({} as Record<string, any>, {
+  const fills: { color: string; alpha: number; matrix: Matrix; filter: string; clip?: Rect; order: number }[] = [];
+  const strokes: { points: number[][]; color: string; width: number; cap: string; matrix: Matrix; order: number }[] = [];
+  const rects: (Rect & (typeof fills)[number])[] = [];
+  const ellipses: { x: number; y: number; rx: number; ry: number; color: string; matrix: Matrix }[] = [];
+  let rectangle: Rect | undefined;
+  let oval: { x: number; y: number; rx: number; ry: number } | undefined;
+  let points: number[][] = [];
+  const ctx = new Proxy({ filter: "none", imageSmoothingEnabled: true, imageSmoothingQuality: "low" } as Record<string, any>, {
     get(target, key: string) {
       if (key in target) return target[key];
-      if (key === "save") return () => stack.push([...matrix]);
-      if (key === "restore") return () => { matrix = stack.pop()!; };
+      if (key === "save") return () => stack.push({ matrix: [...matrix], props: { ...target }, clip });
+      if (key === "restore") return () => {
+        const saved = stack.pop()!; matrix = saved.matrix; clip = saved.clip;
+        Object.keys(target).forEach((name) => delete target[name]); Object.assign(target, saved.props);
+      };
       if (key === "translate") return (x: number, y: number) => { const [a, b, c, d, e, f] = matrix; matrix = [a, b, c, d, e + a * x + c * y, f + b * x + d * y]; };
       if (key === "scale") return (x: number, y: number) => { transforms.push([x, y]); matrix = [matrix[0] * x, matrix[1] * x, matrix[2] * y, matrix[3] * y, matrix[4], matrix[5]]; };
       if (key === "rotate") return (angle: number) => { const [a, b, c, d, e, f] = matrix; const cos = Math.cos(angle), sin = Math.sin(angle); matrix = [a * cos + c * sin, b * cos + d * sin, c * cos - a * sin, d * cos - b * sin, e, f]; };
-      if (key === "drawImage") return (...args: any[]) => { geometry.push([...matrix]); images.push({ args, matrix: [...matrix], smoothing: target.imageSmoothingEnabled, quality: target.imageSmoothingQuality, filter: target.filter }); };
-      if (key === "fillText") return (value: string, x: number, y: number) => texts.push({ value, x, y, matrix: [...matrix] });
-      if (key === "beginPath") return () => { rectangle = undefined; };
+      if (key === "drawImage") return (...args: any[]) => { geometry.push([...matrix]); images.push({ args, matrix: [...matrix], smoothing: target.imageSmoothingEnabled, quality: target.imageSmoothingQuality, filter: target.filter, clip, order: order++ }); };
+      if (key === "fillText") return (value: string, x: number, y: number) => texts.push({ value, x, y, color: target.fillStyle, font: target.font, alpha: target.globalAlpha ?? 1, matrix: [...matrix] });
+      if (key === "beginPath") return () => { rectangle = undefined; oval = undefined; points = []; };
+      if (key === "moveTo" || key === "lineTo") return (x: number, y: number) => points.push([x, y]);
+      if (key === "stroke") return () => strokes.push({ points: points.map((point) => [...point]), color: target.strokeStyle, width: target.lineWidth, cap: target.lineCap, matrix: [...matrix], order: order++ });
       if (key === "roundRect") return (x: number, y: number, width: number, height: number) => { rectangle = { x, y, width, height }; };
-      if (key === "fill") return () => { geometry.push([...matrix]); if (rectangle) rects.push({ ...rectangle, color: target.fillStyle, matrix: [...matrix] }); };
+      if (key === "ellipse") return (x: number, y: number, rx: number, ry: number) => { oval = { x, y, rx, ry }; };
+      if (key === "clip") return () => { clip = rectangle && { ...rectangle }; };
+      if (key === "fill") return () => {
+        geometry.push([...matrix]);
+        const fill = { color: target.fillStyle, alpha: target.globalAlpha ?? 1, matrix: [...matrix] as Matrix, filter: target.filter, clip, order: order++ };
+        fills.push(fill);
+        if (rectangle) rects.push({ ...rectangle, ...fill });
+        if (oval) ellipses.push({ ...oval, color: target.fillStyle, matrix: [...matrix] });
+      };
       if (key === "createRadialGradient" || key === "createLinearGradient") return () => ({ addColorStop() {} });
       return () => {};
     },
   }) as unknown as CanvasRenderingContext2D;
-  return { ctx, texts, geometry, transforms, stack, rects, images };
+  return { ctx, texts, geometry, transforms, stack, rects, images, fills, ellipses, strokes };
 }
 
 describe("readable horizontal reflection", () => {
@@ -76,6 +98,37 @@ describe("readable horizontal reflection", () => {
 });
 
 describe("canvas speech localization", () => {
+  it.each(["coding", "error", "idle", "waiting"] as const)("caps %s code pills at two above the laptop without suppressing other effects", (state) => {
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    const { session } = createCat("particles", "codex", state, 1);
+    const animation: CatAnimation = { particles: [], state, enteredAt: 0, lastSpawn: -2 };
+    for (let frame = 0; frame < 10; frame++) {
+      updateParticles(animation, session, frame * 1.5, 0);
+      const chips = animation.particles.filter((particle) => particle.kind === "chip");
+      expect(chips.length).toBeLessThanOrEqual(2);
+      for (const chip of chips) {
+        expect(chip.x).toBeGreaterThanOrEqual(174); expect(chip.x).toBeLessThanOrEqual(226);
+        expect(chip.y).toBe(state === "idle" ? 84 : 142);
+        if (state === "coding") expect(["+64 tok", "lib.rs", "git diff", "+128 tok"]).toContain(chip.text);
+      }
+    }
+    expect(animation.particles.filter((particle) => particle.kind === "chip")).toHaveLength(2);
+    if (state === "coding" || state === "error") {
+      const effects = animation.particles.filter((particle) => particle.kind !== "chip");
+      expect(effects.length).toBeGreaterThan(2);
+      expect(effects.every((particle) => particle.x >= 112 && particle.x <= 184 && particle.y === 188)).toBe(true);
+    }
+    updateParticles(animation, session, 15, 3);
+    updateParticles(animation, session, 16.5, 0);
+    expect(animation.particles.filter((particle) => particle.kind === "chip")).toHaveLength(1);
+  });
+  it("keeps the victory confetti burst centered above the desk", () => {
+    const { session } = createCat("confetti", "codex", "done");
+    const animation: CatAnimation = { particles: [], state: "coding", enteredAt: 0, lastSpawn: 0 };
+    updateParticles(animation, session, 1, 0);
+    expect(animation.particles).toHaveLength(42);
+    expect(animation.particles.every((particle) => particle.kind === "confetti" && particle.x === 150 && particle.y === 90)).toBe(true);
+  });
   it("spawns one pink/gold heart burst per pet, keeps it across state changes, and expires it", () => {
     const clock = vi.spyOn(Date, "now").mockReturnValue(1000);
     const { session } = createCat("pet");
@@ -125,7 +178,7 @@ describe("desk ambiance rendering", () => {
     const animation: CatAnimation = { particles: [], state: "coding", enteredAt: 0, lastSpawn: 0 };
     const frame = flipContext();
     drawCat(frame.ctx, cat.session, getCharacterSkin(character, "tuxedo"), 2, animation, false, "en", character, false, 0, undefined, true, decor);
-    expect(spy).toHaveBeenLastCalledWith(expect.anything(), decor, 2, expect.any(String), character !== "overtime-cat");
+    expect(spy).toHaveBeenLastCalledWith(expect.anything(), decor, 2, expect.any(String), true);
     expect(frame.stack).toHaveLength(0); expect(frame.transforms).toContainEqual([-1, 1]);
     spy.mockClear();
     drawCat(frame.ctx, cat.session, getSkin("tuxedo"), 2, animation, true, "en", character, true, 0, undefined, true, decor);
@@ -134,20 +187,33 @@ describe("desk ambiance rendering", () => {
 });
 
 describe("crafted workstation integration", () => {
-  it.each(deskThemes.DESK_THEME_IDS)("renders custom portraits with %s in every state, retaining a gold keyboard and vector provider mark", (deskTheme) => {
+  const combinations = deskThemes.DESK_THEME_IDS.flatMap((deskTheme) => MODEL_STYLE_IDS.flatMap((style) => [...CHARACTER_IDS, "custom:theme" as const].map((character) => ({ deskTheme, style, character }))));
+  it.each(combinations)("renders $character / $style with $deskTheme and live peripherals in every state", ({ deskTheme, style, character }) => {
     const keyboard = vi.spyOn(deskThemes, "drawMechanicalKeyboard");
     const emblem = vi.spyOn(deskThemes, "drawLaptopEmblem");
+    const ornaments = vi.spyOn(deskDecor, "drawDeskOrnaments");
     const theme = deskThemes.getDeskTheme(deskTheme);
     const decor = deskDecor.computeDeskDecor({ hour: 23, totalTokens: 50_000_000 });
-    for (const character of ["custom:theme"] as const) for (const state of AGENT_STATES) {
+    if (!isCustomCharacterId(character)) setModelSpriteForTest(modelSpriteUrl(style, character), { complete: true, naturalWidth: 576, naturalHeight: 544 } as HTMLImageElement);
+    for (const state of AGENT_STATES) {
       const { session } = createCat("theme", "claude", state, 0.8, character);
       const frame = flipContext();
-      drawCat(frame.ctx, session, getCharacterSkin(character, "sakura"), 2.4, { particles: [], state, enteredAt: 0, lastSpawn: 0 }, false, "en", character, false, 0, undefined, true, decor, deskTheme, true);
+      const skin = getCharacterSkin(character, "sakura");
+      drawCat(frame.ctx, session, skin, 2.4, { particles: [], state, enteredAt: 0, lastSpawn: 0 }, false, "en", character, false, 0, undefined, true, decor, deskTheme, true, style);
       expect(keyboard).toHaveBeenLastCalledWith(expect.anything(), theme, state, 2.4, { gold: true, intensity: 0.8 });
       expect(emblem).toHaveBeenLastCalledWith(expect.anything(), "claude", state, 2.4, deskTheme === "cyber-neon" ? expect.any(String) : theme.laptop.emblem, true);
-      expect(frame.rects.some((rect) => rect.color === theme.laptop.face)).toBe(true);
+      expect(ornaments).toHaveBeenLastCalledWith(expect.anything(), decor, 2.4, expect.any(String), true);
+      expect(frame.fills.some((fill) => fill.color === (theme.useSkinDesk ? skin.desk : theme.desk.surface))).toBe(true);
+      expect(frame.fills.some((fill) => fill.color === theme.mat.fill)).toBe(true);
+      const laptop = frame.rects.find((rect) => rect.color === theme.laptop.face)!;
+      expect(laptop.matrix[0]).toBe(-1); expect(laptop.matrix[5]).toBe(170);
+      expect(laptop.matrix[4]).toBeCloseTo(CAT_WIDTH - 181 - (state === "error" ? Math.sin(2.4 * 35) * 1.3 : 0));
       expect(frame.rects.some((rect) => rect.color === theme.mouse.shell)).toBe(true);
       expect(frame.rects.some((rect) => rect.color === theme.mug.body)).toBe(true);
+      for (const fill of frame.fills.filter((fill) => [theme.laptop.face, theme.mouse.shell, theme.mug.body, theme.mat.fill].includes(fill.color))) {
+        expect(fill.filter).toBe("none"); expect(fill.clip).toBeUndefined();
+        if (frame.images.length) expect(fill.order).toBeGreaterThan(frame.images[0].order);
+      }
       expect(frame.texts.some((text) => text.value === "{·}")).toBe(false);
       expect(frame.stack).toHaveLength(0);
     }
@@ -164,7 +230,71 @@ describe("crafted workstation integration", () => {
     drawCat(head.ctx, session, getSkin("tuxedo"), 9, animation, true, "en", "cyber-cat", true, 0, undefined, true, undefined, "sakura-desk", true);
     expect(keyboard).not.toHaveBeenCalled(); expect(emblem).not.toHaveBeenCalled(); expect(head.stack).toHaveLength(0);
   });
-  it.each(["custom:theme"] as const)("keeps the %s mouse clear of the keyboard, laptop, mug and ornaments through its full nudge", (character) => {
+  it.each(CHARACTER_IDS)("animates matching %s hands over the live keyboard", (character) => {
+    const skin = getCharacterSkin(character, "tuxedo");
+    const { session } = createCat("hands", "codex", "coding", 0.8, character);
+    const draw = (time: number) => {
+      const frame = flipContext();
+      drawCat(frame.ctx, session, skin, time, { particles: [], state: "coding", enteredAt: 0, lastSpawn: 0 }, false, "en", character);
+      const human = character === "whale" || isAnimeGirl(character);
+      const dough = isMilkFamilyCharacter(character);
+      const paws = frame.ellipses.filter((ellipse) => ellipse.rx === (human ? 9.5 : dough ? 11.5 : 12) && ellipse.ry === (human ? 7.5 : dough ? 8 : 8.5));
+      expect(paws).toHaveLength(2);
+      expect(paws.map((paw) => paw.color)).toEqual(Array(2).fill(human ? skin.muzzle : character === "doubao" ? "#fff6ea" : skin.fur));
+      expect(paws[1].matrix[4] - paws[0].matrix[4]).toBeCloseTo(76);
+      expect(paws.every((paw) => paw.matrix[5] >= 167 && paw.matrix[5] <= 197)).toBe(true);
+      if (human) expect(frame.rects.filter((rect) => rect.width === 18 && rect.height === 7 && rect.color === "#fffaf3")).toHaveLength(2);
+      if (character === "lobster") expect(frame.ellipses.filter((ellipse) => ellipse.color === "#ffd0af")).toHaveLength(2);
+      if (dough) expect(frame.ellipses.filter((ellipse) => ellipse.rx === 3.8 && ellipse.ry === 1.8 && ellipse.color === skin.muzzle)).toHaveLength(2);
+      expect(frame.stack).toHaveLength(0);
+      return paws.map((paw) => paw.matrix[5]);
+    };
+    expect(draw(0.02)).not.toEqual(draw(0.12));
+  });
+  it.each([false, true])("keeps coding furniture and peripherals stationary with flip=%s", (flip) => {
+    const theme = deskThemes.getDeskTheme("retro-cream");
+    const { session } = createCat("steady", "codex", "coding", 1, "overtime-cat");
+    const frames = [0.02, 0.12, 0.7].map((time) => {
+      const frame = flipContext();
+      drawCat(frame.ctx, session, getSkin("tuxedo"), time, { particles: [], state: "coding", enteredAt: 0, lastSpawn: 0 }, false, "en", "overtime-cat", false, 0, undefined, flip, undefined, theme.id);
+      const materials = ["#151a30", theme.desk.surface, theme.laptop.face, theme.mouse.shell, theme.mug.body];
+      return {
+        materials: frame.fills.filter((fill) => materials.includes(fill.color)).map(({ color, matrix }) => ({ color, matrix })),
+        mouse: frame.rects.find((rect) => rect.color === theme.mouse.shell),
+      };
+    });
+    for (const frame of frames.slice(1)) {
+      expect(frame.materials).toEqual(frames[0].materials);
+      expect(frame.mouse).toMatchObject({ x: frames[0].mouse!.x, y: frames[0].mouse!.y, matrix: frames[0].mouse!.matrix });
+    }
+  });
+  it.each(CHARACTER_IDS)("connects both %s sleeves to its moving hands in every state", (character) => {
+    const skin = getCharacterSkin(character, "tuxedo");
+    const human = character === "whale" || isAnimeGirl(character), milk = isMilkFamilyCharacter(character), lobster = character === "lobster";
+    for (const state of AGENT_STATES) {
+      const { session } = createCat("arms", "codex", state, 0.8, character);
+      const frame = flipContext();
+      drawCat(frame.ctx, session, skin, 0.35, { particles: [], state, enteredAt: 0, lastSpawn: 0 }, false, "en", character);
+      const paws = frame.ellipses.filter((ellipse) => ellipse.rx === (human ? 9.5 : milk ? 11.5 : 12) && ellipse.ry === (human ? 7.5 : milk ? 8 : 8.5));
+      expect(paws).toHaveLength(2);
+      for (const [index, side] of [-1, 1].entries()) {
+        const sleeves = frame.strokes.filter((stroke) => stroke.points.length === 2 && stroke.points[0][0] === 146 + side * 25 && stroke.width >= 9);
+        expect(sleeves).toHaveLength(2);
+        expect(sleeves[0]).toMatchObject({ color: lobster ? "#9e2f1e" : human ? "#22293f" : milk ? "#6b5322" : "#1b2438", width: lobster ? 12 : human || milk ? 12.5 : 13, cap: "round" });
+        expect(sleeves[1]).toMatchObject({ color: human ? skin.shade : character === "doubao" ? "#fff6ea" : skin.fur, width: lobster ? 9 : human || milk ? 9.5 : 10 });
+        expect(sleeves[1].points).toEqual(sleeves[0].points);
+        const [a, b, c, d, tx, ty] = sleeves[0].matrix;
+        const [x, y] = sleeves[0].points[1];
+        expect(a * x + c * y + tx).toBeCloseTo(paws[index].matrix[4]);
+        expect(b * x + d * y + ty).toBeCloseTo(paws[index].matrix[5]);
+        if (state !== "waiting" && state !== "done") expect(sleeves[0].points[0][1]).toBe(160);
+        if (state === "thinking" && side === 1) expect(paws[index].matrix[5]).toBeLessThan(145);
+        if (["waiting", "done", "error"].includes(state) && side === 1) expect(paws[index].matrix[5]).toBeLessThan(130);
+      }
+      expect(frame.stack).toHaveLength(0);
+    }
+  });
+  it.each([...CHARACTER_IDS, "custom:theme" as const])("keeps the %s mouse clear of the keyboard, laptop, mug and ornaments through its full nudge", (character) => {
     const theme = deskThemes.getDeskTheme("retro-cream");
     const decor = deskDecor.computeDeskDecor({ hour: 23, totalTokens: 50_000_000 });
     const disjoint = (a: { x: number; y: number; width: number; height: number }, b: typeof a) => a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
@@ -178,7 +308,7 @@ describe("crafted workstation integration", () => {
       // Include the full outer silhouette and +/-1.5px travel, rather than just its top face.
       const footprint = { x: 212, y: 202.5, width: 13, height: 13 };
       const obstacles = [
-        { x: 137, y: 147, width: 72, height: 41 }, // laptop and base lip
+        { x: 145, y: 150, width: 72, height: 41 }, // laptop and base lip
         { x: 30, y: 139, width: 48, height: 61 }, // lamp, including the overtime lamp
         { x: 40, y: 148, width: 37, height: 40 }, // dual monitor
         { x: 223, y: 179, width: 20, height: 23.5 }, // lucky cat (rounded corners checked below)
@@ -201,8 +331,87 @@ describe("crafted workstation integration", () => {
 });
 
 
-describe("four-style sprite dioramas", () => {
-  const image = { complete: true, naturalWidth: 1024, naturalHeight: 1536 } as HTMLImageElement;
+describe("anime action emotes", () => {
+  const draw = (state: typeof AGENT_STATES[number], time: number, intensity = 0.8, character: "overtime-cat" | "custom:emote" = "overtime-cat", headOnly = false, language: Language = "en", pettedUntil = 0) => {
+    const { session } = createCat("emotes", "codex", state, intensity, character);
+    const frame = flipContext();
+    drawCat(frame.ctx, session, getSkin("tuxedo"), time, { particles: [], state, enteredAt: 0, lastSpawn: 0 }, false, language, character, headOnly, pettedUntil);
+    expect(frame.stack).toHaveLength(0);
+    return frame;
+  };
+  it("flicks two fading sweat drops only while coding above the effort threshold", () => {
+    const drops = (frame: ReturnType<typeof draw>) => frame.fills.filter((fill) => fill.color === "#84e1ff");
+    const first = drops(draw("coding", 0.1)), later = drops(draw("coding", 0.3));
+    expect(first).toHaveLength(2); expect(later).toHaveLength(2);
+    expect(first.every((drop) => drop.alpha > 0 && drop.alpha < 1)).toBe(true);
+    expect(first.map((drop) => drop.alpha)).not.toEqual(later.map((drop) => drop.alpha));
+    expect(drops(draw("coding", 0.1, 0.3))).toHaveLength(0);
+    expect(drops(draw("thinking", 0.1))).toHaveLength(0);
+  });
+  it.each(["en", "zh-CN"] as const)("floats a localized comic soul above errors in %s", (language) => {
+    const first = draw("error", 0.1, 0.8, "overtime-cat", false, language);
+    const later = draw("error", 0.6, 0.8, "overtime-cat", false, language);
+    const soul = (frame: typeof first) => frame.texts.find((text) => text.value === (language === "zh-CN" ? "魂" : "…"))!;
+    expect(first.fills.some((fill) => fill.color === "#c4efffc7")).toBe(true);
+    expect(soul(first).color).toBe("#4c6f91"); expect(soul(first).font).toContain("11px");
+    expect(soul(later).matrix[5]).toBeLessThan(soul(first).matrix[5]);
+    expect(soul(later).alpha).toBeLessThan(soul(first).alpha);
+  });
+  it("twinkles beside the head on completion and pets", () => {
+    vi.spyOn(Date, "now").mockReturnValue(1000);
+    for (const [state, pettedUntil] of [["done", 0], ["idle", 4000]] as const) {
+      const stars = (time: number) => draw(state, time, 0.8, "overtime-cat", false, "en", pettedUntil).texts.filter((text) => text.value === "✦" && text.color === "#ffd780");
+      const first = stars(0.1), later = stars(0.3);
+      expect(first.map(({ x, y }) => [x, y])).toEqual([[96, 88], [198, 84]]);
+      expect(first.map(({ alpha, font }) => [alpha, font])).not.toEqual(later.map(({ alpha, font }) => [alpha, font]));
+    }
+  });
+  it("keeps custom characters and head-only poses clear of built-in action emotes", () => {
+    for (const state of ["coding", "error", "done"] as const) for (const [character, headOnly] of [["custom:emote", false], ["overtime-cat", true]] as const) {
+      const frame = draw(state, 0.1, 1, character, headOnly);
+      expect(frame.fills.some((fill) => ["#84e1ff", "#c4efffc7"].includes(fill.color))).toBe(false);
+      expect(frame.texts.some((text) => text.color === "#4c6f91" || text.value === "✦" && text.color === "#ffd780")).toBe(false);
+    }
+  });
+});
+
+describe("four-style Retina portraits", () => {
+  const image = { complete: true, naturalWidth: 576, naturalHeight: 544 } as HTMLImageElement;
+  it.each(["coding", "tool", "thinking", "waiting", "error", "done", "pet"] as const)("articulates %s across the full portrait with a stable waist and overlapping source bands", (action) => {
+    vi.spyOn(Date, "now").mockReturnValue(1000);
+    const state = action === "pet" ? "idle" : action;
+    setModelSpriteForTest(modelSpriteUrl("gacha-chibi", "overtime-cat"), image);
+    const { session } = createCat("mesh", "codex", state, 0.8, "overtime-cat");
+    const draw = (time: number) => {
+      const frame = flipContext();
+      drawCat(frame.ctx, session, getSkin("tuxedo"), time, { particles: [], state, enteredAt: 0, lastSpawn: 0 }, false, "en", "overtime-cat", false, action === "pet" ? 4000 : 0);
+      expect(frame.stack).toHaveLength(0);
+      return frame.images;
+    };
+    const slices = draw(0.35);
+    expect(slices).toHaveLength(12);
+    const top = slices[0].args, waist = slices[11].args;
+    expect(top[2]).toBe(0); expect(waist[2] + waist[4]).toBe(image.naturalHeight);
+    expect(top[5]).not.toBe(waist[5]); expect(waist[5]).toBe(-89);
+    expect(waist[5]).toBe(draw(0.7)[11].args[5]);
+    for (const [i, slice] of slices.entries()) {
+      const [, sx, sy, sw, sh, dx, dy, dw, dh] = slice.args;
+      expect([sx, sy, sw, sh, dx, dy, dw, dh].every(Number.isFinite)).toBe(true);
+      expect([sx, sw, dw]).toEqual([0, image.naturalWidth, 178]);
+      expect(Number.isInteger(sy) && Number.isInteger(sh)).toBe(true);
+      expect(sh).toBeGreaterThan(0);
+      expect(slice.matrix.slice(0, 4)).toEqual([1, 0, 0, 1]);
+      expect(slice.matrix[5]).toBe(188);
+      expect(dh - sh / image.naturalHeight * 168).toBeCloseTo(i === 11 ? 0 : 0.75);
+      if (i > 0) {
+        const previous = slices[i - 1].args;
+        expect(sy).toBeLessThanOrEqual(previous[2] + previous[4]);
+      }
+    }
+    if (["coding", "tool", "thinking", "error"].includes(action)) expect(waist[6] + waist[8]).toBeCloseTo(0);
+    const frozen = draw(0);
+    expect(frozen).toHaveLength(1); expect(frozen[0].args.slice(1)).toEqual([-89, -168, 178, 168]);
+  });
   it.each(MODEL_STYLE_IDS.flatMap((style) => CHARACTER_IDS.map((character) => ({ style, character }))))("renders $style / $character with sharpness, grading, and balanced mirroring", ({ style, character }) => {
     setModelSpriteForTest(modelSpriteUrl(style, character), image);
     for (const palette of SKIN_IDS) for (const state of AGENT_STATES) {
@@ -210,30 +419,64 @@ describe("four-style sprite dioramas", () => {
       const { session } = createCat("sprite", "codex", state, 0.8, character);
       const frame = flipContext();
       drawCat(frame.ctx, session, skin, 2.4, { particles: [], state, enteredAt: 0, lastSpawn: 0 }, false, "en", character, false, 0, "Hello", true, undefined, "sakura-desk", true, style);
-      expect(frame.images).toHaveLength(1);
+      expect(frame.images).toHaveLength(state === "idle" ? 1 : 12);
       const drawn = frame.images[0];
       expect(drawn.args[0]).toBe(image);
-      expect(drawn.args.slice(1)).toEqual([-image.naturalWidth * (236 / 1536) / 2, -236, image.naturalWidth * (236 / 1536), 236]);
-      expect(drawn.smoothing).toBe(style !== "hd-pixel");
-      if (style !== "hd-pixel") expect(drawn.quality).toBe("high");
-      if (palette !== "tuxedo") expect(drawn.filter).toBe(paletteFilterForSkin(character, skin));
+      if (state === "idle") expect(drawn.args.slice(1)).toEqual([-89, -168, 178, 168]);
+      for (const slice of frame.images) {
+        expect(slice.clip).toEqual({ x: 0, y: 0, width: CAT_WIDTH, height: 186 });
+        expect(slice.smoothing).toBe(true); expect(slice.quality).toBe("high");
+        expect(slice.filter).toBe(paletteFilterForSkin(character, skin));
+        expect(slice.matrix.slice(0, 4)).toEqual([-1, -0, 0, 1]);
+      }
+      const chair = frame.rects.find((rect) => rect.x === 104 && rect.y === 124)!;
+      expect(chair).toMatchObject({ width: 92, height: 82, color: "#151a30" });
+      expect(chair.order).toBeLessThan(drawn.order);
       expect(drawn.matrix[0]).toBeLessThan(0);
+      if (state === "idle") {
+        expect(drawn.matrix.slice(0, 4)).toEqual([-1, -0, 0, 1]);
+        expect(drawn.matrix[4]).toBe(154);
+        expect(drawn.matrix[5] * 2).toBe(Math.round(drawn.matrix[5] * 2));
+      }
       expect(frame.stack).toHaveLength(0);
       for (const { matrix } of frame.texts) expect(matrix[0] * matrix[3] - matrix[1] * matrix[2]).toBeGreaterThan(0);
     }
   });
-  it.each(MODEL_STYLE_IDS)("crops the top 64 percent for %s and fits it above the rail", (style) => {
+  it.each(MODEL_STYLE_IDS)("crops the top 80 percent for %s and fits it above the rail", (style) => {
     const { session } = createCat("crop", "codex", "idle");
     setModelSpriteForTest(modelSpriteUrl(style, "cyber-cat"), image);
     const frame = flipContext();
     drawCat(frame.ctx, session, getSkin("sakura"), 0, { particles: [], state: "idle", enteredAt: 0, lastSpawn: 0 }, true, "en", "cyber-cat", true, 0, undefined, true, undefined, "cyber-neon", false, style);
     const [drawn] = frame.images;
-    expect(drawn.args.slice(1, 5)).toEqual([0, 0, 1024, 983]);
+    expect(drawn.args.slice(1, 5)).toEqual([0, 0, 576, 435]);
     const [, , , , , x, y, width, height] = drawn.args;
-    expect(width).toBeLessThanOrEqual(186); expect(height).toBeLessThanOrEqual(138);
-    expect(x + width / 2).toBe(150); expect(y + height).toBe(152);
-    expect(drawn.smoothing).toBe(style !== "hd-pixel");
+    expect(width).toBeLessThanOrEqual(186); expect(height).toBeLessThanOrEqual(140);
+    expect(Math.abs(x + width / 2 - 150)).toBeLessThanOrEqual(0.5); expect(y + height).toBe(152);
+    expect([x, y, width, height].every(Number.isInteger)).toBe(true);
+    expect(drawn.smoothing).toBe(true); expect(drawn.quality).toBe("high");
+    expect(drawn.filter).toBe(paletteFilterForSkin("cyber-cat", getSkin("sakura")));
+    expect(drawn.matrix[0]).toBe(-1); expect(drawn.clip).toBeUndefined();
+    expect(frame.ctx.filter).toBe("none");
     expect(frame.stack).toHaveLength(0);
+  });
+  it.each(MODEL_STYLE_IDS)("keeps resting %s portraits crisp and articulates pets at Retina and 160 percent zoom", (style) => {
+    vi.spyOn(Date, "now").mockReturnValue(1000);
+    setModelSpriteForTest(modelSpriteUrl(style, "overtime-cat"), image);
+    const { session } = createCat("idle-retina", "codex", "idle", 0.8, "overtime-cat");
+    for (const ratio of [2, 3.2]) for (const pettedUntil of [0, 4000]) for (const time of [0.1, 0.35, 1.1, 2, 20]) {
+      const frame = flipContext(); frame.ctx.scale(ratio, ratio);
+      drawCat(frame.ctx, session, getSkin("tuxedo"), time, { particles: [], state: "idle", enteredAt: 0, lastSpawn: 0 }, false, "en", "overtime-cat", false, pettedUntil, undefined, false, undefined, "cyber-neon", false, style);
+      const [drawn] = frame.images;
+      expect(frame.images).toHaveLength(pettedUntil ? 12 : 1);
+      expect(drawn.matrix.slice(0, 4)).toEqual([ratio, 0, 0, ratio]);
+      expect(drawn.matrix[4]).toBeCloseTo(146 * ratio);
+      const offset = drawn.matrix[5] / ratio;
+      expect(offset * 2).toBeCloseTo(Math.round(offset * 2));
+      if (pettedUntil) expect(offset).toBe(188);
+      else expect(drawn.args.slice(1)).toEqual([-89, -168, 178, 168]);
+      expect(drawn.smoothing).toBe(true); expect(drawn.quality).toBe("high");
+      expect(frame.stack).toHaveLength(0);
+    }
   });
   it("keeps a subtle glass placeholder and clean head silhouette before loading", () => {
     vi.stubGlobal("Image", undefined);
@@ -242,8 +485,9 @@ describe("four-style sprite dioramas", () => {
     const frame = flipContext();
     drawCat(frame.ctx, session, getSkin("tuxedo"), 0, animation, true, "en", "cyber-cat", false, 0, undefined, true);
     expect(frame.images).toHaveLength(0);
-    expect(frame.rects).toContainEqual(expect.objectContaining({ x: -76, y: -176, width: 152, height: 160, color: "#35405822" }));
-    expect(frame.rects.find((rect) => rect.width === 152)?.matrix[0]).toBe(-1);
+    const placeholder = frame.rects.find((rect) => rect.x === -62)!;
+    expect(placeholder).toMatchObject({ y: -152, width: 124, height: 152, color: "#35405824", clip: { x: 0, y: 0, width: CAT_WIDTH, height: 186 } });
+    expect(placeholder.matrix).toEqual([-1, -0, 0, 1, 154, 188]);
     expect(frame.stack).toHaveLength(0);
     const head = flipContext();
     drawCat(head.ctx, session, getSkin("tuxedo"), 0, animation, true, "en", "cyber-cat", true);
@@ -260,8 +504,13 @@ describe("four-style sprite dioramas", () => {
         drawCat(frame.ctx, session, getCharacterSkin("whale", "tuxedo"), time, { particles: [], state, enteredAt: 0, lastSpawn: 0 }, reduced, "en", "whale");
         return frame;
       };
-      expect(draw(2, true).images[0].matrix).toEqual(draw(20, true).images[0].matrix);
-      expect(draw(2, false).images[0].matrix).not.toEqual(draw(20, false).images[0].matrix);
+      const frozen = draw(2, true), laterFrozen = draw(20, true);
+      expect(frozen.images).toHaveLength(1);
+      expect(frozen.images[0].matrix).toEqual(laterFrozen.images[0].matrix);
+      expect(frozen.images[0].args).toEqual(laterFrozen.images[0].args);
+      const first = draw(2, false).images[0], later = draw(20, false).images[0];
+      if (state === "idle") expect(first.matrix).not.toEqual(later.matrix);
+      else expect(first.args).not.toEqual(later.args);
     }
     const { session } = createCat("whale-thinking", "codex", "thinking", 0.8, "whale");
     const frame = flipContext();

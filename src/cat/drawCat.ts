@@ -1,12 +1,13 @@
 import { drawDeskOrnaments, type DeskDecorState } from "./deskDecor";
 import { translations, waitingText, type Language } from "../i18n";
 import type { AgentSession, CharacterId, ModelStyleId } from "../types/agent";
-import { clampIntensity } from "../types/agent";
+import { clampIntensity, isMilkFamilyCharacter } from "../types/agent";
 import type { CatSkin } from "./skins";
 import { getProviderTheme } from "./skins";
 import { drawCustomCharacterBody, isCustomCharacterId } from "./customCharacters";
 import { getLoadedModelSprite, paletteFilterForSkin } from "./modelSprites";
 import { drawLaptopEmblem, drawMechanicalKeyboard, getDeskTheme, type DeskThemeId } from "./deskThemes";
+import { isAnimeGirl } from "./animeGirls";
 
 export const CAT_WIDTH = 300;
 export const CAT_HEIGHT = 280;
@@ -22,9 +23,10 @@ export function updateParticles(animation: CatAnimation, session: AgentSession, 
   const palette = ["#63ddff", "#ff9dc8", "#ffd780", "#ad99ff", "#85f1ca"];
   const spawn = (kind: Particle["kind"], text?: string) => {
     if (animation.particles.length >= 65) return;
+    if (kind === "chip" && animation.particles.filter((p) => p.kind === "chip").length >= 2) return;
     const life = kind === "confetti" ? 2.3 : kind === "chip" ? 2 : 1.1;
-    animation.particles.push({ kind, text, x: kind === "confetti" ? 150 : 108 + Math.random() * 75,
-      y: kind === "confetti" ? 90 : state === "idle" ? 94 : 192,
+    animation.particles.push({ kind, text, x: kind === "confetti" ? 150 : kind === "chip" ? 174 + Math.random() * 52 : 112 + Math.random() * 72,
+      y: kind === "confetti" ? 90 : kind === "chip" ? (state === "idle" ? 84 : 142) : 188,
       vx: (Math.random() - 0.5) * (kind === "confetti" ? 160 : 35),
       vy: kind === "confetti" ? -70 - Math.random() * 70 : -24 - Math.random() * 38,
       life, maxLife: life, size: kind === "smoke" ? 10 + Math.random() * 10 : 2 + Math.random() * 3,
@@ -45,7 +47,7 @@ export function updateParticles(animation: CatAnimation, session: AgentSession, 
     animation.lastSpawn = now;
     if (state === "coding") {
       spawn("spark");
-      if (Math.random() < 0.22) spawn("chip", ["+64 tok", "lib.rs", "CatCanvas.tsx", "+128 tok"][Math.floor(Math.random() * 4)]);
+      if (Math.random() < 0.22) spawn("chip", ["+64 tok", "lib.rs", "git diff", "+128 tok"][Math.floor(Math.random() * 4)]);
       if (intensity > 0.65 && Math.random() < 0.4) spawn("smoke");
     }
     if (state === "error") { spawn("smoke"); if (Math.random() < 0.2) spawn("chip", "✕ Failed"); }
@@ -113,7 +115,7 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
   const phase = t * (13 + intensity * 29);
   const petted = pettedUntil > Date.now();
   const bounce = (headOnly ? 0 : state === "done" ? -Math.abs(Math.sin(t * 5.4)) * 13 : state === "waiting" ? -Math.abs(Math.sin(t * 6)) * 7 : Math.sin(t * 2) * (character === "overtime-cat" && state === "idle" ? 4 : 1.5)) - (petted ? 2 + Math.abs(Math.sin(t * 8)) * 4 : 0);
-  const shake = headOnly ? 0 : typing ? Math.sin(t * 83) * intensity * 1.1 : state === "error" ? Math.sin(t * 35) * 1.3 : 0;
+  const shake = headOnly ? 0 : state === "error" ? Math.sin(t * 35) * 1.3 : 0;
 
   function ellipse(x: number, y: number, rx: number, ry: number, fill: string, stroke?: string) {
     ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); ctx.fillStyle = fill; ctx.fill();
@@ -143,171 +145,239 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
   }
 
   ctx.save(); ctx.translate(shake, 0);
+  if (!headOnly) {
+    glow(150, 230, 139, 40, "#080c204f");
+    glow(150, 155, 118, 108, danger ? `rgba(255,85,110,${0.12 + Math.sin(t * 6) * 0.045})` : `${accent}18`);
+    rect(104, 124, 92, 82, 26, "#151a30", "#41485c");
+  }
   if (isCustomCharacterId(character)) {
-    if (!headOnly) {
-      glow(150, 230, 139, 40, "#080c204f");
-      glow(150, 160, 118, 108, danger ? `rgba(255,85,110,${0.12 + Math.sin(t * 6) * 0.045})` : `${accent}18`);
-      rect(106, 127, 87, 81, 26, "#151a30", "#41485c");
-    }
     drawCustomCharacterBody(ctx, character, petted ? "done" : state, t, bounce, headOnly);
     if (petted) {
       ellipse(119, 132 + bounce, 10, 4, "#ff8eb69c"); ellipse(181, 132 + bounce, 10, 4, "#ff8eb69c");
     }
     if (headOnly) { ctx.restore(); if (flip) ctx.restore(); return; }
-
-    // Tapered supports, inset shadows, and replaceable foot caps behind the thick apron.
-    shape([[48, 216], [61, 217], [52, 256], [44, 256]], theme.desk.leg);
-    shape([[54, 220], [59, 220], [51, 254], [48, 254]], theme.desk.legShade);
-    shape([[238, 217], [251, 216], [257, 256], [249, 256]], theme.desk.leg);
-    shape([[240, 221], [245, 220], [252, 254], [249, 254]], theme.desk.legShade);
-    rect(43.5, 253, 9, 5, 1.5, theme.desk.foot); rect(248.5, 253, 9, 5, 1.5, theme.desk.foot);
-    // Rounded perspective corners keep the edge tactile without large blurred shadows.
-    ctx.beginPath(); ctx.moveTo(31, 212); ctx.lineTo(271, 212); ctx.lineTo(270, 223);
-    ctx.quadraticCurveTo(270, 228, 264, 228); ctx.lineTo(37, 228); ctx.quadraticCurveTo(31, 228, 31, 223); ctx.closePath();
-    ctx.fillStyle = theme.desk.edge; ctx.fill();
-    ctx.beginPath(); ctx.moveTo(56, 180); ctx.lineTo(243, 180); ctx.quadraticCurveTo(249, 180, 252, 185);
-    ctx.lineTo(270, 211); ctx.quadraticCurveTo(274, 217, 267, 217); ctx.lineTo(35, 217);
-    ctx.quadraticCurveTo(27, 217, 31, 211); ctx.lineTo(48, 185); ctx.quadraticCurveTo(51, 180, 56, 180); ctx.closePath();
-    ctx.fillStyle = deskSurface; ctx.fill(); ctx.strokeStyle = theme.desk.bevel; ctx.lineWidth = 1.5; ctx.stroke();
-    line([[55, 181], [244, 181]], theme.desk.highlight, 0.8);
-    line([[36, 218], [266, 218]], theme.desk.bevel, 2);
-    line([[38, 222], [264, 222]], theme.desk.trim, 1.4);
-    line([[42, 225], [260, 225]], theme.desk.legShade, 0.6);
-    if (theme.desk.grain) for (let i = 0; i < 4; i++) {
-      ctx.beginPath(); ctx.moveTo(54 - i * 4, 187 + i * 7); ctx.bezierCurveTo(113, 184 + i * 7, 191, 192 + i * 6, 249 + i * 3, 188 + i * 7);
-      ctx.strokeStyle = theme.desk.grain; ctx.lineWidth = 0.7; ctx.stroke();
-    }
-    // Stitched, low contrast deskpad: keyboard, laptop foot, and mouse share its footprint.
-    ctx.beginPath(); ctx.moveTo(89, 182.5); ctx.lineTo(218, 182.5); ctx.quadraticCurveTo(223, 182.5, 224, 187);
-    ctx.lineTo(232, 210); ctx.quadraticCurveTo(234, 215, 227, 215); ctx.lineTo(79, 215);
-    ctx.quadraticCurveTo(74, 215, 76, 210); ctx.lineTo(84, 187); ctx.quadraticCurveTo(85, 182.5, 89, 182.5); ctx.closePath();
-    ctx.fillStyle = theme.mat.fill; ctx.fill(); ctx.strokeStyle = theme.mat.edge; ctx.lineWidth = 1; ctx.stroke();
-    ctx.save(); ctx.setLineDash([1, 2.3]); ctx.strokeStyle = theme.mat.stitch; ctx.lineWidth = 0.6;
-    ctx.beginPath(); ctx.moveTo(89, 185); ctx.lineTo(218, 185); ctx.lineTo(229, 212.5); ctx.lineTo(79, 212.5); ctx.closePath(); ctx.stroke(); ctx.restore();
-    // Light from the screen grazes the back edge of the pad, below the laptop itself.
-    glow(174, 185, 43, 8, `${workstationAccent}22`);
-    drawMechanicalKeyboard(ctx, theme, state, t, { gold: decor?.goldKeyboard, intensity });
-
-    // A compact mouse clears the keyboard (x <= 211), charms, stacked cups and girl props.
-    const mouseX = 218.5 + (typing || state === "tool" ? Math.sin(phase * 0.5) * 1.5 : 0);
-    const mouseY = 208.5;
-    ellipse(mouseX, mouseY + 4.5, 5.5, 1.8, "#10182735");
-    rect(mouseX - 5, mouseY - 5.5, 10, 12, 4.5, theme.mouse.shade);
-    rect(mouseX - 4.8, mouseY - 6, 9.6, 10.5, 4.5, theme.mouse.shell, theme.mouse.rim);
-    line([[mouseX, mouseY - 5.2], [mouseX, mouseY - 1.5]], theme.mouse.shade, 0.6);
-    rect(mouseX - 0.8, mouseY - 4.2, 1.6, 3, 0.8, theme.mouse.wheel);
-    rect(mouseX - 0.45, mouseY - 3.7, 0.9, 1.7, 0.4, theme.mouse.light);
-    for (let i = 0; i < 3; i++) line([[mouseX - 3 + i * 2, mouseY + 4.5], [mouseX - 1 + i * 2, mouseY + 4.5]], theme.keyboard.underglow[i], 0.8);
-
-    // Custom portraits keep the typing trails and urgent pennant above the desk.
-    for (const side of [-1, 1]) {
-      const strike = typing ? Math.sin(phase + (side === 1 ? Math.PI : 0)) : 0;
-      let x = 150 + side * 39;
-      let y = typing ? 182 + strike * (8 + intensity * 8) : 180 + bounce;
-      if (state === "thinking" && side === 1) { x = 166; y = 139 + bounce; }
-      if (state === "error") { x = 150 + side * 55; y = 100 + Math.abs(Math.sin(t * 10)) * 8; }
-      if (state === "done") { x = 150 + side * 65; y = 115 + bounce; }
-      if (state === "waiting" && side === 1) { x = 214; y = 118 + Math.sin(t * 9) * 8; }
-      if (typing) for (let i = 3; i > 0; i--) ellipse(x, y - i * 7, 13, 8, `${skin.muzzle}${i === 3 ? "15" : i === 2 ? "30" : "55"}`);
-      if (state === "waiting" && side === 1) {
-        ctx.save(); ctx.translate(x, y); ctx.rotate(Math.sin(t * 9) * 0.15);
-        line([[0, 4], [0, -46]], "#ffe4e9", 3);
-        shape([[1, -47], [35, -42], [29, -31], [35, -20], [1, -25]], "#ff657e"); text("!", 17, -34, "#fff6f8", 16); ctx.restore();
-      }
-    }
-
-    // One carefully bounded laptop footprint for every character, clear of right-side props.
-    ctx.save(); ctx.translate(173, 167);
-    rect(-36, 18.5, 72, 2.5, 1.2, theme.laptop.base);
-    rect(-28, 16, 56, 3.4, 1.7, theme.laptop.hinge);
-    rect(-34, -20, 68, 38, 5, theme.laptop.shell);
-    rect(-32.5, -18.5, 65, 35, 3.8, theme.laptop.face);
-    ctx.beginPath(); ctx.roundRect(-33.5, -19.5, 67, 37, 4.5); ctx.strokeStyle = theme.laptop.rim; ctx.lineWidth = 1; ctx.stroke();
-    line([[-28, -18], [27, -18]], theme.laptop.rim, 0.45);
-    line([[-31, 16.5], [30, 16.5]], theme.laptop.shell, 1);
-    line([[-30, 19.2], [29, 19.2]], theme.laptop.rim, 0.6);
-    drawLaptopEmblem(ctx, session.provider, state, t, workstationAccent, stalled);
-    ctx.restore();
-
-    // Coffee always steams; a victory cup follows the raised left paw.
-    const cupX = state === "done" ? 85 : 58;
-    const cupY = state === "done" ? 116 + bounce : 193.5;
-    ctx.save(); ctx.translate(cupX, cupY);
-    ellipse(0, 17.5, 11, 2, "#10182730");
-    ctx.beginPath(); ctx.ellipse(12, 7, 3.8, 4.8, 0, 0, Math.PI * 2);
-    ctx.strokeStyle = theme.mug.shade; ctx.lineWidth = 3; ctx.stroke();
-    ctx.beginPath(); ctx.ellipse(12, 7, 4.5, 5.5, 0, -Math.PI / 2, Math.PI / 2);
-    ctx.strokeStyle = theme.mug.rim; ctx.lineWidth = 0.8; ctx.stroke();
-    rect(-9, 0, 18, 17, 4.5, theme.mug.shade);
-    rect(-8, 0, 14, 15.8, 4, theme.mug.body);
-    line([[-6, 4], [-6, 11]], `${theme.mug.rim}99`, 1.2);
-    ellipse(0, 16, 7, 1.4, theme.mug.shade);
-    ellipse(0, 0, 9, 3, theme.mug.rim);
-    ellipse(0, 0, 7.4, 2.1, theme.mug.coffee);
-    // A stretched milk heart reads as latte art on the foreshortened espresso surface.
-    ctx.beginPath(); ctx.moveTo(0, 1.2); ctx.bezierCurveTo(-7, -0.2, -3, -2.5, 0, -0.4);
-    ctx.bezierCurveTo(3, -2.5, 7, -0.2, 0, 1.2); ctx.fillStyle = theme.mug.latte; ctx.fill();
-    line([[0, 0.7], [1, 1.7]], theme.mug.latte, 0.5);
-    line([[-2, 9], [2, 9]], theme.mug.detail, 1.5);
-    for (let i = 0; i < 3; i++) {
-      const rise = (t * 12 + i * 8) % 27;
-      ctx.save(); ctx.globalAlpha = (1 - rise / 27) * 0.45;
-      ctx.beginPath(); ctx.moveTo(-4 + i * 4, -5 - rise);
-      ctx.bezierCurveTo(5, -12 - rise, -6, -16 - rise, Math.sin(t + i) * 5, -22 - rise);
-      ctx.strokeStyle = theme.mug.steam; ctx.lineWidth = 1.2; ctx.stroke(); ctx.restore();
-    }
-    ctx.restore();
-
   } else {
     const image = getLoadedModelSprite(modelStyle, character);
     const palette = paletteFilterForSkin(character, skin);
     if (headOnly) {
       ctx.save();
       if (image) {
-        ctx.imageSmoothingEnabled = modelStyle !== "hd-pixel";
-        if (ctx.imageSmoothingEnabled) ctx.imageSmoothingQuality = "high";
+        // All four styles are Retina masters, including the pixel-cluster portraits.
+        ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
         if (palette !== "none") ctx.filter = palette;
-        const cropH = Math.max(1, Math.round(image.naturalHeight * 0.64));
-        const scale = Math.min(186 / image.naturalWidth, 138 / cropH);
+        const cropH = Math.max(1, Math.round(image.naturalHeight * 0.8));
+        const scale = Math.min(186 / image.naturalWidth, 140 / cropH);
         const w = image.naturalWidth * scale, h = cropH * scale;
-        ctx.drawImage(image, 0, 0, image.naturalWidth, cropH, 150 - w / 2, 152 + bounce - h, w, h);
+        const dy = Math.round(bounce * 2) / 2;
+        ctx.drawImage(image, 0, 0, image.naturalWidth, cropH, Math.round(150 - w / 2), Math.round(152 + dy - h), Math.round(w), Math.round(h));
       } else rect(96, 44 + bounce, 108, 102, 24, `${skin.fur}26`);
       ctx.restore(); ctx.restore(); if (flip) ctx.restore(); return;
     }
 
-    glow(150, 236, 128, 30, "#080c2052");
-    glow(150, 152, 118, 108, danger ? `rgba(255,85,110,${0.12 + Math.sin(t * 6) * 0.045})` : `${accent}18`);
-    glow(150, 224, 104, 22, `${workstationAccent}26`);
-    glow(150, 202, 87, 56, `${skin.fur}18`);
-    if (decor?.goldKeyboard) glow(150, 208, 106, 26, "#ffd86b38");
-    ctx.save(); ctx.translate(150, 254);
-    if (t > 0) {
-      if (state === "idle") ctx.scale(1 - Math.sin(t * 2) * 0.009, 1 + Math.sin(t * 2) * 0.014);
-      if (state === "thinking") {
-        ctx.rotate(Math.sin(t * 1.8) * 0.022);
-        ctx.scale(1, 1 + Math.sin(t * 2.2) * 0.01);
+    // The waist sits behind the live desktop; grading never leaks into its materials.
+    ctx.save(); ctx.beginPath(); ctx.roundRect(0, 0, CAT_WIDTH, 186, 0); ctx.clip();
+    const articulated = image && t > 0 && (state !== "idle" || petted);
+    ctx.translate(146, 188 + (articulated ? 0 : Math.round(bounce * 2) / 2));
+    if (image) {
+      const scale = Math.min(178 / image.naturalWidth, 168 / image.naturalHeight);
+      const drawW = Math.round(image.naturalWidth * scale), drawH = Math.round(image.naturalHeight * scale);
+      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+      if (palette !== "none") ctx.filter = palette;
+      if (articulated) {
+        // Taper the motion from head to waist, overlapping bands to avoid seams.
+        const SLICES = 12;
+        for (let i = 0; i < SLICES; i++) {
+          const w = Math.pow(1 - i / (SLICES - 1), 1.35);
+          const sy0 = Math.floor((i * image.naturalHeight) / SLICES);
+          const sy1 = Math.ceil(((i + 1) * image.naturalHeight) / SLICES);
+          const sh = Math.max(1, sy1 - sy0);
+          const dyBase = -drawH + (sy0 / image.naturalHeight) * drawH;
+          const dh = ((sy1 - sy0) / image.naturalHeight) * drawH + (i < SLICES - 1 ? 0.75 : 0);
+          let dx: number, dy: number;
+          if (typing) {
+            dx = Math.sin(t * 2.4) * (3.0 + intensity * 2.2) * w;
+            dy = Math.abs(Math.sin(phase * 0.5)) * (3.2 + intensity * 2.8) * w;
+          } else if (state === "tool") {
+            dx = (3.4 + Math.sin(t * 3.2) * 2.4) * w;
+            dy = (1.8 + Math.sin(t * 6.4) * 1.4) * w;
+          } else if (state === "thinking") {
+            dx = Math.sin(t * 1.8) * 5.4 * w;
+            dy = Math.abs(Math.sin(t * 1.8)) * 1.8 * w;
+          } else if (state === "waiting") {
+            dx = Math.sin(t * 6) * 3.8 * w;
+            dy = bounce * (0.35 + 0.65 * w);
+          } else if (state === "error") {
+            dx = Math.sin(t * 28 + i * 0.45) * 3.0 * w;
+            dy = Math.abs(Math.sin(t * 14)) * 2.4 * w;
+          } else {
+            dx = Math.sin(t * 4.5) * 4.2 * w;
+            dy = bounce * (0.35 + 0.65 * w);
+          }
+          ctx.drawImage(image, 0, sy0, image.naturalWidth, sh, -drawW / 2 + dx, dyBase + dy, drawW, dh);
+        }
+      } else ctx.drawImage(image, Math.round(-drawW / 2), -drawH, drawW, drawH);
+    } else rect(-62, -152, 124, 152, 26, `${skin.fur}24`, `${workstationAccent}55`);
+    ctx.restore();
+    if (petted) {
+      ellipse(118, 124 + bounce, 10, 4, "#ff8eb688"); ellipse(174, 124 + bounce, 10, 4, "#ff8eb688");
+    }
+  }
+
+  // The same live front-facing workstation seats every character.
+  // Tapered supports, inset shadows, and replaceable foot caps behind the thick apron.
+  shape([[48, 216], [61, 217], [52, 256], [44, 256]], theme.desk.leg);
+  shape([[54, 220], [59, 220], [51, 254], [48, 254]], theme.desk.legShade);
+  shape([[238, 217], [251, 216], [257, 256], [249, 256]], theme.desk.leg);
+  shape([[240, 221], [245, 220], [252, 254], [249, 254]], theme.desk.legShade);
+  rect(43.5, 253, 9, 5, 1.5, theme.desk.foot); rect(248.5, 253, 9, 5, 1.5, theme.desk.foot);
+  // Rounded perspective corners keep the edge tactile without large blurred shadows.
+  ctx.beginPath(); ctx.moveTo(31, 212); ctx.lineTo(271, 212); ctx.lineTo(270, 223);
+  ctx.quadraticCurveTo(270, 228, 264, 228); ctx.lineTo(37, 228); ctx.quadraticCurveTo(31, 228, 31, 223); ctx.closePath();
+  ctx.fillStyle = theme.desk.edge; ctx.fill();
+  ctx.beginPath(); ctx.moveTo(56, 180); ctx.lineTo(243, 180); ctx.quadraticCurveTo(249, 180, 252, 185);
+  ctx.lineTo(270, 211); ctx.quadraticCurveTo(274, 217, 267, 217); ctx.lineTo(35, 217);
+  ctx.quadraticCurveTo(27, 217, 31, 211); ctx.lineTo(48, 185); ctx.quadraticCurveTo(51, 180, 56, 180); ctx.closePath();
+  ctx.fillStyle = deskSurface; ctx.fill(); ctx.strokeStyle = theme.desk.bevel; ctx.lineWidth = 1.5; ctx.stroke();
+  line([[55, 181], [244, 181]], theme.desk.highlight, 0.8);
+  line([[36, 218], [266, 218]], theme.desk.bevel, 2);
+  line([[38, 222], [264, 222]], theme.desk.trim, 1.4);
+  line([[42, 225], [260, 225]], theme.desk.legShade, 0.6);
+  if (theme.desk.grain) for (let i = 0; i < 4; i++) {
+    ctx.beginPath(); ctx.moveTo(54 - i * 4, 187 + i * 7); ctx.bezierCurveTo(113, 184 + i * 7, 191, 192 + i * 6, 249 + i * 3, 188 + i * 7);
+    ctx.strokeStyle = theme.desk.grain; ctx.lineWidth = 0.7; ctx.stroke();
+  }
+  // Stitched, low contrast deskpad: keyboard, laptop foot, and mouse share its footprint.
+  ctx.beginPath(); ctx.moveTo(89, 182.5); ctx.lineTo(218, 182.5); ctx.quadraticCurveTo(223, 182.5, 224, 187);
+  ctx.lineTo(232, 210); ctx.quadraticCurveTo(234, 215, 227, 215); ctx.lineTo(79, 215);
+  ctx.quadraticCurveTo(74, 215, 76, 210); ctx.lineTo(84, 187); ctx.quadraticCurveTo(85, 182.5, 89, 182.5); ctx.closePath();
+  ctx.fillStyle = theme.mat.fill; ctx.fill(); ctx.strokeStyle = theme.mat.edge; ctx.lineWidth = 1; ctx.stroke();
+  ctx.save(); ctx.setLineDash([1, 2.3]); ctx.strokeStyle = theme.mat.stitch; ctx.lineWidth = 0.6;
+  ctx.beginPath(); ctx.moveTo(89, 185); ctx.lineTo(218, 185); ctx.lineTo(229, 212.5); ctx.lineTo(79, 212.5); ctx.closePath(); ctx.stroke(); ctx.restore();
+  // Light from the screen grazes the back edge of the pad, below the laptop itself.
+  glow(174, 185, 43, 8, `${workstationAccent}22`);
+  drawMechanicalKeyboard(ctx, theme, state, t, { gold: decor?.goldKeyboard, intensity });
+
+  // A compact mouse clears the keyboard (x <= 211), charms, stacked cups and girl props.
+  const mouseX = 218.5 + (state === "tool" ? Math.sin(phase * 0.5) * 1.5 : 0);
+  const mouseY = 208.5;
+  ellipse(mouseX, mouseY + 4.5, 5.5, 1.8, "#10182735");
+  rect(mouseX - 5, mouseY - 5.5, 10, 12, 4.5, theme.mouse.shade);
+  rect(mouseX - 4.8, mouseY - 6, 9.6, 10.5, 4.5, theme.mouse.shell, theme.mouse.rim);
+  line([[mouseX, mouseY - 5.2], [mouseX, mouseY - 1.5]], theme.mouse.shade, 0.6);
+  rect(mouseX - 0.8, mouseY - 4.2, 1.6, 3, 0.8, theme.mouse.wheel);
+  rect(mouseX - 0.45, mouseY - 3.7, 0.9, 1.7, 0.4, theme.mouse.light);
+  for (let i = 0; i < 3; i++) line([[mouseX - 3 + i * 2, mouseY + 4.5], [mouseX - 1 + i * 2, mouseY + 4.5]], theme.keyboard.underglow[i], 0.8);
+
+  // Live hands meet the mechanical keys, with trails and an urgent pennant.
+  for (const side of [-1, 1]) {
+    const strike = typing ? Math.sin(phase + (side === 1 ? Math.PI : 0)) : 0;
+    let x = 148 + side * 38;
+    let y = typing ? 182 + strike * (8 + intensity * 8) : 180 + bounce;
+    if (state === "thinking" && side === 1) { x = 166; y = 139 + bounce; }
+    if (state === "error") { x = 150 + side * 55; y = 100 + Math.abs(Math.sin(t * 10)) * 8; }
+    if (state === "done") { x = 150 + side * 65; y = 115 + bounce; }
+    if (state === "waiting" && side === 1) { x = 214; y = 118 + Math.sin(t * 9) * 8; }
+    if (typing) for (let i = 3; i > 0; i--) ellipse(x, y - i * 7, 13, 8, `${skin.muzzle}${i === 3 ? "15" : i === 2 ? "30" : "55"}`);
+    if (!isCustomCharacterId(character)) {
+      const shoulder = [146 + side * 25, 160 + (state === "waiting" || state === "done" ? bounce * 0.45 : 0)];
+      const lobster = character === "lobster";
+      const human = character === "whale" || isAnimeGirl(character);
+      const milk = isMilkFamilyCharacter(character);
+      line([shoulder, [x, y]], lobster ? "#9e2f1e" : human ? "#22293f" : milk ? "#6b5322" : "#1b2438", lobster ? 12 : human || milk ? 12.5 : 13);
+      line([shoulder, [x, y]], human ? skin.shade : character === "doubao" ? "#fff6ea" : skin.fur, lobster ? 9 : human || milk ? 9.5 : 10);
+      ctx.save(); ctx.translate(x, y);
+      if (character === "lobster") {
+        ellipse(0, 0, 12, 8.5, skin.fur, "#9e2f1e");
+        shape([[-9, -3], [-10, -11], [-3, -7], [0, -2], [3, -7], [10, -11], [9, -3]], skin.fur, "#9e2f1e");
+        ellipse(-4, -1, 4, 2, "#ffd0af");
+      } else if (isMilkFamilyCharacter(character)) {
+        ellipse(0, 0, 11.5, 8, skin.fur, "#6b5322");
+        ellipse(-3.5, -2, 3.8, 1.8, skin.muzzle);
+      } else if (character === "whale" || isAnimeGirl(character)) {
+        rect(-9, -9, 18, 7, 3.5, "#fffaf3", `${skin.shade}88`);
+        ellipse(0, 1, 9.5, 7.5, skin.muzzle, "#3a2d42");
+      } else {
+        ellipse(0, 0, 12, 8.5, character === "doubao" ? "#fff6ea" : skin.fur, "#1b2438");
+        ellipse(0, 2.5, 6.5, 3.2, skin.muzzle);
       }
-      if (typing || state === "tool") {
-        const tap = Math.abs(Math.sin(phase));
-        ctx.translate(0, -tap * (2.2 + intensity * 2.4));
-        ctx.rotate(Math.sin(phase * 0.5) * 0.014);
-        ctx.scale(1 - tap * 0.01, 1 + tap * 0.018);
-      }
-      if (state === "waiting" || state === "done" || petted) {
-        ctx.translate(0, bounce);
-        ctx.rotate(Math.sin(t * (state === "waiting" ? 6 : 4)) * (petted ? 0.025 : 0.018));
+      ctx.restore();
+    }
+    if (state === "waiting" && side === 1) {
+      ctx.save(); ctx.translate(x, y); ctx.rotate(Math.sin(t * 9) * 0.15);
+      line([[0, 4], [0, -46]], "#ffe4e9", 3);
+      shape([[1, -47], [35, -42], [29, -31], [35, -20], [1, -25]], "#ff657e"); text("!", 17, -34, "#fff6f8", 16); ctx.restore();
+    }
+  }
+
+  // One carefully bounded laptop footprint for every character, clear of right-side props.
+  ctx.save(); ctx.translate(181, 170);
+  rect(-36, 18.5, 72, 2.5, 1.2, theme.laptop.base);
+  rect(-28, 16, 56, 3.4, 1.7, theme.laptop.hinge);
+  rect(-34, -20, 68, 38, 5, theme.laptop.shell);
+  rect(-32.5, -18.5, 65, 35, 3.8, theme.laptop.face);
+  ctx.beginPath(); ctx.roundRect(-33.5, -19.5, 67, 37, 4.5); ctx.strokeStyle = theme.laptop.rim; ctx.lineWidth = 1; ctx.stroke();
+  line([[-28, -18], [27, -18]], theme.laptop.rim, 0.45);
+  line([[-31, 16.5], [30, 16.5]], theme.laptop.shell, 1);
+  line([[-30, 19.2], [29, 19.2]], theme.laptop.rim, 0.6);
+  drawLaptopEmblem(ctx, session.provider, state, t, workstationAccent, stalled);
+  ctx.restore();
+
+  // Coffee always steams; a victory cup follows the raised left paw.
+  const cupX = state === "done" ? 85 : 58;
+  const cupY = state === "done" ? 116 + bounce : 193.5;
+  ctx.save(); ctx.translate(cupX, cupY);
+  ellipse(0, 17.5, 11, 2, "#10182730");
+  ctx.beginPath(); ctx.ellipse(12, 7, 3.8, 4.8, 0, 0, Math.PI * 2);
+  ctx.strokeStyle = theme.mug.shade; ctx.lineWidth = 3; ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(12, 7, 4.5, 5.5, 0, -Math.PI / 2, Math.PI / 2);
+  ctx.strokeStyle = theme.mug.rim; ctx.lineWidth = 0.8; ctx.stroke();
+  rect(-9, 0, 18, 17, 4.5, theme.mug.shade);
+  rect(-8, 0, 14, 15.8, 4, theme.mug.body);
+  line([[-6, 4], [-6, 11]], `${theme.mug.rim}99`, 1.2);
+  ellipse(0, 16, 7, 1.4, theme.mug.shade);
+  ellipse(0, 0, 9, 3, theme.mug.rim);
+  ellipse(0, 0, 7.4, 2.1, theme.mug.coffee);
+  // A stretched milk heart reads as latte art on the foreshortened espresso surface.
+  ctx.beginPath(); ctx.moveTo(0, 1.2); ctx.bezierCurveTo(-7, -0.2, -3, -2.5, 0, -0.4);
+  ctx.bezierCurveTo(3, -2.5, 7, -0.2, 0, 1.2); ctx.fillStyle = theme.mug.latte; ctx.fill();
+  line([[0, 0.7], [1, 1.7]], theme.mug.latte, 0.5);
+  line([[-2, 9], [2, 9]], theme.mug.detail, 1.5);
+  for (let i = 0; i < 3; i++) {
+    const rise = (t * 12 + i * 8) % 27;
+    ctx.save(); ctx.globalAlpha = (1 - rise / 27) * 0.45;
+    ctx.beginPath(); ctx.moveTo(-4 + i * 4, -5 - rise);
+    ctx.bezierCurveTo(5, -12 - rise, -6, -16 - rise, Math.sin(t + i) * 5, -22 - rise);
+    ctx.strokeStyle = theme.mug.steam; ctx.lineWidth = 1.2; ctx.stroke(); ctx.restore();
+  }
+  ctx.restore();
+
+  if (!isCustomCharacterId(character)) {
+    if (typing && intensity > 0.3) for (let i = 0; i < 2; i++) {
+      const progress = (t * 2.2 + i * 0.5) % 1;
+      const x = 194 + i * 10 + progress * 6, y = 82 + progress * 26;
+      ctx.save(); ctx.globalAlpha = 1 - progress;
+      ctx.beginPath(); ctx.moveTo(x, y - 6);
+      ctx.bezierCurveTo(x - 5, y, x - 4, y + 5, x, y + 5);
+      ctx.bezierCurveTo(x + 4, y + 5, x + 5, y, x, y - 6);
+      ctx.fillStyle = "#84e1ff"; ctx.fill(); ctx.restore();
+    }
+    if (state === "error") {
+      const rise = (t * 17) % 38;
+      ctx.save(); ctx.translate(146 + Math.sin(t * 2) * 7, 62 - rise); ctx.globalAlpha = 1 - rise / 48;
+      ctx.beginPath(); ctx.moveTo(-9, 3);
+      ctx.bezierCurveTo(-18, -17, 15, -22, 11, -3);
+      ctx.bezierCurveTo(9, 4, 3, 7, 6, 15);
+      ctx.bezierCurveTo(-2, 11, -6, 9, -9, 3);
+      ctx.fillStyle = "#c4efffc7"; ctx.fill();
+      text(language === "zh-CN" ? "魂" : "…", 0, -3, "#4c6f91", 11); ctx.restore();
+    }
+    if (state === "done" || petted) {
+      for (const [i, x, y] of [[0, 96, 88], [1, 198, 84]]) {
+        const twinkle = (Math.sin(t * 7 + i * Math.PI) + 1) / 2;
+        ctx.save(); ctx.globalAlpha = 0.4 + twinkle * 0.6;
+        text("✦", x, y, "#ffd780", 12 + twinkle * 6); ctx.restore();
       }
     }
-    if (image) {
-      const scale = Math.min(248 / image.naturalWidth, 236 / image.naturalHeight);
-      const drawW = image.naturalWidth * scale, drawH = image.naturalHeight * scale;
-      ctx.imageSmoothingEnabled = modelStyle !== "hd-pixel";
-      if (ctx.imageSmoothingEnabled) ctx.imageSmoothingQuality = "high";
-      if (palette !== "none") ctx.filter = palette;
-      ctx.drawImage(image, -drawW / 2, -drawH, drawW, drawH);
-    } else rect(-76, -176, 152, 160, 24, `${skin.fur}22`, `${workstationAccent}55`);
-    ctx.restore();
-
     if (typing || state === "tool") for (let i = 0; i < 3; i++) {
       const pulse = (Math.sin(phase + i * 2) + 1) / 2;
       ctx.save(); ctx.globalAlpha = 0.25 + pulse * 0.65;
@@ -318,15 +388,9 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
       ctx.save(); ctx.globalAlpha = 0.6 + Math.sin(t * 3) ** 2 * 0.4;
       rect(94, 173, 6, 2.5, 1.2, "#ffc46b"); ctx.restore();
     }
-    if (state === "waiting") {
-      ctx.save(); ctx.translate(218, 122); ctx.rotate(Math.sin(t * 9) * 0.15);
-      line([[0, 4], [0, -46]], "#ffe4e9", 3);
-      shape([[1, -47], [35, -42], [29, -31], [35, -20], [1, -25]], "#ff657e");
-      text("!", 17, -34, "#fff6f8", 16); ctx.restore();
-    }
   }
 
-  if (decor) drawDeskOrnaments(ctx, decor, t, accent, character !== "overtime-cat");
+  if (decor) drawDeskOrnaments(ctx, decor, t, accent, true);
 
   if (state === "thinking") {
     for (let i = 0; i < 3; i++) ellipse(215 + i * 12, 62 - Math.sin(t * 4 - i) * 4, 3 + i, 3 + i, accent);

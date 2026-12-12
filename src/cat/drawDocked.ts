@@ -1,5 +1,6 @@
 import { drawDeskOrnaments, type DeskDecorState } from "./deskDecor";
 import type { AgentSession, CharacterId, DockMode, ModelStyleId } from "../types/agent";
+import { isMilkFamilyCharacter } from "../types/agent";
 import { waitingText, type Language } from "../i18n";
 import type { CatSkin } from "./skins";
 import { getProviderTheme } from "./skins";
@@ -78,6 +79,10 @@ export function drawDocked(ctx: CanvasRenderingContext2D, dock: DockMode, sessio
     if (character === "lobster") {
       shape("M0 12 C-18 12 -19 -6 -9 -18 L-3 -20 L-2 -3 L4 -19 Q17 -10 15 2 Q13 13 0 12 Z", skin.fur, "#9e2f1e");
       curve("M-10 1 Q-4 10 6 7", "#ffd0af", 1.5);
+    } else if (isMilkFamilyCharacter(character)) {
+      oval(0, 5, 11.5, 8, skin.fur);
+      ctx.strokeStyle = "#6b5322"; ctx.lineWidth = 1.5; ctx.stroke();
+      oval(-3.5, 3, 3.8, 1.8, skin.muzzle);
     } else {
       const human = character === "whale" || isAnimeGirl(character);
       if (human) {

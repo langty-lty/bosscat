@@ -1,7 +1,7 @@
 import { computeDeskDecor } from "./deskDecor";
 import * as deskThemes from "./deskThemes";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AGENT_STATES, CHARACTER_IDS, MODEL_STYLE_IDS, DOCK_MODES } from "../types/agent";
+import { AGENT_STATES, CHARACTER_IDS, MILK_FAMILY_CHARACTER_IDS, MODEL_STYLE_IDS, DOCK_MODES } from "../types/agent";
 import { createCat } from "../demo/scenarios";
 import { deskCanvasSize } from "../preferences";
 import { getCharacterSkin } from "./characters";
@@ -47,6 +47,17 @@ beforeEach(() => vi.stubGlobal("Path2D", class { constructor(path: string) { exp
 afterEach(() => { clearModelSpriteCache(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe("all-character edge poses", () => {
+  it.each(MILK_FAMILY_CHARACTER_IDS.flatMap((character) => (["top", "left", "right"] as const).map((dock) => ({ character, dock }))))("gives $character smooth dough paws without claw lines when docked $dock", ({ character, dock }) => {
+    const paths: string[] = [];
+    vi.stubGlobal("Path2D", class { constructor(path: string) { paths.push(path); } });
+    const { ctx } = recordingContext();
+    const ellipse = vi.fn(); ctx.ellipse = ellipse;
+    const { session } = createCat("dough", "codex", "coding", 0.8, character);
+    drawDocked(ctx, dock, session, getCharacterSkin(character, "tuxedo"), 2.4, { particles: [], state: "coding", enteredAt: 0, lastSpawn: 0 }, false, "en", character);
+    expect(ellipse.mock.calls.filter(([x, y, rx, ry]) => x === 0 && y === 5 && rx === 11.5 && ry === 8)).toHaveLength(2);
+    expect(ellipse.mock.calls.filter(([x, y, rx, ry]) => x === -3.5 && y === 3 && rx === 3.8 && ry === 1.8)).toHaveLength(2);
+    expect(paths).not.toContain("M-4 5 L-4 10 M3 5 L3 10");
+  });
   it.each(DOCK_MODES)("mirrors %s only when the pose can keep facing inward", (dock) => {
     const normal = recordingContext(), flipped = recordingContext();
     const { session, character } = createCat("flip", "codex", "tool");
@@ -58,7 +69,7 @@ describe("all-character edge poses", () => {
       expect(flipped.scales).not.toContainEqual([-1, 1]);
     } else {
       expect(flipped.scales).toContainEqual([-1, 1]);
-      const original = normal.fills.find((fill) => fill.width === (dock === "top" ? 116 : 152))!;
+      const original = normal.fills.find((fill) => fill.width === (dock === "top" ? 116 : 124))!;
       const mirrored = flipped.fills.find((fill) => fill.width === original.width)!;
       expect(mirrored.matrix[0]).toBe(-original.matrix[0]);
       const anchorX = (fill: typeof original) => fill.matrix[0] * fill.x + fill.matrix[2] * fill.y + fill.matrix[4];
@@ -209,18 +220,20 @@ describe("themed docked peripherals", () => {
 
 
 it.each(MODEL_STYLE_IDS.flatMap((style) => DOCK_MODES.map((dock) => ({ style, dock }))))("forwards $style to the $dock sprite pose while preserving the compact deck", ({ style, dock }) => {
-  const image = { complete: true, naturalWidth: 1024, naturalHeight: 1024 } as HTMLImageElement;
+  const image = { complete: true, naturalWidth: 576, naturalHeight: 544 } as HTMLImageElement;
   setModelSpriteForTest(modelSpriteUrl(style, "whale"), image);
   const { session } = createCat("style-dock", "codex", "waiting", 0.8, "whale");
   const frame = recordingContext();
   drawDocked(frame.ctx, dock, session, getCharacterSkin("whale", "sakura"), 2, { particles: [], lastSpawn: 0, state: "waiting", enteredAt: 0 }, false, "en", "whale", 0, undefined, true, undefined, "retro-cream", true, style);
-  expect(frame.images).toHaveLength(1);
-  expect(frame.images[0].args[0]).toBe(image);
-  expect(frame.images[0].smoothing).toBe(style !== "hd-pixel");
   const compact = ["top", "left", "right"].includes(dock);
-  expect(frame.images[0].args.length).toBe(compact ? 9 : 5);
+  expect(frame.images).toHaveLength(compact ? 1 : 12);
+  for (const call of frame.images) {
+    expect(call.args[0]).toBe(image);
+    expect(call.smoothing).toBe(true);
+    expect(call.args.length).toBe(9);
+  }
   if (compact) {
-    expect(frame.images[0].args.slice(1, 5)).toEqual([0, 0, 1024, 655]);
+    expect(frame.images[0].args.slice(1, 5)).toEqual([0, 0, 576, 435]);
     expect(frame.fills.some((fill) => fill.color === deskThemes.getDeskTheme("retro-cream").keyboard.case)).toBe(true);
   }
   expect(frame.fills.some((fill) => fill.color === "#ffc46b")).toBe(true);

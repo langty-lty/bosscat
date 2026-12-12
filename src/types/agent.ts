@@ -47,10 +47,14 @@ export const MODEL_STYLE_IDS = ["gacha-chibi", "live2d-cel", "figurine-3d", "hd-
 export type ModelStyleId = typeof MODEL_STYLE_IDS[number];
 export type CatSkinId = "tuxedo" | "calico" | "cyber-void" | "sakura";
 export const MASCOT_CHARACTER_IDS = ["overtime-cat", "lobster", "milk-dragon", "doubao", "cyber-cat"] as const;
+export const MILK_FAMILY_CHARACTER_IDS = ["nai-wa", "nai-dan", "nai-dou", "xiao-nai-wa", "nai-mao", "nai-gou", "nai-cha", "sigma-nai"] as const;
 export const AI_GIRL_CHARACTER_IDS = ["whale", "gpt-girl", "claude-girl", "gemini-girl", "grok-girl", "glm-girl", "qwen-girl", "kimi-girl", "ernie-girl"] as const;
-export type BuiltInCharacterId = typeof MASCOT_CHARACTER_IDS[number] | typeof AI_GIRL_CHARACTER_IDS[number];
+export type BuiltInCharacterId = typeof MASCOT_CHARACTER_IDS[number] | typeof MILK_FAMILY_CHARACTER_IDS[number] | typeof AI_GIRL_CHARACTER_IDS[number];
 export type CharacterId = BuiltInCharacterId | `custom:${string}`;
-export const CHARACTER_IDS: BuiltInCharacterId[] = [...MASCOT_CHARACTER_IDS, ...AI_GIRL_CHARACTER_IDS];
+export const CHARACTER_IDS: BuiltInCharacterId[] = [...MASCOT_CHARACTER_IDS, ...AI_GIRL_CHARACTER_IDS, ...MILK_FAMILY_CHARACTER_IDS];
+export function isMilkFamilyCharacter(id: string): id is typeof MILK_FAMILY_CHARACTER_IDS[number] {
+  return MILK_FAMILY_CHARACTER_IDS.some((character) => character === id);
+}
 export function isCustomCharacterId(id: unknown): id is `custom:${string}` {
   return typeof id === "string" && id.startsWith("custom:") && id.length > 7;
 }

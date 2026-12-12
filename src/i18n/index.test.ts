@@ -53,7 +53,7 @@ describe("app language", () => {
       expect(Object.keys(text.accessories)).toEqual(PROVIDERS);
       expect(Object.keys(text.characters)).toEqual(CHARACTER_IDS);
       expect(Object.keys(text.characterHints)).toEqual(CHARACTER_IDS);
-      expect(Object.keys(text.characterGroups)).toEqual(["mascots", "girls"]);
+      expect(Object.keys(text.characterGroups)).toEqual(["mascots", "milkFamily", "girls"]);
       for (const id of CHARACTER_IDS) expect(Object.keys(text.palettes[id])).toEqual(SKIN_IDS);
     }
     expect(translations["zh-CN"].waiting).toBe("老板，等你拍板！");
