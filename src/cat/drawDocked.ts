@@ -1,4 +1,4 @@
-import { drawDeskOrnaments, type DeskDecorState } from "./deskDecor";
+import { drawDeskOrnaments, drawSideDeskOrnaments, type DeskDecorState } from "./deskDecor";
 import type { AgentSession, CharacterId, DockMode, ModelStyleId } from "../types/agent";
 import { isMilkFamilyCharacter } from "../types/agent";
 import { waitingText, type Language } from "../i18n";
@@ -49,8 +49,8 @@ export function drawDocked(ctx: CanvasRenderingContext2D, dock: DockMode, sessio
   round(railStart, side ? 93 : 5, side ? 216 : 256, 2, theme.id === "cyber-neon" ? accent : theme.desk.trim);
   ctx.restore();
 
-  const peek = side && state === "waiting" ? 9 : state === "coding" ? 3 + Math.sin(t * 13) * 2 : 0;
-  ctx.save(); ctx.translate(128, -10 + (side ? -peek : peek)); ctx.scale(0.66, 0.66); ctx.translate(-150, 0);
+  const peek = side && state === "waiting" ? 5 : state === "coding" ? 3 + Math.sin(t * 13) * 2 : 0;
+  ctx.save(); ctx.translate(128, side ? -22 - peek : -10 + peek); ctx.scale(0.66, 0.66); ctx.translate(-150, 0);
   // Crop the sprite above the keyboard rail; custom portraits retain their body renderer.
   ctx.beginPath(); ctx.roundRect(60, 12, 200, 145, [18, 18, 35, 35]); ctx.clip();
   ctx.translate(150, 100); ctx.rotate(state === "thinking" ? Math.sin(t * 1.2) * 0.035 : 0); ctx.translate(-150, -100);
@@ -85,19 +85,15 @@ export function drawDocked(ctx: CanvasRenderingContext2D, dock: DockMode, sessio
       oval(-3.5, 3, 3.8, 1.8, skin.muzzle);
     } else {
       const human = character === "whale" || isAnimeGirl(character);
-      if (human) {
-        round(-12, -12, 24, 12, "#fffaf3");
-        for (let i = 0; i < 5; i++) oval(-10 + i * 5, 0, 3, 3, "#fffaf3");
-      }
-      const paw = character === "milk-dragon" || character === "doubao" ? "#65503c" : human ? skin.muzzle : skin.fur;
-      oval(0, 5, 12, 9, paw);
+      const paw = character === "doubao" ? "#fff6ea" : human ? skin.muzzle : skin.fur;
+      oval(0, 5, human ? 9.5 : 12, human ? 7 : 9, paw);
       curve("M-4 5 L-4 10 M3 5 L3 10", human ? "#ce9caa" : skin.shade, 1);
       if (!human) oval(0, 8, 5, 2.5, skin.muzzle);
     }
     ctx.restore();
   }
   if (state === "waiting") {
-    ctx.save(); ctx.translate(side ? 188 : 195, side ? 30 : 84); ctx.rotate(Math.sin(t * 9) * 0.12);
+    ctx.save(); ctx.translate(side ? (dock === "right" ? 58 : 172) : 195, side ? 30 : 84); ctx.rotate(Math.sin(t * 9) * 0.12);
     curve("M0 0 L0 44", "#ffe4e9", 2.5);
     shape("M1 15 L26 18 L20 28 L25 39 L1 36 Z", "#ff506e"); label("!", 12, 27, "#fff", 14); ctx.restore();
   }
@@ -115,10 +111,11 @@ export function drawDocked(ctx: CanvasRenderingContext2D, dock: DockMode, sessio
     round(-1, -2, 3, 5, [accent, "#ff9dc8", "#ffd780", "#85f1ca"][i % 4], 1); ctx.restore();
   }
   ctx.restore();
-  if (decor) {
+  if (decor && side) {
+    drawSideDeskOrnaments(ctx, decor, t, accent, dock);
+  } else if (decor) {
     ctx.save();
-    // Compact edge poses retain the whole tiny ornament scene inside their canvas.
-    ctx.translate(side ? 0 : 22, side ? 22 : -25); ctx.scale(side ? 0.53 : 0.7, side ? 0.53 : 0.7);
+    ctx.translate(22, -25); ctx.scale(0.7, 0.7);
     drawDeskOrnaments(ctx, decor, t, accent);
     ctx.restore();
   }

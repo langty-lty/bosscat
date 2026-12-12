@@ -1,7 +1,7 @@
 import { computeDeskDecor } from "./deskDecor";
 import * as deskThemes from "./deskThemes";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AGENT_STATES, CHARACTER_IDS, MILK_FAMILY_CHARACTER_IDS, MODEL_STYLE_IDS, DOCK_MODES } from "../types/agent";
+import { AGENT_STATES, AI_GIRL_CHARACTER_IDS, CHARACTER_IDS, MILK_FAMILY_CHARACTER_IDS, MODEL_STYLE_IDS, DOCK_MODES } from "../types/agent";
 import { createCat } from "../demo/scenarios";
 import { deskCanvasSize } from "../preferences";
 import { getCharacterSkin } from "./characters";
@@ -17,6 +17,8 @@ function recordingContext() {
   let path = { x: 0, y: 0, width: 0, height: 0, matrix, clipped };
   const fills: (typeof path & { color: string })[] = [];
   const strokes: { color: string; width: number }[] = [];
+  const ellipses: { x: number; y: number; rx: number; ry: number; color: string }[] = [];
+  let oval: { x: number; y: number; rx: number; ry: number } | undefined;
   const texts: { value: string; x: number; y: number; maxWidth?: number; matrix: Matrix }[] = [];
   const images: { args: any[]; smoothing: boolean; matrix: Matrix }[] = [];
   const scales: [number, number][] = [];
@@ -31,8 +33,13 @@ function recordingContext() {
       const [a, b, c, d, e, f] = matrix; const cos = Math.cos(angle); const sin = Math.sin(angle);
       matrix = [a * cos + c * sin, b * cos + d * sin, c * cos - a * sin, d * cos - b * sin, e, f];
     };
+    if (key === "beginPath") return () => { oval = undefined; };
+    if (key === "ellipse") return (x: number, y: number, rx: number, ry: number) => { oval = { x, y, rx, ry }; };
     if (key === "roundRect") return (x: number, y: number, width: number, height: number) => { path = { x, y, width, height, matrix: [...matrix], clipped }; };
-    if (key === "fill") return () => fills.push({ ...path, color: props.fillStyle });
+    if (key === "fill") return () => {
+      fills.push({ ...path, color: props.fillStyle });
+      if (oval) ellipses.push({ ...oval, color: props.fillStyle });
+    };
     if (key === "stroke") return () => strokes.push({ color: props.strokeStyle, width: props.lineWidth });
     if (key === "clip") return () => { clipped = true; };
     if (key === "drawImage") return (...args: any[]) => images.push({ args, smoothing: target.imageSmoothingEnabled, matrix: [...matrix] });
@@ -40,13 +47,34 @@ function recordingContext() {
     if (key === "createLinearGradient" || key === "createRadialGradient") return () => ({ addColorStop() {} });
     return () => {};
   } }) as CanvasRenderingContext2D;
-  return { ctx, fills, strokes, texts, scales, images };
+  return { ctx, fills, strokes, texts, scales, images, ellipses };
 }
 
 beforeEach(() => vi.stubGlobal("Path2D", class { constructor(path: string) { expect(path).not.toMatch(/NaN|undefined|Infinity/); } }));
 afterEach(() => { clearModelSpriteCache(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe("all-character edge poses", () => {
+  it.each(AI_GIRL_CHARACTER_IDS.flatMap((character) => (["top", "left", "right"] as const).map((dock) => ({ character, dock }))))("gives $character compact rounded hands without blocky frills when docked $dock", ({ character, dock }) => {
+    const { session } = createCat("compact-hands", "codex", "coding", 0.8, character);
+    const skin = getCharacterSkin(character, "tuxedo");
+    const frame = recordingContext();
+    drawDocked(frame.ctx, dock, session, skin, 2.4, { particles: [], state: "coding", enteredAt: 0, lastSpawn: 0 }, false, "en", character);
+    expect(frame.ellipses.filter((ellipse) => ellipse.x === 0 && ellipse.y === 5 && ellipse.rx === 9.5 && ellipse.ry === 7 && ellipse.color === skin.muzzle)).toHaveLength(2);
+    expect(frame.fills.filter((fill) => fill.x === -12 && fill.y === -12 && fill.width === 24 && fill.height === 12 && fill.color === "#fffaf3")).toHaveLength(0);
+    expect(frame.ellipses.filter((ellipse) => ellipse.rx === 3 && ellipse.ry === 3 && ellipse.color === "#fffaf3")).toHaveLength(0);
+  });
+  it.each((["milk-dragon", "doubao"] as const).flatMap((character) => (["top", "left", "right"] as const).map((dock) => ({ character, dock }))))("keeps $character paws in its light character palette when docked $dock", ({ character, dock }) => {
+    for (const palette of SKIN_IDS) {
+      const { session } = createCat("light-paws", "codex", "coding", 0.8, character);
+      const skin = getCharacterSkin(character, palette);
+      const frame = recordingContext();
+      drawDocked(frame.ctx, dock, session, skin, 2.4, { particles: [], state: "coding", enteredAt: 0, lastSpawn: 0 }, false, "en", character);
+      const paws = frame.ellipses.filter((ellipse) => ellipse.x === 0 && ellipse.y === 5 && ellipse.rx === 12 && ellipse.ry === 9);
+      expect(paws).toHaveLength(2);
+      expect(paws.map((paw) => paw.color)).toEqual(Array(2).fill(character === "doubao" ? "#fff6ea" : skin.fur));
+      expect(paws.every((paw) => paw.color !== "#65503c")).toBe(true);
+    }
+  });
   it.each(MILK_FAMILY_CHARACTER_IDS.flatMap((character) => (["top", "left", "right"] as const).map((dock) => ({ character, dock }))))("gives $character smooth dough paws without claw lines when docked $dock", ({ character, dock }) => {
     const paths: string[] = [];
     vi.stubGlobal("Path2D", class { constructor(path: string) { paths.push(path); } });
@@ -167,6 +195,31 @@ describe("all-character edge poses", () => {
 
 
 describe("ornaments in every dock", () => {
+  it.each(["left", "right"] as const)("separates the %s shelf, face, pennant and alert", (dock) => {
+    const image = { complete: true, naturalWidth: 576, naturalHeight: 544 } as HTMLImageElement;
+    setModelSpriteForTest(modelSpriteUrl("gacha-chibi", "doubao"), image);
+    const decor = computeDeskDecor({ hour: 23, totalTokens: 50_000_000 });
+    for (const state of ["idle", "waiting"] as const) {
+      const { session } = createCat("side", "codex", state, 0.8, "doubao");
+      const frame = recordingContext();
+      drawDocked(frame.ctx, dock, session, getCharacterSkin("doubao", "tuxedo"), 0,
+        { particles: [], lastSpawn: 0, state, enteredAt: 0 }, false, "en", "doubao", 0, undefined, false, decor);
+      const shelf = frame.fills.find(({ color }) => color === "#1e293dcc")!;
+      expect(shelf.matrix).toEqual([1, 0, 0, 1, 0, 0]);
+      expect(shelf.y + shelf.height).toBeLessThanOrEqual(34);
+      const { matrix, args } = frame.images[0];
+      const edge = matrix[0] * 150 + matrix[2] * (args[6] + args[8]) + matrix[4];
+      const depth = dock === "left" ? 100 - edge : edge - 62;
+      expect(depth).toBeCloseTo(154 * 0.66 - 22 - (state === "waiting" ? 5 : 0));
+      expect(depth).toBeGreaterThan(72);
+      if (state === "waiting") {
+        const flag = frame.texts.find(({ value }) => value === "!")!;
+        const y = flag.matrix[1] * flag.x + flag.matrix[3] * flag.y + flag.matrix[5];
+        expect(y).toBeCloseTo(dock === "left" ? 156 : 158);
+        expect(y + 14).toBeLessThan(dockAlertRect(dock).y);
+      }
+    }
+  });
   it.each(DOCK_MODES)("renders golden keyboard and vector ornaments in %s, including custom characters", (dock) => {
     const cat = createCat("decor", "codex", "coding", 0.8, "custom:theme");
     const decor = computeDeskDecor({ hour: 23, totalTokens: 50_000_000 });
@@ -233,7 +286,10 @@ it.each(MODEL_STYLE_IDS.flatMap((style) => DOCK_MODES.map((dock) => ({ style, do
     expect(call.args.length).toBe(9);
   }
   if (compact) {
-    expect(frame.images[0].args.slice(1, 5)).toEqual([0, 0, 576, 435]);
+    expect(frame.images[0].args.slice(1, 5)).toEqual([0, 0, 576, 337]);
+    const [, , , , , , y, width, height] = frame.images[0].args;
+    expect(width).toBeLessThanOrEqual(184); expect(height).toBeLessThanOrEqual(138);
+    expect(y + height).toBe(154);
     expect(frame.fills.some((fill) => fill.color === deskThemes.getDeskTheme("retro-cream").keyboard.case)).toBe(true);
   }
   expect(frame.fills.some((fill) => fill.color === "#ffc46b")).toBe(true);

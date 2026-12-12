@@ -1,13 +1,12 @@
 import { drawDeskOrnaments, type DeskDecorState } from "./deskDecor";
 import { translations, waitingText, type Language } from "../i18n";
 import type { AgentSession, CharacterId, ModelStyleId } from "../types/agent";
-import { clampIntensity, isMilkFamilyCharacter } from "../types/agent";
+import { clampIntensity } from "../types/agent";
 import type { CatSkin } from "./skins";
 import { getProviderTheme } from "./skins";
 import { drawCustomCharacterBody, isCustomCharacterId } from "./customCharacters";
 import { getLoadedModelSprite, paletteFilterForSkin } from "./modelSprites";
 import { drawLaptopEmblem, drawMechanicalKeyboard, getDeskTheme, type DeskThemeId } from "./deskThemes";
-import { isAnimeGirl } from "./animeGirls";
 
 export const CAT_WIDTH = 300;
 export const CAT_HEIGHT = 280;
@@ -165,55 +164,66 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
         // All four styles are Retina masters, including the pixel-cluster portraits.
         ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
         if (palette !== "none") ctx.filter = palette;
-        const cropH = Math.max(1, Math.round(image.naturalHeight * 0.8));
-        const scale = Math.min(186 / image.naturalWidth, 140 / cropH);
+        const cropH = Math.max(1, Math.round(image.naturalHeight * 0.62));
+        const scale = Math.min(184 / image.naturalWidth, 138 / cropH);
         const w = image.naturalWidth * scale, h = cropH * scale;
         const dy = Math.round(bounce * 2) / 2;
-        ctx.drawImage(image, 0, 0, image.naturalWidth, cropH, Math.round(150 - w / 2), Math.round(152 + dy - h), Math.round(w), Math.round(h));
+        ctx.drawImage(image, 0, 0, image.naturalWidth, cropH, Math.round(150 - w / 2), Math.round(154 + dy - h), Math.round(w), Math.round(h));
       } else rect(96, 44 + bounce, 108, 102, 24, `${skin.fur}26`);
       ctx.restore(); ctx.restore(); if (flip) ctx.restore(); return;
     }
 
-    // The waist sits behind the live desktop; grading never leaks into its materials.
-    ctx.save(); ctx.beginPath(); ctx.roundRect(0, 0, CAT_WIDTH, 186, 0); ctx.clip();
+    // Tuck the artwork's waist cut deep behind the desk, clipping any low side tips.
+    ctx.save(); ctx.beginPath(); ctx.roundRect(0, 0, CAT_WIDTH, 182, 0); ctx.clip();
     const articulated = image && t > 0 && (state !== "idle" || petted);
-    ctx.translate(146, 188 + (articulated ? 0 : Math.round(bounce * 2) / 2));
+    ctx.translate(146, 204);
     if (image) {
-      const scale = Math.min(178 / image.naturalWidth, 168 / image.naturalHeight);
+      const scale = Math.min(190 / image.naturalWidth, 184 / image.naturalHeight);
       const drawW = Math.round(image.naturalWidth * scale), drawH = Math.round(image.naturalHeight * scale);
       ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
       if (palette !== "none") ctx.filter = palette;
       if (articulated) {
         // Taper the motion from head to waist, overlapping bands to avoid seams.
         const SLICES = 12;
-        for (let i = 0; i < SLICES; i++) {
-          const w = Math.pow(1 - i / (SLICES - 1), 1.35);
-          const sy0 = Math.floor((i * image.naturalHeight) / SLICES);
-          const sy1 = Math.ceil(((i + 1) * image.naturalHeight) / SLICES);
-          const sh = Math.max(1, sy1 - sy0);
-          const dyBase = -drawH + (sy0 / image.naturalHeight) * drawH;
-          const dh = ((sy1 - sy0) / image.naturalHeight) * drawH + (i < SLICES - 1 ? 0.75 : 0);
+        const offsetFor = (i: number): [number, number] => {
+          const w = Math.pow(1 - i / (SLICES - 1), 1.3);
           let dx: number, dy: number;
           if (typing) {
-            dx = Math.sin(t * 2.4) * (3.0 + intensity * 2.2) * w;
-            dy = Math.abs(Math.sin(phase * 0.5)) * (3.2 + intensity * 2.8) * w;
+            dx = (Math.sin(t * 2.4) * 2.8 + Math.sin(phase) * (1.5 + intensity * 1.3)) * w;
+            dy = Math.abs(Math.sin(phase * 0.5)) * (3.2 + intensity * 2.6) * w;
           } else if (state === "tool") {
             dx = (3.4 + Math.sin(t * 3.2) * 2.4) * w;
             dy = (1.8 + Math.sin(t * 6.4) * 1.4) * w;
           } else if (state === "thinking") {
-            dx = Math.sin(t * 1.8) * 5.4 * w;
-            dy = Math.abs(Math.sin(t * 1.8)) * 1.8 * w;
+            dx = Math.sin(t * 1.8) * 5.6 * w;
+            dy = Math.abs(Math.sin(t * 1.8)) * 2.0 * w;
           } else if (state === "waiting") {
             dx = Math.sin(t * 6) * 3.8 * w;
-            dy = bounce * (0.35 + 0.65 * w);
+            dy = bounce * w;
           } else if (state === "error") {
             dx = Math.sin(t * 28 + i * 0.45) * 3.0 * w;
             dy = Math.abs(Math.sin(t * 14)) * 2.4 * w;
           } else {
             dx = Math.sin(t * 4.5) * 4.2 * w;
-            dy = bounce * (0.35 + 0.65 * w);
+            dy = bounce * w;
           }
-          ctx.drawImage(image, 0, sy0, image.naturalWidth, sh, -drawW / 2 + dx, dyBase + dy, drawW, dh);
+          return [dx, dy];
+        };
+        for (let i = 0; i < SLICES; i++) {
+          const sy0 = Math.floor((i * image.naturalHeight) / SLICES);
+          const sy1 = Math.ceil(((i + 1) * image.naturalHeight) / SLICES);
+          const sh = Math.max(1, sy1 - sy0);
+          const [dx, dy] = offsetFor(i);
+          const y0 = -drawH + (sy0 / image.naturalHeight) * drawH + dy;
+          // Follow the next moving edge, except at the fixed waist.
+          let dh = Math.max(1, -y0);
+          if (i < SLICES - 1) {
+            const nextSy0 = Math.floor(((i + 1) * image.naturalHeight) / SLICES);
+            const [, dyNext] = offsetFor(i + 1);
+            const yNext = -drawH + (nextSy0 / image.naturalHeight) * drawH + dyNext;
+            dh = Math.max(1, yNext - y0 + 0.85);
+          }
+          ctx.drawImage(image, 0, sy0, image.naturalWidth, sh, -drawW / 2 + dx, y0, drawW, dh);
         }
       } else ctx.drawImage(image, Math.round(-drawW / 2), -drawH, drawW, drawH);
     } else rect(-62, -152, 124, 152, 26, `${skin.fur}24`, `${workstationAccent}55`);
@@ -256,6 +266,17 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
   // Light from the screen grazes the back edge of the pad, below the laptop itself.
   glow(174, 185, 43, 8, `${workstationAccent}22`);
   drawMechanicalKeyboard(ctx, theme, state, t, { gold: decor?.goldKeyboard, intensity });
+  // The portraits already have painted arms; show keystrokes on the physical caps.
+  if (typing || state === "tool") for (const side of [-1, 1]) {
+    const strike = Math.sin(phase + (side === 1 ? Math.PI : 0));
+    if (strike <= 0.2) continue;
+    const x = side === -1 ? 122 + Math.sin(t * 7) * 8 : 166 + Math.cos(t * 9) * 8;
+    ctx.save(); ctx.shadowColor = workstationAccent; ctx.shadowBlur = 2;
+    ctx.beginPath(); ctx.ellipse(x, 197, 5 + strike * 4, 2 + strike * 1.5, 0, 0, Math.PI * 2);
+    ctx.strokeStyle = `${workstationAccent}88`; ctx.lineWidth = 1; ctx.stroke();
+    ellipse(x + 1, 193 - strike * 2, 1, 1, workstationAccent);
+    ctx.restore();
+  }
 
   // A compact mouse clears the keyboard (x <= 211), charms, stacked cups and girl props.
   const mouseX = 218.5 + (state === "tool" ? Math.sin(phase * 0.5) * 1.5 : 0);
@@ -267,47 +288,6 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
   rect(mouseX - 0.8, mouseY - 4.2, 1.6, 3, 0.8, theme.mouse.wheel);
   rect(mouseX - 0.45, mouseY - 3.7, 0.9, 1.7, 0.4, theme.mouse.light);
   for (let i = 0; i < 3; i++) line([[mouseX - 3 + i * 2, mouseY + 4.5], [mouseX - 1 + i * 2, mouseY + 4.5]], theme.keyboard.underglow[i], 0.8);
-
-  // Live hands meet the mechanical keys, with trails and an urgent pennant.
-  for (const side of [-1, 1]) {
-    const strike = typing ? Math.sin(phase + (side === 1 ? Math.PI : 0)) : 0;
-    let x = 148 + side * 38;
-    let y = typing ? 182 + strike * (8 + intensity * 8) : 180 + bounce;
-    if (state === "thinking" && side === 1) { x = 166; y = 139 + bounce; }
-    if (state === "error") { x = 150 + side * 55; y = 100 + Math.abs(Math.sin(t * 10)) * 8; }
-    if (state === "done") { x = 150 + side * 65; y = 115 + bounce; }
-    if (state === "waiting" && side === 1) { x = 214; y = 118 + Math.sin(t * 9) * 8; }
-    if (typing) for (let i = 3; i > 0; i--) ellipse(x, y - i * 7, 13, 8, `${skin.muzzle}${i === 3 ? "15" : i === 2 ? "30" : "55"}`);
-    if (!isCustomCharacterId(character)) {
-      const shoulder = [146 + side * 25, 160 + (state === "waiting" || state === "done" ? bounce * 0.45 : 0)];
-      const lobster = character === "lobster";
-      const human = character === "whale" || isAnimeGirl(character);
-      const milk = isMilkFamilyCharacter(character);
-      line([shoulder, [x, y]], lobster ? "#9e2f1e" : human ? "#22293f" : milk ? "#6b5322" : "#1b2438", lobster ? 12 : human || milk ? 12.5 : 13);
-      line([shoulder, [x, y]], human ? skin.shade : character === "doubao" ? "#fff6ea" : skin.fur, lobster ? 9 : human || milk ? 9.5 : 10);
-      ctx.save(); ctx.translate(x, y);
-      if (character === "lobster") {
-        ellipse(0, 0, 12, 8.5, skin.fur, "#9e2f1e");
-        shape([[-9, -3], [-10, -11], [-3, -7], [0, -2], [3, -7], [10, -11], [9, -3]], skin.fur, "#9e2f1e");
-        ellipse(-4, -1, 4, 2, "#ffd0af");
-      } else if (isMilkFamilyCharacter(character)) {
-        ellipse(0, 0, 11.5, 8, skin.fur, "#6b5322");
-        ellipse(-3.5, -2, 3.8, 1.8, skin.muzzle);
-      } else if (character === "whale" || isAnimeGirl(character)) {
-        rect(-9, -9, 18, 7, 3.5, "#fffaf3", `${skin.shade}88`);
-        ellipse(0, 1, 9.5, 7.5, skin.muzzle, "#3a2d42");
-      } else {
-        ellipse(0, 0, 12, 8.5, character === "doubao" ? "#fff6ea" : skin.fur, "#1b2438");
-        ellipse(0, 2.5, 6.5, 3.2, skin.muzzle);
-      }
-      ctx.restore();
-    }
-    if (state === "waiting" && side === 1) {
-      ctx.save(); ctx.translate(x, y); ctx.rotate(Math.sin(t * 9) * 0.15);
-      line([[0, 4], [0, -46]], "#ffe4e9", 3);
-      shape([[1, -47], [35, -42], [29, -31], [35, -20], [1, -25]], "#ff657e"); text("!", 17, -34, "#fff6f8", 16); ctx.restore();
-    }
-  }
 
   // One carefully bounded laptop footprint for every character, clear of right-side props.
   ctx.save(); ctx.translate(181, 170);
@@ -322,9 +302,18 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
   drawLaptopEmblem(ctx, session.provider, state, t, workstationAccent, stalled);
   ctx.restore();
 
-  // Coffee always steams; a victory cup follows the raised left paw.
-  const cupX = state === "done" ? 85 : 58;
-  const cupY = state === "done" ? 116 + bounce : 193.5;
+  // Approval flags pivot from a small desk stand, in front of and clear of the laptop.
+  if (state === "waiting") {
+    ellipse(222, 186.5, 5.5, 2, theme.laptop.shell);
+    ctx.save(); ctx.translate(222, 186); ctx.rotate(Math.sin(t * 9) * 0.12);
+    line([[0, 0], [0, -48]], "#ffe4e9", 2.6);
+    shape([[1, -48], [33, -43], [27, -33], [33, -23], [1, -28]], "#ff657e");
+    text("!", 16, -35, "#fff6f8", 15); ctx.restore();
+  }
+
+  // Coffee always steams from its fixed place on the desktop, including victories.
+  const cupX = 58;
+  const cupY = 193.5;
   ctx.save(); ctx.translate(cupX, cupY);
   ellipse(0, 17.5, 11, 2, "#10182730");
   ctx.beginPath(); ctx.ellipse(12, 7, 3.8, 4.8, 0, 0, Math.PI * 2);
@@ -377,12 +366,6 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
         ctx.save(); ctx.globalAlpha = 0.4 + twinkle * 0.6;
         text("✦", x, y, "#ffd780", 12 + twinkle * 6); ctx.restore();
       }
-    }
-    if (typing || state === "tool") for (let i = 0; i < 3; i++) {
-      const pulse = (Math.sin(phase + i * 2) + 1) / 2;
-      ctx.save(); ctx.globalAlpha = 0.25 + pulse * 0.65;
-      ellipse(134 + i * 17, 206 - pulse * 10, 1.3 + pulse, 0.8 + pulse * 0.7, workstationAccent);
-      ctx.restore();
     }
     if (stalled) {
       ctx.save(); ctx.globalAlpha = 0.6 + Math.sin(t * 3) ** 2 * 0.4;

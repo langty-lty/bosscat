@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { computeDeskDecor, drawDeskOrnaments, isNightShiftHour } from "./deskDecor";
+import { computeDeskDecor, drawDeskOrnaments, drawSideDeskOrnaments, isNightShiftHour } from "./deskDecor";
 
 const empty = { nightShift: false, sprout: false, dualMonitor: false, goldKeyboard: false, luckyCat: false };
 describe("local desk milestones", () => {
@@ -35,6 +35,43 @@ describe("crisp ornament drawing", () => {
     }) as CanvasRenderingContext2D;
     return { ctx, calls, colors };
   }
+  it.each(["left", "right"] as const)("keeps upright %s ornaments inside the upper shelf", (dock) => {
+    const decor = computeDeskDecor({ hour: 23, totalTokens: 50_000_000 });
+    const minX = dock === "left" ? 34 : 54;
+    const check = (x: number, y: number) => {
+      expect(x).toBeGreaterThanOrEqual(minX); expect(x).toBeLessThanOrEqual(minX + 74);
+      expect(y).toBeGreaterThanOrEqual(4); expect(y).toBeLessThanOrEqual(34);
+    };
+    for (const time of [NaN, 0, Math.PI / 5.2, 3 * Math.PI / 5.2]) {
+      const { ctx, calls, colors } = recording();
+      drawSideDeskOrnaments(ctx, decor, time, "#63ddff", dock);
+      expect(colors).toEqual(expect.arrayContaining(["#1e293dcc", "#ffe5a5", "#20364c", "#63ddff", "#f4d58a", "#83d6a0"]));
+      let depth = 0;
+      for (const { method, args } of calls) {
+        expect(args.every(Number.isFinite)).toBe(true);
+        const [x, y, w, h] = args;
+        switch (method) {
+          case "save": depth++; break;
+          case "restore": expect(--depth).toBeGreaterThanOrEqual(0); break;
+          case "fillRect": case "roundRect": check(x, y); check(x + w, y + h); break;
+          case "ellipse": {
+            const r = Math.max(w, h);
+            check(x - r, y - r); check(x + r, y + r); break;
+          }
+          case "moveTo": case "lineTo": case "bezierCurveTo":
+            for (let i = 0; i < args.length; i += 2) check(args[i], args[i + 1]);
+            break;
+          case "beginPath": case "fill": case "createRadialGradient": break;
+          default: throw new Error(`Unexpected side ornament operation: ${method}`);
+        }
+      }
+      expect(depth).toBe(0);
+      expect(calls.some(({ method }) => method === "fillText")).toBe(false);
+    }
+    const night = recording();
+    drawSideDeskOrnaments(night.ctx, { ...empty, nightShift: true }, 0, "#63ddff", dock);
+    expect(night.colors).not.toContain("#1e293dcc");
+  });
   it("balances canvas state and draws all unlocked vector ornaments without glyphs", () => {
     const { ctx, calls, colors } = recording();
     drawDeskOrnaments(ctx, computeDeskDecor({ hour: 23, totalTokens: 50_000_000 }), 2.5, "#63ddff");

@@ -228,12 +228,17 @@ describe("animation decor forwarding", () => {
     vi.stubGlobal("cancelAnimationFrame", vi.fn()); vi.stubGlobal("Path2D", class {});
     const decor = decorModule.computeDeskDecor({ hour: 23, totalTokens: 50_000_000 });
     const draw = vi.spyOn(decorModule, "drawDeskOrnaments");
+    const drawSide = vi.spyOn(decorModule, "drawSideDeskOrnaments");
     const tree = CatDeskCanvas({ ...createCat("decor", "codex", "waiting"), language: "en", dock, decor, onFocusSession: vi.fn() });
     const cleanup = vi.mocked(useEffect).mock.calls[0][0]();
     paint(performance.now() + 150);
-    expect(draw).toHaveBeenCalledWith(expect.anything(), decor, 0, expect.any(String), ...(dock === "free" || dock === "bottom" ? [true] : []));
+    if (dock === "left" || dock === "right") {
+      expect(drawSide).toHaveBeenCalledWith(expect.anything(), decor, 0, expect.any(String), dock);
+    } else {
+      expect(draw).toHaveBeenCalledWith(expect.anything(), decor, 0, expect.any(String), ...(dock === "free" || dock === "bottom" ? [true] : []));
+    }
     const hit = tree.props.children[1]; expect(hit && hit.props["data-alert-label"]).toBe("Needs your approval!");
-    if (typeof cleanup === "function") cleanup(); draw.mockRestore();
+    if (typeof cleanup === "function") cleanup(); draw.mockRestore(); drawSide.mockRestore();
   });
 });
 

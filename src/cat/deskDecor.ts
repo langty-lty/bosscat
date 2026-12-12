@@ -81,3 +81,50 @@ export function drawDeskOrnaments(ctx: CanvasRenderingContext2D, decor: DeskDeco
   }
   ctx.restore();
 }
+
+/** Mirror the shelf positions across the 162px dock while keeping each ornament upright. */
+export function drawSideDeskOrnaments(ctx: CanvasRenderingContext2D, decor: DeskDecorState, time: number, accent: string, dock: "left" | "right"): void {
+  const t = Number.isFinite(time) ? time : 0;
+  const position = (x: number) => dock === "left" ? x : 162 - x;
+  const round = (x: number, y: number, w: number, h: number, color: string) => {
+    ctx.beginPath(); ctx.roundRect(x, y, w, h, Math.min(1.5, h / 2)); ctx.fillStyle = color; ctx.fill();
+  };
+  const oval = (x: number, y: number, rx: number, ry: number, color: string, angle = 0) => {
+    ctx.beginPath(); ctx.ellipse(x, y, rx, ry, angle, 0, Math.PI * 2); ctx.fillStyle = color; ctx.fill();
+  };
+  ctx.save();
+  if (decor.nightShift) {
+    const x = position(98);
+    const glow = ctx.createRadialGradient(x, 16, 0, x, 16, 10);
+    glow.addColorStop(0, "#ffd78355"); glow.addColorStop(1, "#ffd78300");
+    ctx.fillStyle = glow; ctx.fillRect(x - 10, 6, 20, 20);
+    ctx.beginPath(); ctx.moveTo(x, 9); ctx.bezierCurveTo(x - 10, 10, x - 10, 22, x, 23);
+    ctx.bezierCurveTo(x - 6, 19, x - 5, 12, x, 9); ctx.fillStyle = "#ffe5a5"; ctx.fill();
+    ctx.save(); ctx.globalAlpha = 0.55 + 0.35 * Math.sin(t * 1.5) ** 2;
+    round(x + 3, 13, 1, 7, "#fff0c7"); round(x, 16, 7, 1, "#fff0c7"); ctx.restore();
+  }
+  if (decor.dualMonitor || decor.luckyCat || decor.sprout) round(position(62) - 28, 28, 56, 3, "#1e293dcc");
+  if (decor.dualMonitor) {
+    const x = position(46);
+    round(x - 1, 23, 2, 5, "#68758c"); round(x - 5, 26, 10, 2, "#38475e");
+    round(x - 10, 10, 20, 14, "#0d1729"); round(x - 8, 12, 16, 10, "#20364c");
+    for (let i = 0; i < 3; i++) round(x - 6 + i, 14 + i * 3, 8 + i, 1, i === 1 ? "#85f1ca" : accent);
+  }
+  if (decor.luckyCat) {
+    const x = position(65);
+    oval(x, 23, 5, 5, "#e8be6b");
+    ctx.beginPath(); ctx.moveTo(x - 4, 16); ctx.lineTo(x - 4, 10); ctx.lineTo(x, 13);
+    ctx.lineTo(x + 4, 10); ctx.lineTo(x + 4, 16); ctx.fillStyle = "#e8be6b"; ctx.fill();
+    oval(x, 16, 5, 4, "#f4d58a"); oval(x - 2, 16, 0.6, 1, "#4a3b2a"); oval(x + 2, 16, 0.6, 1, "#4a3b2a");
+    round(x - 3, 19, 6, 2, "#c87163"); oval(x, 24, 1.5, 2, "#fff0b3");
+    oval(x + 6, 20 + Math.sin(t * 2.6), 1.8, 3, "#f4d58a", -0.3);
+  }
+  if (decor.sprout) {
+    const x = position(81);
+    round(x - 1, 14, 2, 9, "#64b68a");
+    const sway = Math.sin(t * 1.6) * 0.1;
+    oval(x - 3, 17, 4, 2, "#83d6a0", 0.6 + sway); oval(x + 3, 13, 4, 2, "#5fbd8c", -0.6 + sway);
+    round(x - 4, 22, 8, 6, "#be785f"); round(x - 5, 21, 10, 2, "#e1a07b");
+  }
+  ctx.restore();
+}
