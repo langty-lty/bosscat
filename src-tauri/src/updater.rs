@@ -6,6 +6,45 @@ const LATEST_RELEASE_API: &str = "https://api.github.com/repos/langty-lty/bossca
 const PACKAGE_URL: &str = "https://raw.githubusercontent.com/langty-lty/bosscat/main/package.json";
 const CHECK_FAILED: &str = "Could not reach GitHub to check for updates.";
 
+// Original attribution is retained under NOTICE (GPL-3.0 section 7).
+// Mask each byte with 0x5a ^ its position to deter naive binary text replacement.
+const AUTHOR_NAME: &[u8] = &[0x36, 0x3a, 0x36, 0x3e, 0x2a, 0x26, 0x71, 0x31, 0x26, 0x2a];
+const AUTHOR_QQ: &[u8] = &[0x6c, 0x6c, 0x6b, 0x68, 0x6e, 0x6d, 0x6c, 0x6a, 0x67];
+const STAR_URL: &[u8] = &[
+    0x32, 0x2f, 0x2c, 0x29, 0x2d, 0x65, 0x73, 0x72, 0x35, 0x3a, 0x24, 0x39, 0x23, 0x35, 0x7a, 0x36,
+    0x25, 0x26, 0x67, 0x25, 0x2f, 0x21, 0x2b, 0x39, 0x3b, 0x6e, 0x2c, 0x35, 0x3f, 0x68, 0x26, 0x2a,
+    0x09, 0x08, 0x1b, 0x18, 0x0a,
+];
+const LICENSE: &[u8] = &[
+    0x1d, 0x0b, 0x14, 0x74, 0x6d, 0x71, 0x6c, 0x70, 0x3d, 0x3d, 0x3c, 0x28,
+];
+
+fn decode_attribution(masked: &[u8]) -> String {
+    // Prevent constant folding back into plaintext when optimizing the binary.
+    let bytes = std::hint::black_box(masked)
+        .iter()
+        .enumerate()
+        .map(|(index, byte)| byte ^ (0x5a ^ index as u8))
+        .collect();
+    String::from_utf8(bytes).expect("embedded attribution must be valid UTF-8")
+}
+
+// A cross-language consistency checksum, not a cryptographic signature.
+pub fn compute_attribution_seal(
+    author_name: &str,
+    author_qq: &str,
+    star_url: &str,
+    license: &str,
+) -> String {
+    let payload = format!("bosscat-origin-v1|{author_name}|{author_qq}|{star_url}|{license}");
+    let mut hash: u64 = 0xcbf29ce484222325;
+    for byte in payload.as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    format!("{hash:016x}")
+}
+
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppVersionInfo {
@@ -14,6 +53,11 @@ pub struct AppVersionInfo {
     pub build_unix: u64,
     pub build_id: String,
     pub repo_url: String,
+    pub author_name: String,
+    pub author_qq: String,
+    pub star_url: String,
+    pub license: String,
+    pub attribution_seal: String,
 }
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
@@ -33,12 +77,22 @@ pub fn version_info() -> AppVersionInfo {
         .and_then(|value| value.parse::<u64>().ok())
         .unwrap_or(0);
     let build_id = format!("{current_version}-{git_sha}-{build_unix}");
+    let author_name = decode_attribution(AUTHOR_NAME);
+    let author_qq = decode_attribution(AUTHOR_QQ);
+    let star_url = decode_attribution(STAR_URL);
+    let license = decode_attribution(LICENSE);
+    let attribution_seal = compute_attribution_seal(&author_name, &author_qq, &star_url, &license);
     AppVersionInfo {
         current_version,
         git_sha,
         build_unix,
         build_id,
         repo_url: REPO_URL.into(),
+        author_name,
+        author_qq,
+        star_url,
+        license,
+        attribution_seal,
     }
 }
 
@@ -288,6 +342,65 @@ mod tests {
     use super::*;
 
     #[test]
+    fn masked_attribution_decodes_to_the_original_author_and_license() {
+        assert_eq!(decode_attribution(AUTHOR_NAME), "langty-lty");
+        assert_eq!(decode_attribution(AUTHOR_QQ), "673102075");
+        assert_eq!(
+            decode_attribution(STAR_URL),
+            "https://github.com/langty-lty/bosscat"
+        );
+        assert_eq!(decode_attribution(LICENSE), "GPL-3.0-only");
+    }
+
+    #[test]
+    fn attribution_seal_matches_the_fnv1a64_reference_vector() {
+        let seal = compute_attribution_seal(
+            "langty-lty",
+            "673102075",
+            "https://github.com/langty-lty/bosscat",
+            "GPL-3.0-only",
+        );
+        assert_eq!(seal, "c06b22f1b33cf214");
+        assert_eq!(seal.len(), 16);
+        assert!(seal
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)));
+        assert_eq!(seal, version_info().attribution_seal);
+    }
+
+    #[test]
+    fn attribution_seal_changes_when_any_field_changes() {
+        let info = version_info();
+        let fields = [
+            info.author_name,
+            info.author_qq,
+            info.star_url,
+            info.license,
+        ];
+        for index in 0..fields.len() {
+            let mut changed = fields.clone();
+            changed[index].push('!');
+            assert_ne!(
+                compute_attribution_seal(&changed[0], &changed[1], &changed[2], &changed[3]),
+                info.attribution_seal,
+                "changing field {index} must change the seal",
+            );
+        }
+    }
+
+    #[test]
+    fn star_button_accepts_the_original_github_repository() {
+        assert_eq!(
+            validate_update_url("https://github.com/langty-lty/bosscat"),
+            Ok("https://github.com/langty-lty/bosscat"),
+        );
+        assert_eq!(
+            validate_update_url(&version_info().star_url),
+            Ok("https://github.com/langty-lty/bosscat"),
+        );
+    }
+
+    #[test]
     fn compares_major_minor_and_patch_numerically() {
         for (current, latest) in [
             ("0.6.1", "0.6.2"),
@@ -522,7 +635,7 @@ mod tests {
             })
             .unwrap();
             assert_eq!(requests, [LATEST_RELEASE_API, PACKAGE_URL]);
-            assert_eq!(result.current_version, "0.6.1");
+            assert_eq!(result.current_version, env!("CARGO_PKG_VERSION"));
             assert_eq!(result.latest_version, "0.6.1");
             assert_eq!(result.release_url, REPO_URL);
             assert!(!result.has_update);
@@ -541,7 +654,7 @@ mod tests {
     #[test]
     fn version_info_has_consistent_nonempty_fields_and_camel_case_json() {
         let info = version_info();
-        assert_eq!(info.current_version, "0.6.1");
+        assert_eq!(info.current_version, "0.6.2");
         assert!(!info.git_sha.is_empty());
         assert!(info.build_unix > 0);
         assert_eq!(
@@ -558,15 +671,20 @@ mod tests {
         assert_eq!(json["buildUnix"], info.build_unix);
         assert_eq!(json["buildId"], info.build_id);
         assert_eq!(json["repoUrl"], REPO_URL);
-        assert_eq!(json.as_object().unwrap().len(), 5);
+        assert_eq!(json["authorName"], "langty-lty");
+        assert_eq!(json["authorQq"], "673102075");
+        assert_eq!(json["starUrl"], REPO_URL);
+        assert_eq!(json["license"], "GPL-3.0-only");
+        assert_eq!(json["attributionSeal"], "c06b22f1b33cf214");
+        assert_eq!(json.as_object().unwrap().len(), 10);
     }
 
     #[test]
     fn update_result_uses_the_frontend_camel_case_contract() {
-        let result = check_with_fetch(|_| Some(br#"{"tag_name":"v0.6.2"}"#.to_vec())).unwrap();
+        let result = check_with_fetch(|_| Some(br#"{"tag_name":"v0.6.3"}"#.to_vec())).unwrap();
         let json = serde_json::to_value(&result).unwrap();
         assert_eq!(json["currentVersion"], result.current_version);
-        assert_eq!(json["latestVersion"], "0.6.2");
+        assert_eq!(json["latestVersion"], "0.6.3");
         assert_eq!(json["hasUpdate"], true);
         assert_eq!(json["releaseUrl"], RELEASES_URL);
         assert_eq!(json["buildId"], result.build_id);

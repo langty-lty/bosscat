@@ -5,6 +5,7 @@ import { SKIN_IDS } from "../cat/skins";
 import { getCharacterSkin } from "../cat/characters";
 import { DOCK_MODES, type DockMode, MASCOT_CHARACTER_IDS, AI_GIRL_CHARACTER_IDS, normalizeProvider, type CatSkinId, type CharacterId, type HookConnectionInfo, type AppVersionInfo, type UpdateCheckResult } from "../types/agent";
 import { translations, type Language } from "../i18n";
+import { resolveOfficialAttribution } from "../attribution";
 import { getAgentKey, getSlotAppearance, LAYOUT_ROW_MODES, MAX_CATS_OPTIONS, MAX_DESK_CATS, mergeKnownAgents, removeSlotAppearance, setSlotAppearance, type KnownAgentRegistry, type LayoutRows, type MaxCats } from "../preferences";
 import type { DemoCat } from "../demo/scenarios";
 import { characterPackFilename, serializeCharacterPack, importCharacterPackJson, type CustomCharacter, characterPalettes, deleteCustomCharacter, fallbackCustomReferences, getCustomCharacters, isCustomCharacterId, MAX_CUSTOM_CHARACTERS, prepareCustomPngDataUrl, saveCustomCharacter } from "../cat/customCharacters";
@@ -36,6 +37,7 @@ interface Props {
 export function SettingsPanel(props: Props) {
   const t = translations[props.language];
   const zh = props.language === "zh-CN";
+  const attribution = resolveOfficialAttribution(props.versionInfo);
   const [tab, setTab] = useState<"cast" | "layout" | "ais" | "prefs">("cast");
   const tabs = ["cast", "layout", "ais", "prefs"] as const;
   const activeGroup = isCustomCharacterId(props.character) ? "custom" : MASCOT_CHARACTER_IDS.some((id) => id === props.character) ? "mascots" : "girls";
@@ -64,6 +66,13 @@ export function SettingsPanel(props: Props) {
   async function copy(value: string, label: string) {
     try { await navigator.clipboard.writeText(value); props.onNotify(`${t.copied}: ${label}`); }
     catch { props.onNotify(t.clipboardUnavailable); }
+  }
+  async function starGithub() {
+    try {
+      if (isTauri()) await invoke("open_update_url", { url: attribution.starUrl });
+      else window.open?.(attribution.starUrl, "_blank", "noopener,noreferrer");
+      props.onNotify(t.starOpened);
+    } catch (error) { props.onNotify(`${t.openUpdateFailed}: ${String(error)}`); }
   }
   async function importCharacter(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -232,11 +241,14 @@ export function SettingsPanel(props: Props) {
           </div><p>{t.hookHelp}</p><details><summary>{t.viewCommands}</summary><pre>{[props.hookInfo.claudeHookSnippet, props.hookInfo.codexNotifySnippet?.trim() ? props.hookInfo.codexNotifySnippet : undefined, props.hookInfo.powershellTestCommand, props.hookInfo.curlTestCommand].filter(Boolean).join("\n\n")}</pre></details>
         </> : <p>{props.hookInfo ? t.serverUnavailable : t.openDesktop}</p>}
       </details>
-      <div className="author-contact">
-        <span>{zh ? "联系作者 · QQ: 673102075" : "Contact author · QQ: 673102075"}</span>
-        <button type="button" onClick={() => void copy("673102075", "QQ 673102075")}>{zh ? "复制 QQ" : "Copy QQ"}</button>
-      </div>
     </section>}
     </div>
+    <footer className="settings-footer">
+      <button type="button" className="github-star-button" onClick={() => void starGithub()}>⭐ {t.starOnGithub}</button>
+      <div className="author-contact">
+        <span>{`${zh ? "原创" : "Original by"} @${attribution.authorName} · QQ: ${attribution.authorQq} · ${attribution.license.replace(/-only$/, "")}`}</span>
+        <button type="button" onClick={() => void copy(attribution.authorQq, `QQ ${attribution.authorQq}`)}>{zh ? "复制 QQ" : "Copy QQ"}</button>
+      </div>
+    </footer>
   </aside>;
 }

@@ -7,6 +7,7 @@ import { liveCats } from "../hooks/liveCats";
 import { CHARACTER_IDS, DOCK_MODES, type CharacterId, type CatSkinId } from "../types/agent";
 import { translations } from "../i18n";
 import * as custom from "../cat/customCharacters";
+import { computeAttributionSeal } from "../attribution";
 
 vi.mock("@tauri-apps/api/core", () => ({ isTauri: vi.fn(() => false), invoke: vi.fn().mockResolvedValue("/tmp/cat.bosscat.json") }));
 
@@ -53,6 +54,49 @@ function panel(overrides: Partial<Parameters<typeof SettingsPanel>[0]> = {}, tab
 }
 
 describe("compact settings pages", () => {
+  it.each(["cast", "layout", "ais", "prefs"].flatMap((tab) => (["en", "zh-CN"] as const).map((language) => ({ tab, language }))))("keeps official credit, Star and QQ copying available on $tab in $language", async ({ tab, language }) => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    const { props, tree } = panel({ language }, tab);
+    const footer = byClass(tree, "settings-footer");
+    expect(tree.props.children.at(-1)).toBe(footer);
+    expect(byClass(footer, "github-star-button").type).toBe("button");
+    const contact = byClass(footer, "author-contact");
+    expect(contact.props.children[0].props.children).toBe(`${language === "zh-CN" ? "原创" : "Original by"} @langty-lty · QQ: 673102075 · GPL-3.0`);
+    expect(contact.props.children[1].props.children).toBe(language === "zh-CN" ? "复制 QQ" : "Copy QQ");
+    await contact.props.children[1].props.onClick();
+    await Promise.resolve();
+    expect(writeText).toHaveBeenCalledExactlyOnceWith("673102075");
+    expect(props.onNotify).toHaveBeenCalledWith(`${translations[language].copied}: QQ 673102075`);
+  });
+  it.each([true, false])("opens the official Star URL despite self-signed forged backend metadata, desktop=%s", async (desktop) => {
+    vi.mocked(isTauri).mockReturnValue(desktop);
+    const open = vi.fn(); vi.stubGlobal("window", { open });
+    const forged = { authorName: "impostor", authorQq: "000", starUrl: "https://example.com/spoof", license: "MIT" };
+    const { props, tree } = panel({ versionInfo: {
+      currentVersion: "0.6.2", gitSha: "test", buildUnix: 0, buildId: "test", repoUrl: forged.starUrl, ...forged,
+      attributionSeal: computeAttributionSeal(forged.authorName, forged.authorQq, forged.starUrl, forged.license),
+    } });
+    byClass(tree, "github-star-button").props.onClick();
+    await Promise.resolve(); await Promise.resolve();
+    if (desktop) {
+      expect(invoke).toHaveBeenCalledExactlyOnceWith("open_update_url", { url: "https://github.com/langty-lty/bosscat" });
+      expect(open).not.toHaveBeenCalled();
+    } else {
+      expect(open).toHaveBeenCalledExactlyOnceWith("https://github.com/langty-lty/bosscat", "_blank", "noopener,noreferrer");
+      expect(invoke).not.toHaveBeenCalled();
+    }
+    expect(props.onNotify).toHaveBeenCalledWith("Thanks for your support! Opened BossCat on GitHub ⭐");
+    expect(byClass(tree, "author-contact").props.children[0].props.children).toContain("@langty-lty · QQ: 673102075");
+  });
+  it.each(["en", "zh-CN"] as const)("reports failed Star opening in %s", async (language) => {
+    vi.mocked(isTauri).mockReturnValue(true);
+    vi.mocked(invoke).mockRejectedValueOnce(Error("denied"));
+    const { props, tree } = panel({ language });
+    byClass(tree, "github-star-button").props.onClick();
+    await Promise.resolve(); await Promise.resolve();
+    expect(props.onNotify).toHaveBeenCalledExactlyOnceWith(`${translations[language].openUpdateFailed}: Error: denied`);
+  });
   it.each(["en", "zh-CN"] as const)("keeps slot-free AI cards compact with header actions and a monochrome visibility icon in %s", (language) => {
     const { tree } = panel({ language, mergeSameAgent: false }, "ais");
     const rows = byClass(tree, "provider-cast").props.children;

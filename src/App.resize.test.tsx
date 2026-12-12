@@ -390,6 +390,78 @@ describe("steady scale controls", () => {
     moveWindow(); vi.advanceTimersByTime(180);
     expect(invoke).not.toHaveBeenCalled();
   });
+  it.each(["shell", "cat"])("waits for macOS mouse release before settling an early-resolved %s drag away from the right edge", async (dragSurface) => {
+    vi.stubGlobal("localStorage", { getItem: (key: string) => key === "bosscat.dock" ? "right" : null, setItem: vi.fn() });
+    const edges = ["dragging", "dragging", "free"];
+    vi.mocked(invoke).mockImplementation(async (command) => command === "detect_dock_edge" ? edges.shift() : undefined);
+    const startDragging = vi.fn().mockResolvedValue(undefined);
+    vi.mocked(getCurrentWindow).mockReturnValue({ startDragging } as unknown as ReturnType<typeof getCurrentWindow>);
+    let tree = render(); await Promise.resolve(); vi.advanceTimersByTime(900); vi.mocked(invoke).mockClear();
+    expect(tree.props.className).toContain("dock-right");
+    if (dragSurface === "shell") {
+      const shell = tree.props.children[0].props; const pointer = shellPointer();
+      shell.onPointerDown(pointer); shell.onPointerMove({ ...pointer, clientX: 106 });
+    } else {
+      expect(stage(tree).onDragStart).toEqual(expect.any(Function));
+      stage(tree).onDragStart(); void startDragging().then(stage(tree).onDragEnd);
+    }
+    await Promise.resolve(); await Promise.resolve();
+    expect(edges).toEqual(["dragging", "free"]);
+    for (const remaining of [["free"], []]) {
+      expect(render().props.className).toContain("dock-right");
+      expect(vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === "snap_window_to_edge")).toHaveLength(0);
+      await vi.advanceTimersByTimeAsync(120);
+      expect(edges).toEqual(remaining);
+    }
+    tree = render();
+    expect(tree.props.className).toContain("dock-free");
+    expect(invoke).not.toHaveBeenCalledWith("snap_window_to_edge", expect.objectContaining({ dock: "right" }));
+    const detections = vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === "detect_dock_edge").length;
+    await vi.advanceTimersByTimeAsync(360);
+    expect(vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === "detect_dock_edge")).toHaveLength(detections);
+  });
+  it.each(["shell", "cat"])("lets a real %s drag override a programmatic resize cooldown and clears DOM selection", async (dragSurface) => {
+    vi.stubGlobal("localStorage", { getItem: (key: string) => key === "bosscat.dock" ? "right" : null, setItem: vi.fn() });
+    const removeAllRanges = vi.fn(); Object.assign(window, { getSelection: () => ({ removeAllRanges }) });
+    vi.mocked(invoke).mockImplementation(async (command) => command === "detect_dock_edge" ? "free" : undefined);
+    const startDragging = vi.fn().mockResolvedValue(undefined);
+    vi.mocked(getCurrentWindow).mockReturnValue({ startDragging } as unknown as ReturnType<typeof getCurrentWindow>);
+    let tree = render(); await Promise.resolve(); vi.mocked(invoke).mockClear();
+    // No clock advance: the initial right-dock resize still has its 650ms cooldown.
+    if (dragSurface === "shell") {
+      const shell = tree.props.children[0].props; const pointer = shellPointer();
+      shell.onPointerDown(pointer); expect(removeAllRanges).toHaveBeenCalledOnce();
+      shell.onPointerMove({ ...pointer, clientX: 106 });
+      expect(removeAllRanges).toHaveBeenCalledTimes(2);
+    } else {
+      expect(stage(tree).onDragStart).toEqual(expect.any(Function));
+      stage(tree).onDragStart(); expect(removeAllRanges).toHaveBeenCalledOnce();
+      void startDragging().then(stage(tree).onDragEnd);
+    }
+    await Promise.resolve(); await Promise.resolve(); tree = render();
+    expect(invoke).toHaveBeenCalledWith("detect_dock_edge");
+    expect(tree.props.className).toContain("dock-free");
+    expect(invoke).not.toHaveBeenCalledWith("snap_window_to_edge", expect.objectContaining({ dock: "right" }));
+  });
+  it.each(["dragging", "unexpected"])("cancels the pending %s settle retry on unmount", async (edge) => {
+    vi.mocked(invoke).mockImplementation(async (command) => command === "detect_dock_edge" ? edge : undefined);
+    const tree = render(); await Promise.resolve(); vi.advanceTimersByTime(900);
+    await stage(tree).onDragEnd();
+    expect(render().props.className).toContain("dock-free");
+    vi.mocked(invoke).mockClear();
+    hooks.slots.forEach((slot) => slot?.cleanup?.()); hooks.slots = [];
+    await vi.advanceTimersByTimeAsync(240);
+    expect(invoke).not.toHaveBeenCalled();
+  });
+  it("replaces a pending settle retry when another user drag begins", async () => {
+    vi.mocked(invoke).mockImplementation(async (command) => command === "detect_dock_edge" ? "dragging" : undefined);
+    const tree = render(); await Promise.resolve(); vi.advanceTimersByTime(900);
+    await stage(tree).onDragEnd(); vi.mocked(invoke).mockClear();
+    expect(stage(tree).onDragStart).toEqual(expect.any(Function));
+    stage(tree).onDragStart();
+    await vi.advanceTimersByTimeAsync(240);
+    expect(invoke).not.toHaveBeenCalled();
+  });
   it.each(["shell", "cat"])("settles the %s drag immediately on release", async (surface) => {
     let release = () => {};
     const startDragging = vi.fn(() => new Promise<void>((resolve) => { release = resolve; }));

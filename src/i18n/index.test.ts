@@ -6,6 +6,11 @@ import { detectLanguage, getInitialLanguage, localizeDetail, persistLanguage, tr
 afterEach(() => vi.unstubAllGlobals());
 
 describe("app language", () => {
+  it.each(["en", "zh-CN"] as const)("labels GitHub support and its successful opening in %s", (language) => {
+    const t = translations[language];
+    expect(t.starOnGithub).toBe(language === "zh-CN" ? "觉得好用？去 GitHub 点个 Star" : "Enjoying BossCat? Star on GitHub");
+    expect(t.starOpened).toBe(language === "zh-CN" ? "感谢支持！已打开 BossCat GitHub 仓库 ⭐" : "Thanks for your support! Opened BossCat on GitHub ⭐");
+  });
   it.each(["en", "zh-CN"] as const)("formats update prompts and release links in %s", (language) => {
     const t = translations[language];
     expect(t.updated.replace("{version}", "0.6.1").replace("{sha}", "b7e513b")).toBe(language === "zh-CN" ? "✨ 已更新至最新版 v0.6.1 (b7e513b)" : "✨ Updated to v0.6.1 (b7e513b)");

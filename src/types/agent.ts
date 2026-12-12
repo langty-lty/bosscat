@@ -5,6 +5,11 @@ export interface AppVersionInfo {
   buildUnix: number;
   buildId: string;
   repoUrl: string;
+  authorName?: string;
+  authorQq?: string;
+  starUrl?: string;
+  license?: string;
+  attributionSeal?: string;
 }
 
 export interface UpdateCheckResult {

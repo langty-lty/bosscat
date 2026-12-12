@@ -8,6 +8,21 @@ use std::{
 };
 use tauri::WebviewWindow;
 
+#[cfg(target_os = "macos")]
+pub fn is_primary_mouse_button_down() -> bool {
+    unsafe { macos::macos_primary_button_down() }
+}
+
+#[cfg(windows)]
+pub fn is_primary_mouse_button_down() -> bool {
+    unsafe { windows::GetAsyncKeyState(0x01) < 0 }
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+pub fn is_primary_mouse_button_down() -> bool {
+    false
+}
+
 #[derive(Clone, Debug, PartialEq, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InteractiveRegion {
@@ -133,7 +148,7 @@ mod windows {
     #[link(name = "user32")]
     extern "system" {
         fn GetCursorPos(point: *mut Point) -> i32;
-        fn GetAsyncKeyState(vk: i32) -> i16;
+        pub(super) fn GetAsyncKeyState(vk: i32) -> i16;
     }
 
     #[derive(Default)]
@@ -253,6 +268,10 @@ mod macos {
     #[link(name = "CoreFoundation", kind = "framework")]
     extern "C" {
         fn CFRelease(cf: *const c_void);
+    }
+
+    pub(super) unsafe fn macos_primary_button_down() -> bool {
+        CGEventSourceButtonState(COMBINED_SESSION_STATE, LEFT_MOUSE_BUTTON)
     }
 
     #[derive(Default)]

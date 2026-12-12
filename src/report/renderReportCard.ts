@@ -1,4 +1,5 @@
 import { drawCat } from "../cat/drawCat";
+import { resolveOfficialAttribution } from "../attribution";
 import { getProviderTheme } from "../cat/skins";
 import { getCharacterSkin } from "../cat/characters";
 import { getProviderName, type AgentSession, type CatSkinId, type CharacterId, type DailyBossStats, type TokenUsageReport, type UsageRange } from "../types/agent";
@@ -107,7 +108,8 @@ export function renderReportCard(ctx: CanvasRenderingContext2D, { stats, languag
     const label = getProviderName(share.provider);
     text(`${label} ${share.percent}%`, x + 15, y + 5, 13, muted, 500, width - 20);
   });
-  text(zh ? "BossCat · 本地优先的 AI 工位搭子 · 开源" : "BossCat · Local-First AI Desk Companion · Open Source", 52, 585, 13, muted);
+  const attr = resolveOfficialAttribution();
+  text(zh ? `BossCat · 原创 @${attr.authorName} (QQ ${attr.authorQq}) · ${attr.repoDisplay}` : `BossCat · Original by @${attr.authorName} · ${attr.repoDisplay}`, 52, 585, 13, muted, 500, 750);
   text(zh ? "趣味估算，非人工省时测量" : "Playful estimates, not measured human savings", 823, 585, 11, "#8f8274", 500, 325);
   ctx.restore();
 }

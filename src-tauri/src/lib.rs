@@ -526,6 +526,20 @@ fn detect_dock_from_rect(
     .map_or("free", |(edge, _)| edge)
 }
 
+fn detect_dock_or_dragging(
+    dragging: bool,
+    position: PhysicalPosition<i32>,
+    size: tauri::PhysicalSize<u32>,
+    area: &tauri::PhysicalRect<i32, u32>,
+    threshold_px: i32,
+) -> &'static str {
+    if dragging {
+        "dragging"
+    } else {
+        detect_dock_from_rect(position, size, area, threshold_px)
+    }
+}
+
 #[tauri::command]
 fn snap_window_to_edge(
     window: WebviewWindow,
@@ -571,7 +585,8 @@ fn detect_dock_edge(window: WebviewWindow) -> Result<String, String> {
         .ok_or("No monitor available")?;
     let position = window.outer_position().map_err(|e| e.to_string())?;
     let size = window.outer_size().map_err(|e| e.to_string())?;
-    Ok(detect_dock_from_rect(
+    Ok(detect_dock_or_dragging(
+        passthrough::is_primary_mouse_button_down(),
         position,
         size,
         monitor.work_area(),
@@ -839,7 +854,8 @@ pub fn run() {
 mod tests {
     use super::{
         checked_dock, checked_size, clamp_window_position, detect_dock_from_rect,
-        format_tray_status, position_before_resize, position_for_dock, DOCK_SNAP_THRESHOLD,
+        detect_dock_or_dragging, format_tray_status, position_before_resize, position_for_dock,
+        DOCK_SNAP_THRESHOLD,
     };
     use tauri::{PhysicalPosition, PhysicalRect, PhysicalSize};
 
@@ -945,6 +961,61 @@ mod tests {
             );
         }
         assert!(checked_dock("invalid").is_err());
+    }
+
+    #[test]
+    fn held_primary_button_defers_docking_at_edges_corners_and_interior() {
+        let area = PhysicalRect {
+            position: PhysicalPosition::new(-1920, 30),
+            size: PhysicalSize::new(1920, 1010),
+        };
+        let size = PhysicalSize::new(300, 280);
+        for (x, y) in [
+            (-1910, 300),
+            (-310, 300),
+            (-1000, 40),
+            (-1000, 750),
+            (-1920, 30),
+            (-300, 760),
+            (-1000, 400),
+            (-2000, -50),
+        ] {
+            for threshold in [-1, 0, 16, i32::MAX] {
+                assert_eq!(
+                    detect_dock_or_dragging(
+                        true,
+                        PhysicalPosition::new(x, y),
+                        size,
+                        &area,
+                        threshold,
+                    ),
+                    "dragging",
+                    "at ({x}, {y}), threshold {threshold}",
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn released_primary_button_restores_all_dock_results() {
+        let area = PhysicalRect {
+            position: PhysicalPosition::new(-1920, 30),
+            size: PhysicalSize::new(1920, 1010),
+        };
+        let size = PhysicalSize::new(300, 280);
+        for (x, y, expected) in [
+            (-1910, 300, "left"),
+            (-310, 300, "right"),
+            (-1000, 40, "top"),
+            (-1000, 750, "bottom"),
+            (-1000, 400, "free"),
+        ] {
+            assert_eq!(
+                detect_dock_or_dragging(false, PhysicalPosition::new(x, y), size, &area, 16),
+                expected,
+                "at ({x}, {y})",
+            );
+        }
     }
 
     #[test]

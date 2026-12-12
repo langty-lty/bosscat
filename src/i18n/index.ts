@@ -1,6 +1,7 @@
 export type Language = "zh-CN" | "en";
 
 const zh = {
+  starOnGithub: "觉得好用？去 GitHub 点个 Star", starOpened: "感谢支持！已打开 BossCat GitHub 仓库 ⭐",
   checkUpdate: "检查更新", update: "更新", checkingUpdate: "正在检查更新…",
   autoCheckUpdate: "自动检查更新", autoCheckUpdateTitle: "启动时检查 GitHub 新版本",
   updated: "✨ 已更新至最新版 v{version} ({sha})", updateAvailable: "发现新版本 v{version}",
@@ -68,6 +69,7 @@ const zh = {
 };
 
 const en: typeof zh = {
+  starOnGithub: "Enjoying BossCat? Star on GitHub", starOpened: "Thanks for your support! Opened BossCat on GitHub ⭐",
   checkUpdate: "Update", update: "Update", checkingUpdate: "Checking for updates…",
   autoCheckUpdate: "Auto updates", autoCheckUpdateTitle: "Check GitHub for new releases at startup",
   updated: "✨ Updated to v{version} ({sha})", updateAvailable: "New version v{version} available",

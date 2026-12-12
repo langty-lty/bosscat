@@ -35,9 +35,11 @@ Bug reports should include OS/tool versions, expected/actual behavior, and a syn
 | Historical token/cache/cost analytics | `src-tauri/src/usage.rs`, `src/components/BossReportModal.tsx` |
 | Validated PNG export | `src-tauri/src/report.rs` |
 
-Keep monitoring local, retain metadata only, make estimates explicit. No cloud dependency, telemetry, or model API is needed. Contributions use the [MIT License](LICENSE).
+Keep monitoring local, retain metadata only, make estimates explicit. No cloud dependency, telemetry, or model API is needed. Contributions use [GNU GPL-3.0](LICENSE) (`GPL-3.0-only`), including the original author attribution and trademark terms in [NOTICE](NOTICE). Redistributed derivatives must stay open-source under GPL-3.0 and retain the original author credit: **langty-lty · QQ: 673102075**. Clearly identify modified versions; GPL-compliant commercial distribution is allowed.
 
-For releases, keep these five manifests at the same BossCat version (currently **0.5.0**):
+If BossCat makes your day, give [the repository a ⭐ Star](https://github.com/langty-lty/bosscat), or use **Star on GitHub** in Settings. Author QQ: **673102075**.
+
+For releases, keep these five manifests at the same BossCat version (currently **0.6.2**):
 
 - `package.json`: top-level `version`.
 - `package-lock.json`: top-level `version` and `packages[""].version`; preserve third-party lock records.
@@ -45,4 +47,4 @@ For releases, keep these five manifests at the same BossCat version (currently *
 - `src-tauri/Cargo.lock`: only the `name = "bosscat"` package's `version`; preserve third-party lock records so `--locked` works.
 - `src-tauri/tauri.conf.json`: top-level `version`.
 
-Run all checks and `npm run tauri build -- --no-bundle -- --locked`, then push a matching `v*` tag (for example, `v0.5.0`). Tauri CLI embeds the production frontend; plain Cargo builds do not enable that feature by default. The workflow creates a draft for maintainer review. Configure signing certificates as GitHub secrets for signed distributions; never commit certificates.
+Run all checks and `npm run tauri build -- --no-bundle -- --locked`, then push a matching `v*` tag (for example, `v0.6.2`). Tauri CLI embeds the production frontend; plain Cargo builds do not enable that feature by default. The workflow creates a draft for maintainer review. Configure signing certificates as GitHub secrets for signed distributions; never commit certificates.

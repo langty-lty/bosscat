@@ -6,7 +6,8 @@ import { soundEngine } from "./audio/soundEngine";
 import { getInitialCharacter, persistCharacter } from "./cat/characters";
 import { fallbackCustomReferences } from "./cat/customCharacters";
 import { pickBanterLine, pickPetLine, type CatReaction } from "./cat/banter";
-import { normalizeProvider, clampIntensity } from "./types/agent";
+import { DOCK_MODES, normalizeProvider, clampIntensity } from "./types/agent";
+import { clearDomSelection } from "./cat/CatDeskCanvas";
 import { CatStage } from "./components/CatStage";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { BossReportModal } from "./components/BossReportModal";
@@ -70,6 +71,12 @@ export default function App() {
   const lastBanter = useRef(new Map<string, { state: string; at: number }>());
   const [workAreaHeight, setWorkAreaHeight] = useState(Infinity);
   const ignoreMoveUntil = useRef(0);
+  const settleRetryTimer = useRef(0);
+  const beginUserDrag = useCallback(() => {
+    ignoreMoveUntil.current = 0;
+    window.clearTimeout(settleRetryTimer.current);
+    clearDomSelection();
+  }, []);
   const lastSentDock = useRef<DockMode>("free");
   const [workAreaWidth, setWorkAreaWidth] = useState(Infinity);
   const [scaleDragging, setScaleDragging] = useState(false);
@@ -370,12 +377,18 @@ export default function App() {
     return () => { disposed = true; unlisteners.forEach((cleanup) => cleanup()); };
   }, [notify, t]);
 
-  const settleDockAfterDrag = useCallback(async () => {
+  const settleDockAfterDrag = useCallback(async (): Promise<void> => {
     if (!isTauri() || reportOpen || scaleDragging || wheelScaling || Date.now() < ignoreMoveUntil.current) return;
     try {
-      const edge = await invoke<DockMode>("detect_dock_edge");
+      const edge = await invoke<string>("detect_dock_edge");
       if (Date.now() < ignoreMoveUntil.current) return;
-      if (edge !== dock) setDock(edge);
+      // WKWebView resolves startDragging before mouse-up. Wait for a real edge.
+      window.clearTimeout(settleRetryTimer.current);
+      if (!DOCK_MODES.includes(edge as DockMode)) {
+        settleRetryTimer.current = window.setTimeout(() => void settleDockAfterDrag(), 120);
+        return;
+      }
+      if (edge !== dock) setDock(edge as DockMode);
       else if (edge !== "free") {
         ignoreMoveUntil.current = Date.now() + 650;
         const size = lastSentSize.current ?? compactWindowSize(renderedScale, cats.length, dock, layoutRows);
@@ -383,6 +396,8 @@ export default function App() {
       }
     } catch (error) { notify(`${t.windowFailed}: ${String(error)}`); }
   }, [dock, reportOpen, scaleDragging, wheelScaling, renderedScale, cats.length, layoutRows, notify, t]);
+
+  useEffect(() => () => window.clearTimeout(settleRetryTimer.current), [settleDockAfterDrag]);
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -530,7 +545,9 @@ export default function App() {
 
   return <main ref={app} style={{ "--grid-cols": String(grid.cols), "--canvas-width": `${Math.round(deskCanvasSize(dock).width * renderedScale)}px`, "--compact-height": `${compactWindowSize(renderedScale, cats.length, dock, layoutRows).height}px` } as CSSProperties} className={`boss-app dock-${dock}${layoutRows === "multi" && cats.length >= 3 ? " rows-multi" : ""}${settingsOpen || reportOpen ? " panel-open" : ""}`}>
     <div className="desk-shell" style={{ opacity }} ref={desk} onContextMenu={(event) => { event.preventDefault(); setReportOpen(false); setSettingsOpen((current) => !current); }} onPointerDown={(event) => {
-      if (event.button !== 0 || (event.target as Element).closest(".cat-canvas-wrap, button") || !isTauri()) return;
+      if (event.button !== 0 || (event.target as Element).closest(".cat-canvas-wrap, button")) return;
+      clearDomSelection();
+      if (!isTauri()) return;
       shellDrag.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
       event.currentTarget.setPointerCapture(event.pointerId);
     }} onPointerMove={(event) => {
@@ -539,12 +556,13 @@ export default function App() {
       shellDrag.current = null;
       event.currentTarget.releasePointerCapture(event.pointerId);
       if (!(event.buttons & 1)) return;
+      beginUserDrag();
       void getCurrentWindow().startDragging().then(settleDockAfterDrag).catch((error: unknown) => notify(`${t.windowFailed}: ${String(error)}`));
     }} onPointerUp={() => { shellDrag.current = null; }} onPointerCancel={() => { shellDrag.current = null; }} onLostPointerCapture={() => { shellDrag.current = null; }}>
       <nav className="mini-toolbar" aria-label={t.controls}>
         <button type="button" className="mini-toolbar-trigger" aria-label={t.settings} aria-pressed={settingsOpen} title={t.settings} onClick={() => { setReportOpen(false); setSettingsOpen((current) => !current); }}>⚙</button>
       </nav>
-      <CatStage flip={flip} quotaBadges={quota.badges} language={language} live scale={renderedScale} dock={dock} cats={visualCats} reactions={reactions} onPet={petSession} idleDetail={live.sessions.length > 0 ? cats[0].session.detail : undefined} activeId={active.session.id} settingsOpen={settingsOpen} onDragEnd={settleDockAfterDrag} onSelect={setActiveId} onOpenSettings={(id) => { setActiveId(id); setReportOpen(false); setSettingsOpen(true); }} onFocusSession={(session) => void focusSession(session)} />
+      <CatStage flip={flip} quotaBadges={quota.badges} language={language} live scale={renderedScale} dock={dock} cats={visualCats} reactions={reactions} onPet={petSession} idleDetail={live.sessions.length > 0 ? cats[0].session.detail : undefined} activeId={active.session.id} settingsOpen={settingsOpen} onDragStart={beginUserDrag} onDragEnd={settleDockAfterDrag} onSelect={setActiveId} onOpenSettings={(id) => { setActiveId(id); setReportOpen(false); setSettingsOpen(true); }} onFocusSession={(session) => void focusSession(session)} />
       {pomodoro.running && <button type="button" className="pomodoro-pill" aria-label={t.pomodoro} title={t.pomodoroToggleTitle} onClick={pomodoro.togglePause}>☕ {pomodoro.formatted}{pomodoro.paused ? " ⏸" : ""}</button>}
       {(availableUpdate?.hasUpdate || (justUpdated && versionInfo)) && <button type="button" className={`desktop-update-button ${availableUpdate?.hasUpdate ? "has-update" : "just-updated"}`} title={(availableUpdate?.hasUpdate ? t.desktopUpdateTitle : t.desktopUpdatedTitle).replace("{version}", availableUpdate?.hasUpdate ? availableUpdate.latestVersion : versionInfo!.currentVersion)} onClick={() => {
         if (availableUpdate?.hasUpdate) void openUpdate();

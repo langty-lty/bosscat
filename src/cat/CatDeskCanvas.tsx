@@ -10,9 +10,14 @@ import { deskCanvasSize } from "../preferences";
 import { drawDocked, dockAlertRect } from "./drawDocked";
 import { characterName, characterPalettes, drawCustomCharacterDocked, isCustomCharacterId } from "./customCharacters";
 
-interface Props { session: AgentSession; skin: CatSkinId; character: CharacterId; language: Language; scale?: number; dock?: DockMode; pettedUntil?: number; banterText?: string; flip?: boolean; onPet?: (session: AgentSession) => void; onDragEnd?: () => void; onFocusSession: (session: AgentSession) => void }
+interface Props { session: AgentSession; skin: CatSkinId; character: CharacterId; language: Language; scale?: number; dock?: DockMode; pettedUntil?: number; banterText?: string; flip?: boolean; onPet?: (session: AgentSession) => void; onDragStart?: () => void; onDragEnd?: () => void; onFocusSession: (session: AgentSession) => void }
 
-export function CatDeskCanvas({ session, skin, character, language, scale = 1, dock = "free", pettedUntil = 0, banterText, flip = false, onPet, onDragEnd, onFocusSession }: Props) {
+export function clearDomSelection() {
+  try { window.getSelection?.()?.removeAllRanges?.(); }
+  catch { /* Selection access can be unavailable while WebKit changes focus. */ }
+}
+
+export function CatDeskCanvas({ session, skin, character, language, scale = 1, dock = "free", pettedUntil = 0, banterText, flip = false, onPet, onDragStart, onDragEnd, onFocusSession }: Props) {
   const t = translations[language];
   const { width: canvasWidth, height: canvasHeight } = deskCanvasSize(dock);
   const alert = dockAlertRect(dock);
@@ -55,7 +60,9 @@ export function CatDeskCanvas({ session, skin, character, language, scale = 1, d
 
   return (
     <div className="cat-canvas-wrap" style={{ width: Math.round(canvasWidth * scale), height: Math.round(canvasHeight * scale) }} onPointerDown={(event) => {
-      if (event.button !== 0 || (event.target as Element).closest(".alert-hit, .session-pill") || !isTauri()) return;
+      if (event.button !== 0 || (event.target as Element).closest(".alert-hit, .session-pill")) return;
+      clearDomSelection();
+      if (!isTauri()) return;
       cancelPendingDrag.current?.();
       const { clientX: startX, clientY: startY, pointerId } = event;
       const cleanup = () => {
@@ -68,6 +75,8 @@ export function CatDeskCanvas({ session, skin, character, language, scale = 1, d
       const move = (moveEvent: PointerEvent) => {
         if (moveEvent.pointerId !== pointerId || Math.hypot(moveEvent.clientX - startX, moveEvent.clientY - startY) < 5) return;
         cleanup();
+        clearDomSelection();
+        onDragStart?.();
         void getCurrentWindow().startDragging().then(onDragEnd).catch(console.error);
       };
       cancelPendingDrag.current = cleanup;
@@ -76,6 +85,7 @@ export function CatDeskCanvas({ session, skin, character, language, scale = 1, d
       window.addEventListener("pointercancel", finish);
     }} onDoubleClick={(event) => {
       if ((event.target as Element).closest(".alert-hit, .session-pill")) return;
+      clearDomSelection();
       onPet?.(session);
     }}>
       <canvas ref={canvas} className="cat-canvas" style={{ width: Math.round(canvasWidth * scale), height: Math.round(canvasHeight * scale) }} width={Math.round(canvasWidth * scale)} height={Math.round(canvasHeight * scale)} role="img" aria-label={`${session.name}, ${characterName(character, language)}, ${t.states[session.state]}, ${characterPalettes(character, language)[skin]} ${t.canvas}`} />

@@ -2,7 +2,11 @@
 
 :root { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI Variable", "Segoe UI", sans-serif; color: #eef3ff; background: transparent; font-synthesis: none; text-rendering: optimizeLegibility; color-scheme: dark; -webkit-font-smoothing: antialiased; }
 * { box-sizing: border-box; }
-html, body, #root { margin: 0; width: 100%; height: 100%; background: transparent; overflow: hidden; }
+html, body, #root { margin: 0; width: 100%; height: 100%; background: transparent; overflow: hidden; -webkit-user-select: none; user-select: none; }
+canvas, img { -webkit-user-drag: none; }
+pre, code, input, textarea, .author-contact span { -webkit-user-select: text; user-select: text; }
+.boss-app ::selection { background: transparent; }
+.boss-app input::selection, .boss-app textarea::selection, .boss-app pre::selection, .boss-app code::selection, .boss-app .author-contact span::selection { color: #eef3ff; background: #395677; }
 button, select, input { font: inherit; }
 button { border: 1px solid #ffffff14; border-radius: 9px; background: #ffffff08; color: #cbd4e9; padding: 7px 10px; font-size: 12px; cursor: pointer; transition: background 140ms, color 140ms; }
 button:hover { color: #fff; background: #ffffff14; }
@@ -150,7 +154,6 @@ summary { cursor: pointer; font-size: 11px; color: #aebbd2; }
 .settings-panel input:not([type="range"]) { caret-color: #a9ecff; transition: background 140ms, border-color 140ms; }
 .settings-panel input:not([type="range"]):hover { border-color: #ffffff2e; background-color: #212b45; }
 .settings-panel input::placeholder { color: #91a2bf; opacity: 1; }
-.settings-panel input::selection { color: #eef3ff; background: #395677; }
 .add-agent button { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 30px; width: 30px; padding: 0; border-color: #9fc9ee28; border-radius: 8px; background: #31456555; color: #c5e8ff; font-size: 18px; line-height: 1; }
 .add-agent button:hover { border-color: #9fc9ee48; background: #3c587d66; }
 label { display: block; color: #a8b6ce; font-size: 11px; }
@@ -167,6 +170,10 @@ select:hover { border-color: #ffffff2e; background-color: #212b45; }
 .author-contact { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; padding-top: 9px; border-top: 1px solid #ffffff10; color: #91a2bf; font-size: 11px; }
 .author-contact span { min-width: 0; overflow-wrap: anywhere; user-select: text; }
 .author-contact button { flex-shrink: 0; padding: 4px 8px; font-size: 10px; white-space: nowrap; }
+.settings-footer { margin-top: 10px; padding-top: 9px; border-top: 1px solid #ffffff12; display: grid; gap: 7px; }
+.github-star-button { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; padding: 6px 10px; border: 1px solid #ffd47945; border-radius: 9px; background: linear-gradient(180deg, #2b2419 0%, #1f1b16 100%); color: #ffe3a3; font-size: 11px; font-weight: 600; }
+.github-star-button:hover { border-color: #ffd47975; background: linear-gradient(180deg, #352c1d 0%, #262018 100%); color: #fff1cc; box-shadow: 0 0 12px #ffd47912; }
+.settings-footer .author-contact { margin-top: 0; padding-top: 0; border-top: 0; }
 .toast { position: fixed; z-index: 10; bottom: 12px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 24px); width: max-content; padding: 10px 15px; border: 1px solid #ffb4c94a; border-radius: 12px; background: #22263ff5; color: #ffe1e8; font-size: 12px; box-shadow: 0 5px 20px #0003; }
 .boss-report { width: min(100%, 820px); padding: 20px; border: 1px solid #ffc87530; border-radius: 22px; background: #191510f5; box-shadow: 0 16px 45px #0005; backdrop-filter: blur(24px); }
 .report-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 15px; }

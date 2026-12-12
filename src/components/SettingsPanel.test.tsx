@@ -62,6 +62,10 @@ describe("compact settings", () => {
     expect(markup).not.toContain("manual-controls");
     expect(markup).not.toContain("paw-power");
     expect(markup).not.toContain('role="switch"');
+    expect(markup).toContain('<footer class="settings-footer">');
+    expect(markup).toContain('class="github-star-button"');
+    expect(markup).toContain(language === "zh-CN" ? "觉得好用？去 GitHub 点个 Star" : "Enjoying BossCat? Star on GitHub");
+    expect(markup).toContain(language === "zh-CN" ? "原创 @langty-lty · QQ: 673102075 · GPL-3.0" : "Original by @langty-lty · QQ: 673102075 · GPL-3.0");
   });
   it.each(["zh-CN", "en"] as const)("labels hide and restore controls and counts hidden online AIs in %s", (language) => {
     const noop = vi.fn();

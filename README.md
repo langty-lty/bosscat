@@ -5,7 +5,7 @@
   <img src="https://img.shields.io/badge/Rust-stable-dea584?style=flat-square" alt="Rust stable" />
   <img src="https://img.shields.io/badge/React-19-61dafb?style=flat-square" alt="React 19" />
   <img src="https://img.shields.io/badge/TypeScript-strict-3178c6?style=flat-square" alt="TypeScript strict" />
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-ffc875?style=flat-square" alt="MIT License" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-ffc875?style=flat-square" alt="GPL-3.0 License" /></a>
   <img src="https://img.shields.io/badge/100%25-Local-85f1ca?style=flat-square" alt="100% Local" />
   <img src="https://img.shields.io/badge/QQ-673102075-12b7f5?style=flat-square" alt="Author QQ 673102075" />
 </p>
@@ -201,7 +201,11 @@ Adapter checks: Windows uses `powershell.exe -NoProfile -ExecutionPolicy Bypass 
 
 CI checks the frontend/Rust library on Windows, macOS, and Ubuntu, plus the PowerShell adapter on Windows and the shell adapter on macOS/Linux. A `v*` tag builds Windows NSIS, macOS universal DMG/app, and Linux DEB/AppImage into a **draft GitHub release**. Sync versions in both npm manifests, Cargo.toml/Cargo.lock, and tauri.conf.json before tagging. Signing/notarization requires maintainer certificates; unsigned downloads may trigger OS warnings.
 
-Bring a palette, costume, adapter, or better cat joke. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and [the skin guide](docs/SKINS.md). [MIT licensed](LICENSE).
+Bring a palette, costume, adapter, or better cat joke. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and [the skin guide](docs/SKINS.md).
+
+BossCat is licensed under [GNU GPL-3.0](LICENSE) (`GPL-3.0-only`), with original author attribution and trademark terms in [NOTICE](NOTICE). Redistributed derivatives must stay open-source under GPL-3.0 and preserve visible original author attribution: **langty-lty · QQ: 673102075**. Commercial distribution is allowed when it complies with the GPL; modified releases must be clearly identified.
+
+Enjoying your cyber cats? Give [BossCat a ⭐ Star on GitHub](https://github.com/langty-lty/bosscat), or click **Star on GitHub** in Settings. It helps more cat bosses find the crew.
 
 ## Contact
 

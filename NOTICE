@@ -1,0 +1,100 @@
+BossCat — Original Author Attribution / 原作者署名声明
+
+Original Author / 原作者：langty-lty
+Project / 项目：https://github.com/langty-lty/bosscat
+Author QQ / 作者 QQ：673102075
+Copyright (C) 2026 langty-lty.
+
+English
+=======
+
+BossCat is licensed under the GNU General Public License, version 3 only
+(SPDX: GPL-3.0-only). See LICENSE for the complete, unmodified license text.
+The following additional attribution and trademark terms apply to the original
+author's material under GPLv3 Section 7(b)–(e):
+
+1. Any redistributed version, including a modified derivative, MUST remain
+   open-source under GPL-3.0-only, with Corresponding Source provided as required
+   by the GPL. Retain LICENSE and this NOTICE intact, and preserve the following
+   visible original author attribution in the application's legal/about/settings
+   interface and its documentation:
+
+   Original by langty-lty · github.com/langty-lty/bosscat · QQ: 673102075
+
+   Additional accurate notices about modifications or contributors may be added
+   separately without removing or falsifying these original notices.
+
+2. Removing or falsifying original author attribution, closed-source repackaging
+   contrary to the GPL, and misrepresenting a modified derivative as the official
+   BossCat release are prohibited. Clearly identify modified versions and their
+   changes as required by the GPL; do not imply the original author's endorsement.
+
+3. The BossCat name, logo, and original character artwork branding belong to the
+   original author. No trademark rights or endorsement are granted by the software
+   license. These marks must not be used to endorse unauthorized commercial
+   rebrands or disguise a derivative as an official BossCat release. Accurate
+   identification of the original project and the required attribution is allowed.
+
+These terms preserve reasonable attribution, distinguish modified versions, and
+reserve trademark rights; they do not prohibit commercial use or distribution
+that complies with the GPL, or require publication of private modifications.
+Nothing in this NOTICE imposes a further restriction beyond those permitted by
+GPLv3 Section 7. The software is provided WITHOUT ANY WARRANTY; see LICENSE.
+
+中文
+====
+
+BossCat 采用 GNU 通用公共许可证第 3 版，仅限第 3 版（SPDX：GPL-3.0-only）。
+完整且未经修改的许可证原文见 LICENSE。依据 GPLv3 第 7(b)–(e) 条，
+以下附加署名与商标条款适用于原作者的材料：
+
+1. 任何再分发版本（包括修改后的衍生版本）必须保持 GPL-3.0-only 开源，
+   并按 GPL 要求向接收者提供对应源代码。必须完整保留 LICENSE 和本 NOTICE，
+   在应用的法律声明、关于或设置界面以及文档中保留以下可见原作者署名：
+
+   Original by langty-lty · github.com/langty-lty/bosscat · QQ: 673102075
+
+   可以另行添加真实的修改说明或贡献者声明，但不得删除或伪造原有声明。
+
+2. 禁止删除或伪造原作者署名、违反 GPL 的闭源打包，以及将修改后的衍生版本
+   冒充 BossCat 官方发行版。修改版须按 GPL 要求清楚标明修改及其来源，
+   不得暗示原作者对其作出背书。
+
+3. BossCat 名称、标志及原始角色美术品牌归原作者所有。软件许可证不授予
+   商标权或原作者背书；不得利用这些标识为未经授权的商业改牌背书，
+   或将衍生版本伪装成官方 BossCat 发行版。允许真实标识原项目及履行署名义务。
+
+这些条款用于保留合理署名、区分修改版本并保留商标权，不禁止符合 GPL 的
+商业使用或分发，也不要求公开私人修改。本 NOTICE 不施加超出 GPLv3 第 7 条
+允许范围的进一步限制。本软件不提供任何担保，详见 LICENSE。
+
+Historical third-party/contributor notice / 历史贡献者许可声明
+============================================================
+
+The following notice is retained for code received under MIT before v0.6.2.
+Those existing grants are not revoked; the combined v0.6.2 distribution uses
+GPL-3.0-only as stated above.
+以下保留 v0.6.2 之前以 MIT 许可接收的代码声明；不撤销已有授权，
+v0.6.2 整体发行版本采用上述 GPL-3.0-only 许可。
+
+MIT License
+
+Copyright (c) 2026 BossCat Contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

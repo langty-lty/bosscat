@@ -22,6 +22,30 @@ function dispatchPointer(type: string, clientX = 100, clientY = 200, pointerId =
 }
 
 describe("direct cat dragging", () => {
+  it("clears DOM ranges on pointerdown, before native dragging, and before double-click petting", async () => {
+    const removeAllRanges = vi.fn();
+    Object.assign(window, { getSelection: () => ({ removeAllRanges }) });
+    vi.mocked(isTauri).mockReturnValue(true);
+    const onDragStart = vi.fn(() => expect(removeAllRanges).toHaveBeenCalledTimes(2));
+    const startDragging = vi.fn(async () => { expect(onDragStart).toHaveBeenCalledOnce(); });
+    vi.mocked(getCurrentWindow).mockReturnValue({ startDragging } as unknown as ReturnType<typeof getCurrentWindow>);
+    const onPet = vi.fn(() => expect(removeAllRanges).toHaveBeenCalledTimes(3));
+    const wrapper = CatDeskCanvas({ ...createCat("selection"), language: "en", onDragStart, onPet, onFocusSession: vi.fn() });
+    wrapper.props.onPointerDown(pointerDown());
+    expect(removeAllRanges).toHaveBeenCalledOnce();
+    dispatchPointer("pointermove", 105, 200);
+    expect(startDragging).toHaveBeenCalledOnce();
+    wrapper.props.onDoubleClick({ target: { closest: () => null } } as never);
+    expect(onPet).toHaveBeenCalledOnce();
+    await Promise.resolve();
+  });
+  it("still pets when WebKit selection access throws", () => {
+    Object.assign(window, { getSelection: () => { throw Error("unavailable selection"); } });
+    const onPet = vi.fn();
+    const wrapper = CatDeskCanvas({ ...createCat("selection"), language: "en", onPet, onFocusSession: vi.fn() });
+    expect(() => wrapper.props.onDoubleClick({ target: { closest: () => null } } as never)).not.toThrow();
+    expect(onPet).toHaveBeenCalledOnce();
+  });
   it("allows small pointer movements and double-click petting without starting a native drag", () => {
     vi.mocked(isTauri).mockReturnValue(true);
     const startDragging = vi.fn().mockResolvedValue(undefined);

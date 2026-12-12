@@ -11,6 +11,14 @@ vi.mock("../cat/drawCat", () => ({ drawCat: vi.fn() }));
 afterEach(() => vi.unstubAllGlobals());
 
 describe("report character rendering", () => {
+  it.each(["en", "zh-CN"] as const)("prints official author and repository attribution without overlapping the disclaimer in %s", (language) => {
+    const fillText = vi.fn();
+    const ctx = new Proxy({}, { get: (_, key) => key === "fillText" ? fillText : key === "measureText" ? () => ({ width: 100 }) : key === "createRadialGradient" ? () => ({ addColorStop: vi.fn() }) : vi.fn() }) as CanvasRenderingContext2D;
+    renderReportCard(ctx, { stats: SAMPLE_BOSS_STATS, language, skin: "tuxedo" });
+    const watermark = language === "zh-CN" ? "BossCat · 原创 @langty-lty (QQ 673102075) · github.com/langty-lty/bosscat" : "BossCat · Original by @langty-lty · github.com/langty-lty/bosscat";
+    expect(fillText).toHaveBeenCalledWith(watermark, 52, 585, 750);
+    expect(fillText).toHaveBeenCalledWith(expect.any(String), 823, 585, 325);
+  });
   it.each([1, 2, 3, 4])("renders a non-overlapping %i-member crew, including a custom PNG", (count) => {
     const storage = new Map<string, string>();
     vi.stubGlobal("localStorage", { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value) });
