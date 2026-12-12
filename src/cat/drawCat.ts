@@ -276,6 +276,19 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
   ctx.beginPath(); ctx.moveTo(89, 185); ctx.lineTo(218, 185); ctx.lineTo(229, 212.5); ctx.lineTo(79, 212.5); ctx.closePath(); ctx.stroke(); ctx.restore();
   // Light from the screen grazes the back edge of the pad, below the laptop itself.
   glow(174, 185, 43, 8, `${workstationAccent}22`);
+  // One carefully bounded laptop footprint for every character, clear of right-side props.
+  ctx.save(); ctx.translate(186, 167.5);
+  rect(-33, 18.5, 66, 2.5, 1.2, theme.laptop.base);
+  rect(-25, 16, 50, 3.4, 1.7, theme.laptop.hinge);
+  rect(-31, -20, 62, 38, 5, theme.laptop.shell);
+  rect(-29.5, -18.5, 59, 35, 3.8, theme.laptop.face);
+  ctx.beginPath(); ctx.roundRect(-30.5, -19.5, 61, 37, 4.5); ctx.strokeStyle = theme.laptop.rim; ctx.lineWidth = 1; ctx.stroke();
+  line([[-28, -18], [27, -18]], theme.laptop.rim, 0.45);
+  line([[-28, 16.5], [28, 16.5]], theme.laptop.shell, 1);
+  line([[-30, 19.2], [29, 19.2]], theme.laptop.rim, 0.6);
+  drawLaptopEmblem(ctx, session.provider, state, t, workstationAccent, stalled);
+  ctx.restore();
+
   drawMechanicalKeyboard(ctx, theme, state, t, { gold: decor?.goldKeyboard, intensity });
   const mouseX = 218.5 + (state === "tool" ? Math.sin(phase * 0.5) * 1.5 : 0);
   const poseFor = (side: -1 | 1) => deskHandPose(side, state, t, phase, intensity, bounce, mouseX);
@@ -302,30 +315,17 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
   rect(mouseX - 0.45, mouseY - 3.7, 0.9, 1.7, 0.4, theme.mouse.light);
   for (let i = 0; i < 3; i++) line([[mouseX - 3 + i * 2, mouseY + 4.5], [mouseX - 1 + i * 2, mouseY + 4.5]], theme.keyboard.underglow[i], 0.8);
 
-  // One carefully bounded laptop footprint for every character, clear of right-side props.
-  ctx.save(); ctx.translate(181, 170);
-  rect(-36, 18.5, 72, 2.5, 1.2, theme.laptop.base);
-  rect(-28, 16, 56, 3.4, 1.7, theme.laptop.hinge);
-  rect(-34, -20, 68, 38, 5, theme.laptop.shell);
-  rect(-32.5, -18.5, 65, 35, 3.8, theme.laptop.face);
-  ctx.beginPath(); ctx.roundRect(-33.5, -19.5, 67, 37, 4.5); ctx.strokeStyle = theme.laptop.rim; ctx.lineWidth = 1; ctx.stroke();
-  line([[-28, -18], [27, -18]], theme.laptop.rim, 0.45);
-  line([[-31, 16.5], [30, 16.5]], theme.laptop.shell, 1);
-  line([[-30, 19.2], [29, 19.2]], theme.laptop.rim, 0.6);
-  drawLaptopEmblem(ctx, session.provider, state, t, workstationAccent, stalled);
-  ctx.restore();
+  for (const side of visibleHandSides(character, modelStyle)) {
+    drawCharacterHand(ctx, character, skin, modelStyle, workstationAccent, side, poseFor(side));
+  }
 
   // Approval flags pivot from a small desk stand, in front of and clear of the laptop.
   if (state === "waiting") {
-    ellipse(222, 186.5, 5.5, 2, theme.laptop.shell);
-    ctx.save(); ctx.translate(222, 186); ctx.rotate(Math.sin(t * 9) * 0.12);
+    ellipse(223, 186.5, 3.8, 2, theme.laptop.shell);
+    ctx.save(); ctx.translate(223, 186); ctx.rotate(Math.sin(t * 9) * 0.12);
     line([[0, 0], [0, -48]], "#ffe4e9", 2.6);
     shape([[1, -48], [33, -43], [27, -33], [33, -23], [1, -28]], "#ff657e");
     text("!", 16, -35, "#fff6f8", 15); ctx.restore();
-  }
-
-  for (const side of visibleHandSides(character, modelStyle)) {
-    drawCharacterHand(ctx, character, skin, modelStyle, workstationAccent, side, poseFor(side));
   }
 
   // Coffee always steams from its fixed place on the desktop, including victories.

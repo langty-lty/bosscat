@@ -55,6 +55,9 @@ describe("compact settings", () => {
     const noop = vi.fn();
     const markup = renderToStaticMarkup(<SettingsPanel language={language} scale={0.75} character="whale" skin="tuxedo" knownAgents={recognized} sound={false} pinned windowBusy={false} liveError="" onScale={noop} onScaleDragStart={noop} onScaleDragEnd={noop} onCharacter={noop} onSkin={noop} onKnownAgents={noop} onToggleHidden={noop} onSound={noop} onPin={noop} onLanguage={noop} onReset={noop} onClose={noop} onNotify={noop} />);
     expect(markup).toContain('role="tabpanel"');
+    const [styleTitle, characterTitle] = language === "zh-CN" ? ["建模画风", "角色形象"] : ["Modeling style", "Character"];
+    expect(markup).toContain(`class="setting-choice-card cast-card model-style-card"><span class="cast-card-title">${styleTitle}</span>`);
+    expect(markup).toContain(`class="cast-card character-picker-card"><span class="cast-card-title">${characterTitle}</span>`);
     expect(markup).not.toContain("pet-scale");
     expect(markup.match(/class="palette-dot"/g)).toHaveLength(4);
     expect(markup.match(/<details/g)).toBeNull();

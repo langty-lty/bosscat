@@ -66,7 +66,8 @@ describe("all-character edge poses", () => {
     const skin = getCharacterSkin(character, "tuxedo");
     const frame = recordingContext();
     drawDocked(frame.ctx, dock, session, skin, 2.4, { particles: [], state: "coding", enteredAt: 0, lastSpawn: 0 }, false, "en", character);
-    expect(frame.palms.filter((ellipse) => ellipse.y > 75 && ellipse.rx === 9.5 && ellipse.color === skin.muzzle)).toHaveLength(2);
+    const bareForearms = ["gpt-girl", "whale", "qwen-girl", "gemini-girl"].includes(character);
+    expect(frame.strokes.filter(s => s.width === 1.05 && s.color === "#845a66")).toHaveLength(bareForearms ? 4 : 2);
     expect(frame.fills.filter((fill) => fill.x === -12 && fill.y === -12 && fill.width === 24 && fill.height === 12 && fill.color === "#fffaf3")).toHaveLength(0);
     expect(frame.ellipses.filter((ellipse) => ellipse.rx === 3 && ellipse.ry === 3 && ellipse.color === "#fffaf3")).toHaveLength(0);
   });
@@ -313,9 +314,10 @@ it.each(MODEL_STYLE_IDS)("shares %s hand rendering on compact keyboards", (style
     if (style === "hd-pixel") expect(blocks.mock.calls.filter(([, y, w, h]) => y === 104 && w === (character === "glm-girl" ? 16 : 20) && h === 2)).toHaveLength(count);
     else if (style === "live2d-cel") {
       expect(frame.strokes.filter(s => s.color === "#ffffff" && s.width === 2.8)).toHaveLength(0);
-      expect(frame.strokes.filter(s => s.color === "#1c2336" && s.width === 1.45)).toHaveLength(character === "glm-girl" ? 2 * count : count);
+      expect(frame.strokes.filter(s => s.color === (character === "glm-girl" ? "#845a66" : "#1c2336") && s.width === (character === "glm-girl" ? 1.2 : 1.45))).toHaveLength(count);
     }
     else if (style === "figurine-3d") expect(frame.ellipses.filter(e => e.color === "#090e1c45")).toHaveLength(count);
+    else if (character === "glm-girl") expect(frame.strokes.filter(s => s.color === "#845a66" && s.width === 1.05)).toHaveLength(count);
     else expect(frame.palms.filter(e => e.y === 103 && [9.5, 12].includes(e.rx) && typeof e.color === "string")).toHaveLength(count);
   }
 });
