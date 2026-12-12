@@ -1,17 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { SKIN_IDS } from "../cat/skins";
-import { filterTokenUsage, formatCacheHitRate, formatTokens, formatUsd, hasActivity, SAMPLE_BOSS_STATS, SAMPLE_TOKEN_USAGE, usageRangeLabel, type ReportLanguage } from "../report/bossRank";
+import { filterTokenUsage, formatCacheHitRate, formatTokens, formatUsd, hasActivity, SAMPLE_BOSS_STATS, sampleTokenUsage, heatmapLevel, usageRangeLabel, type ReportLanguage } from "../report/bossRank";
 import { REPORT_HEIGHT, REPORT_WIDTH, renderReportCard, SAMPLE_CREW, type CrewMember } from "../report/renderReportCard";
 import { MASCOT_CHARACTER_IDS, AI_GIRL_CHARACTER_IDS, getProviderName, type CatSkinId, type CharacterId, type DailyBossStats, type TokenUsageReport, type UsageRange } from "../types/agent";
 
 import { characterPalettes, getCustomCharacters, loadCustomCharacterImages } from "../cat/customCharacters";
-import { defaultCharacterForProvider, getInitialKnownAgents } from "../preferences";
+import { DAILY_BUDGET_OPTIONS, defaultCharacterForProvider, getInitialKnownAgents } from "../preferences";
 import { translations, type Language } from "../i18n";
 
-interface Props { language: Language; skin: CatSkinId; character: CharacterId; demo: boolean; crew?: CrewMember[]; onSkin: (skin: CatSkinId) => void; onClose: () => void; onNotify: (message: string) => void }
+interface Props { dailyBudgetUsd?: number; onDailyBudget?: (budget: number) => void; language: Language; skin: CatSkinId; character: CharacterId; demo: boolean; crew?: CrewMember[]; onSkin: (skin: CatSkinId) => void; onClose: () => void; onNotify: (message: string) => void }
 
-export function BossReportModal({ skin, character: activeCharacter, demo, crew: activeCrew, language: appLanguage, onSkin, onClose, onNotify }: Props) {
+export function BossReportModal({ dailyBudgetUsd = 0, onDailyBudget, skin, character: activeCharacter, demo, crew: activeCrew, language: appLanguage, onSkin, onClose, onNotify }: Props) {
   const [character, setCharacter] = useState(activeCharacter);
   const [portraitOverride, setPortraitOverride] = useState(false);
   useEffect(() => setCharacter(activeCharacter), [activeCharacter]);
@@ -21,6 +21,8 @@ export function BossReportModal({ skin, character: activeCharacter, demo, crew: 
   const [range, setRange] = useState<UsageRange>("today");
   const [provider, setProvider] = useState("all");
   const [liveUsage, setLiveUsage] = useState<TokenUsageReport>();
+  const [live30dUsage, setLive30dUsage] = useState<TokenUsageReport>();
+  const [historyError, setHistoryError] = useState("");
   const [usageError, setUsageError] = useState("");
   const [customCharacters] = useState(getCustomCharacters);
   const [knownAgents] = useState(getInitialKnownAgents);
@@ -37,9 +39,15 @@ export function BossReportModal({ skin, character: activeCharacter, demo, crew: 
   const empty: DailyBossStats = { date: today, totalActiveSeconds: 0, totalTokens: 0, totalLinesChanged: 0, totalToolCalls: 0, waitingCount: 0, errorCount: 0, providerSeconds: {} };
   const stats = source === "sample" ? { ...SAMPLE_BOSS_STATS, date: today } : liveStats ?? empty;
 
-  const usage = source === "sample" ? { ...SAMPLE_TOKEN_USAGE, range } : liveUsage?.range === range ? liveUsage : undefined;
+  const usage = source === "sample" ? sampleTokenUsage(range) : liveUsage?.range === range ? liveUsage : undefined;
   const selectedProvider = usage?.providers.some((entry) => entry.provider === provider) ? provider : "all";
   const filteredUsage = usage ? filterTokenUsage(usage, selectedProvider) : undefined;
+  const history = source === "sample" ? sampleTokenUsage("30d") : liveUsage?.range === "30d" ? liveUsage : live30dUsage;
+  const historyDays = history ? filterTokenUsage(history, selectedProvider).daily ?? [] : [];
+  const daily = filteredUsage?.daily ?? [];
+  const maxTokens = Math.max(1, ...historyDays.map((day) => day.totalTokens));
+  const maxCost = Math.max(0.01, dailyBudgetUsd, ...daily.map((day) => day.estimatedCostUsd));
+  const activeDays = historyDays.filter((day) => day.totalTokens > 0).length;
   const defaultCrew = Object.keys(stats.providerSeconds).slice(0, 4).map((key) => ({ character: knownAgents[key]?.character ?? defaultCharacterForProvider(key), skin: knownAgents[key]?.skin ?? skin, name: knownAgents[key]?.name }));
   const crew = (source === "sample" ? SAMPLE_CREW : activeCrew?.length ? activeCrew : defaultCrew).map((member, i) => i ? member : { ...member, character: source === "sample" && !portraitOverride ? member.character : character, skin });
   const renderKey = JSON.stringify({ stats, language, skin, character, source, usage, range, crew });
@@ -53,6 +61,16 @@ export function BossReportModal({ skin, character: activeCharacter, demo, crew: 
     }).catch((error: unknown) => { if (!disposed) setUsageError(String(error)); });
     return () => { disposed = true; };
   }, [range, source]);
+
+  useEffect(() => {
+    if (!isTauri() || source !== "live" || tab !== "usage" || range === "30d") return;
+    let disposed = false;
+    setHistoryError("");
+    void invoke<TokenUsageReport>("get_token_usage", { range: "30d" }).then((report) => {
+      if (!disposed) setLive30dUsage(report);
+    }).catch((error: unknown) => { if (!disposed) { setLive30dUsage(undefined); setHistoryError(String(error)); } });
+    return () => { disposed = true; };
+  }, [source, tab, range]);
 
   useEffect(() => {
     if (provider === "all" || (!usage && isTauri() && !usageError)) return;
@@ -126,10 +144,15 @@ export function BossReportModal({ skin, character: activeCharacter, demo, crew: 
   async function copy() {
     setBusy(true);
     try {
-      if (!navigator.clipboard?.write || typeof ClipboardItem === "undefined") throw new Error("unsupported");
-      // Pass the promise immediately so Safari retains the click's clipboard permission.
-      await navigator.clipboard.write([new ClipboardItem({ "image/png": pngBlob() })]);
-      onNotify(zh ? "PNG 已复制，可以粘贴分享。" : "PNG copied. Paste it anywhere.");
+      if (isTauri()) {
+        const pngBase64 = canvas.current!.toDataURL("image/png").split(",")[1];
+        await invoke("copy_report_png", { pngBase64 });
+      } else {
+        if (!navigator.clipboard?.write || typeof ClipboardItem === "undefined") throw new Error("unsupported");
+        // Keep the click permission alive while the browser encodes the PNG.
+        await navigator.clipboard.write([new ClipboardItem({ "image/png": pngBlob() })]);
+      }
+      onNotify(t.copiedReportPng);
     } catch {
       onNotify(zh ? "此环境无法复制图片，请点击「保存 PNG」后分享文件。" : "Image clipboard is unavailable or blocked. Use Save PNG and share the file.");
     } finally { setBusy(false); }
@@ -170,7 +193,7 @@ export function BossReportModal({ skin, character: activeCharacter, demo, crew: 
     {renderError && <p className="report-notice" role="alert">{renderError}</p>}
     <div id="report-page-card" role="tabpanel" aria-labelledby="report-tab-card" hidden={tab !== "card"}>
     <canvas className="report-preview" ref={canvas} width={REPORT_WIDTH} height={REPORT_HEIGHT} role="img" aria-label={`${zh ? "老板战报" : "Boss report"}: ${stats.date}, ${source === "sample" ? (zh ? "样例预览" : "Sample preview") : (zh ? "今日实况" : "Live stats")}, ${stats.totalToolCalls} ${zh ? "次工具调用" : "tool calls"}`} />
-    <footer className="report-footer"><span>{zh ? "1200 × 630 · 本地生成" : "1200 × 630 · Made on your device"}</span><div><button disabled={busy || unavailable || !!renderError} onClick={() => void copy()}>{zh ? "复制 PNG" : "Copy PNG"}</button><button className="report-save" disabled={busy || unavailable || !!renderError} onClick={() => void save()}>{zh ? "保存 PNG" : "Save PNG"}</button></div></footer>
+    <footer className="report-footer"><span>{zh ? "1200 × 630 · 本地生成" : "1200 × 630 · Made on your device"}</span><div><button disabled={busy || unavailable || !!renderError} onClick={() => void copy()}>{t.copyReportPng}</button><button className="report-save" disabled={busy || unavailable || !!renderError} onClick={() => void save()}>{zh ? "保存 PNG" : "Save PNG"}</button></div></footer>
     </div>
     {tab === "usage" && <div id="report-page-usage" className="usage-panel" role="tabpanel" aria-labelledby="report-tab-usage">
       <div className="usage-provider-filters" role="group" aria-label={t.usageProvider}>{["all", ...new Set(usage?.providers.map((entry) => entry.provider))].map((value) => <button key={value} aria-pressed={selectedProvider === value} onClick={() => setProvider(value)}>{value === "all" ? t.usageAllProviders : getProviderName(value)}</button>)}</div>
@@ -180,6 +203,23 @@ export function BossReportModal({ skin, character: activeCharacter, demo, crew: 
         [zh ? "缓存命中率" : "Cache hit rate", formatCacheHitRate(filteredUsage?.cacheHitRate ?? 0)],
         [zh ? "估算费用" : "Estimated cost", formatUsd(filteredUsage?.estimatedCostUsd ?? 0)],
       ].map(([label, value]) => <div className="usage-kpi" key={label}><span>{label}</span><strong>{filteredUsage ? value : "—"}</strong></div>)}</div>
+      <section className="usage-history" aria-label={t.usageHeatmap}>
+        <div className="usage-chart-heading"><h3>{t.usageHeatmap}</h3><span>{zh ? `活跃 ${activeDays} / 30 天` : `Active ${activeDays} / 30 days`}</span></div>
+        {historyDays.length ? <><div className="usage-heatmap" role="list" aria-label={t.usageHeatmap}>{historyDays.map((day) => <span role="listitem" className="heatmap-cell" key={day.date} data-level={heatmapLevel(day.totalTokens, maxTokens)} title={`${day.date}: ${formatTokens(day.totalTokens, language)} tok · ${formatUsd(day.estimatedCostUsd)}`} aria-label={`${day.date}: ${formatTokens(day.totalTokens, language)} tok · ${formatUsd(day.estimatedCostUsd)}`} />)}</div>
+        <div className="heatmap-legend" aria-hidden="true"><span>{zh ? "少" : "Less"}</span>{[0, 1, 2, 3, 4].map((level) => <i className="heatmap-cell" key={level} data-level={level} />)}<span>{zh ? "多" : "More"}</span></div></> : <p className="report-notice">{t.historyUnavailable}</p>}
+        {source === "live" && range !== "30d" && historyError && <p className="report-notice" role="alert">{historyError}</p>}
+      </section>
+      <section className="usage-history" aria-label={t.usageSpendTrend}>
+        <div className="usage-chart-heading"><h3>{t.usageSpendTrend}</h3>{dailyBudgetUsd > 0 && <span className="budget-reference">{t.dailyBudget} {formatUsd(dailyBudgetUsd)}</span>}</div>
+        <div className="budget-selector segmented-pills" role="group" aria-label={t.dailyBudget}>{DAILY_BUDGET_OPTIONS.map((budget) => <button type="button" key={budget} aria-pressed={dailyBudgetUsd === budget} onClick={() => onDailyBudget?.(budget)}>{budget ? `$${budget}` : t.budgetOff}</button>)}</div>
+        {daily.length ? <><div className="usage-spend-chart" role="list" aria-label={t.usageSpendTrend}>
+          {dailyBudgetUsd > 0 && <div className="budget-redline" aria-hidden="true" style={{ bottom: `${dailyBudgetUsd / maxCost * 100}%` }} />}
+          {daily.map((day) => <div className="usage-spend-day" role="listitem" key={day.date} title={`${day.date}: ${formatUsd(day.estimatedCostUsd)}`} aria-label={`${day.date}: ${formatUsd(day.estimatedCostUsd)}`}>
+            <span className={`usage-spend-bar${dailyBudgetUsd > 0 && day.estimatedCostUsd >= dailyBudgetUsd ? " is-over-budget" : ""}`} style={{ height: `${Math.max(day.estimatedCostUsd > 0 ? 1 : 0, day.estimatedCostUsd / maxCost * 100)}%` }} />
+          </div>)}
+        </div><div className="spend-chart-axis"><span>{daily[0].date}</span><span>{formatUsd(maxCost)}</span>{daily.length > 1 && <span>{daily.at(-1)!.date}</span>}</div></> : <p className="report-notice">{t.historyUnavailable}</p>}
+        {selectedProvider !== "all" && <p className="usage-note">{t.usageProviderEstimate}</p>}
+      </section>
       {!!filteredUsage?.quotas.length && <div className="usage-quotas">{filteredUsage.quotas.map((quota, index) => <div className="usage-quota" key={`${quota.provider}-${index}`}>
         <label htmlFor={`usage-quota-${index}`}>{getProviderName(quota.provider)} {quota.planType} · {zh ? "已用" : "Used"} {formatCacheHitRate(quota.usedPercent / 100)}{quota.windowMinutes ? ` · ${quota.windowMinutes} min` : ""}</label>
         <progress id={`usage-quota-${index}`} value={Math.max(0, Math.min(100, quota.usedPercent))} max={100} />

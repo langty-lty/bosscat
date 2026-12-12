@@ -10,6 +10,7 @@ import { drawLobsterClaw } from "./drawLobster";
 import { drawGirlDesk } from "./drawAnimeGirl";
 import { isAnimeGirl } from "./animeGirls";
 import { isCustomCharacterId } from "./customCharacters";
+import { drawLaptopEmblem, drawMechanicalKeyboard, getDeskTheme, type DeskThemeId } from "./deskThemes";
 
 export const CAT_WIDTH = 300;
 export const CAT_HEIGHT = 280;
@@ -101,7 +102,7 @@ export function uprightCanvasText(ctx: CanvasRenderingContext2D): CanvasRenderin
   });
 }
 
-export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, skin: CatSkin, time: number, animation: CatAnimation, reducedMotion: boolean, language: Language = "en", character: CharacterId = "cyber-cat", headOnly = false, pettedUntil = 0, banterText?: string, flip = false, decor?: DeskDecorState) {
+export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, skin: CatSkin, time: number, animation: CatAnimation, reducedMotion: boolean, language: Language = "en", character: CharacterId = "cyber-cat", headOnly = false, pettedUntil = 0, banterText?: string, flip = false, decor?: DeskDecorState, deskTheme: DeskThemeId = "cyber-neon", stalled = false) {
   const original = ctx;
   if (flip) { ctx.save(); ctx.translate(CAT_WIDTH, 0); ctx.scale(-1, 1); ctx = uprightCanvasText(ctx); }
   const state = session.state;
@@ -109,6 +110,9 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
   const age = time - animation.enteredAt;
   const intensity = clampIntensity(session.intensity);
   const accent = getProviderTheme(session.provider).color;
+  const theme = getDeskTheme(deskTheme);
+  const deskSurface = theme.useSkinDesk ? skin.desk : theme.desk.surface;
+  const workstationAccent = theme.id === "cyber-neon" ? accent : theme.laptop.emblem;
   const ink = "#151d31";
   const typing = state === "coding";
   const creature = character !== "cyber-cat" && character !== "overtime-cat";
@@ -241,21 +245,49 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
 
   if (headOnly) { ctx.restore(); if (flip) ctx.restore(); return; }
 
-  // Desk perspective and RGB keyboard.
-  line([[53, 211], [48, 256]], "#1a2137", 9); line([[244, 211], [250, 256]], "#1a2137", 9);
-  shape([[50, 180], [249, 180], [273, 216], [28, 216]], skin.desk, "#56617a");
-  shape([[28, 216], [273, 216], [271, 227], [31, 227]], "#161d31", "#3a4561");
-  line([[35, 222], [265, 222]], `${accent}a0`, 2);
-  rect(88, 186, 125, 23, 5, "#101727", decor?.goldKeyboard ? "#e8be6b" : "#4c5873");
-  for (let row = 0; row < 3; row++) for (let key = 0; key < 13; key++) {
-    const active = typing && Math.sin(phase - key * 0.7 - row) > 0.55;
-    rect(94 + key * 8.5, 190 + row * 5.3 + (active ? 1 : 0), 6.5, 3.6, 1, active ? "#e9fcff" : decor?.goldKeyboard ? (key % 3 === 0 ? "#ffe4a0" : "#cda65f") : [accent, "#ba9dff", "#ff9dc8"][row] + "99");
+  // Tapered supports, inset shadows, and replaceable foot caps behind the thick apron.
+  shape([[48, 216], [61, 217], [52, 256], [44, 256]], theme.desk.leg);
+  shape([[54, 220], [59, 220], [51, 254], [48, 254]], theme.desk.legShade);
+  shape([[238, 217], [251, 216], [257, 256], [249, 256]], theme.desk.leg);
+  shape([[240, 221], [245, 220], [252, 254], [249, 254]], theme.desk.legShade);
+  rect(43.5, 253, 9, 5, 1.5, theme.desk.foot); rect(248.5, 253, 9, 5, 1.5, theme.desk.foot);
+  // Rounded perspective corners keep the edge tactile without large blurred shadows.
+  ctx.beginPath(); ctx.moveTo(31, 212); ctx.lineTo(271, 212); ctx.lineTo(270, 223);
+  ctx.quadraticCurveTo(270, 228, 264, 228); ctx.lineTo(37, 228); ctx.quadraticCurveTo(31, 228, 31, 223); ctx.closePath();
+  ctx.fillStyle = theme.desk.edge; ctx.fill();
+  ctx.beginPath(); ctx.moveTo(56, 180); ctx.lineTo(243, 180); ctx.quadraticCurveTo(249, 180, 252, 185);
+  ctx.lineTo(270, 211); ctx.quadraticCurveTo(274, 217, 267, 217); ctx.lineTo(35, 217);
+  ctx.quadraticCurveTo(27, 217, 31, 211); ctx.lineTo(48, 185); ctx.quadraticCurveTo(51, 180, 56, 180); ctx.closePath();
+  ctx.fillStyle = deskSurface; ctx.fill(); ctx.strokeStyle = theme.desk.bevel; ctx.lineWidth = 1.5; ctx.stroke();
+  line([[55, 181], [244, 181]], theme.desk.highlight, 0.8);
+  line([[36, 218], [266, 218]], theme.desk.bevel, 2);
+  line([[38, 222], [264, 222]], theme.desk.trim, 1.4);
+  line([[42, 225], [260, 225]], theme.desk.legShade, 0.6);
+  if (theme.desk.grain) for (let i = 0; i < 4; i++) {
+    ctx.beginPath(); ctx.moveTo(54 - i * 4, 187 + i * 7); ctx.bezierCurveTo(113, 184 + i * 7, 191, 192 + i * 6, 249 + i * 3, 188 + i * 7);
+    ctx.strokeStyle = theme.desk.grain; ctx.lineWidth = 0.7; ctx.stroke();
   }
-  if (typing) {
-    ctx.save(); ctx.globalAlpha = 0.45 * intensity;
-    ctx.strokeStyle = accent; ctx.lineWidth = 1.2; ctx.beginPath();
-    ctx.ellipse(151, 198, 15 + ((t * 50) % 55), 3 + ((t * 13) % 12), 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
-  }
+  // Stitched, low contrast deskpad: keyboard, laptop foot, and mouse share its footprint.
+  ctx.beginPath(); ctx.moveTo(89, 182.5); ctx.lineTo(218, 182.5); ctx.quadraticCurveTo(223, 182.5, 224, 187);
+  ctx.lineTo(232, 210); ctx.quadraticCurveTo(234, 215, 227, 215); ctx.lineTo(79, 215);
+  ctx.quadraticCurveTo(74, 215, 76, 210); ctx.lineTo(84, 187); ctx.quadraticCurveTo(85, 182.5, 89, 182.5); ctx.closePath();
+  ctx.fillStyle = theme.mat.fill; ctx.fill(); ctx.strokeStyle = theme.mat.edge; ctx.lineWidth = 1; ctx.stroke();
+  ctx.save(); ctx.setLineDash([1, 2.3]); ctx.strokeStyle = theme.mat.stitch; ctx.lineWidth = 0.6;
+  ctx.beginPath(); ctx.moveTo(89, 185); ctx.lineTo(218, 185); ctx.lineTo(229, 212.5); ctx.lineTo(79, 212.5); ctx.closePath(); ctx.stroke(); ctx.restore();
+  // Light from the screen grazes the back edge of the pad, below the laptop itself.
+  glow(174, 185, 43, 8, `${workstationAccent}22`);
+  drawMechanicalKeyboard(ctx, theme, state, t, { gold: decor?.goldKeyboard, intensity });
+
+  // A compact mouse clears the keyboard (x <= 211), charms, stacked cups and girl props.
+  const mouseX = 218.5 + (typing || state === "tool" ? Math.sin(phase * 0.5) * 1.5 : 0);
+  const mouseY = 208.5;
+  ellipse(mouseX, mouseY + 4.5, 5.5, 1.8, "#10182735");
+  rect(mouseX - 5, mouseY - 5.5, 10, 12, 4.5, theme.mouse.shade);
+  rect(mouseX - 4.8, mouseY - 6, 9.6, 10.5, 4.5, theme.mouse.shell, theme.mouse.rim);
+  line([[mouseX, mouseY - 5.2], [mouseX, mouseY - 1.5]], theme.mouse.shade, 0.6);
+  rect(mouseX - 0.8, mouseY - 4.2, 1.6, 3, 0.8, theme.mouse.wheel);
+  rect(mouseX - 0.45, mouseY - 3.7, 0.9, 1.7, 0.4, theme.mouse.light);
+  for (let i = 0; i < 3; i++) line([[mouseX - 3 + i * 2, mouseY + 4.5], [mouseX - 1 + i * 2, mouseY + 4.5]], theme.keyboard.underglow[i], 0.8);
 
   // Paws have independently phased strikes and translucent smear trails.
   for (const side of [-1, 1]) {
@@ -282,31 +314,48 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
     }
   }
 
-  // Laptop lid, glowing provider emblem, and terminal inspection pass.
-  ctx.save(); ctx.translate(creature ? 196 : 161, creature ? 194 : 182); ctx.rotate(0.045);
-  rect(-30, -35, 76, 44, 6, "#111b2e", "#53617b");
-  rect(-26, -31, 68, 35, 3, "#1d2c46");
-  glow(8, -14, 38, 24, `${accent}35`);
-  text("{·}", 8, -14, accent, 21);
-  if (state === "tool") {
-    rect(-25, -29 + ((t * 19) % 31), 66, 2, 1, "#8af2d5");
-    for (let i = 0; i < 3; i++) rect(-20, -24 + i * 8, 12 + i * 5, 2, 1, "#85f1ca77");
-  }
-  line([[-35, 10], [52, 10]], "#79839d", 3); ctx.restore();
+  // One carefully bounded laptop footprint for every character, clear of right-side props.
+  ctx.save(); ctx.translate(173, 167);
+  rect(-36, 18.5, 72, 2.5, 1.2, theme.laptop.base);
+  rect(-28, 16, 56, 3.4, 1.7, theme.laptop.hinge);
+  rect(-34, -20, 68, 38, 5, theme.laptop.shell);
+  rect(-32.5, -18.5, 65, 35, 3.8, theme.laptop.face);
+  ctx.beginPath(); ctx.roundRect(-33.5, -19.5, 67, 37, 4.5); ctx.strokeStyle = theme.laptop.rim; ctx.lineWidth = 1; ctx.stroke();
+  line([[-28, -18], [27, -18]], theme.laptop.rim, 0.45);
+  line([[-31, 16.5], [30, 16.5]], theme.laptop.shell, 1);
+  line([[-30, 19.2], [29, 19.2]], theme.laptop.rim, 0.6);
+  drawLaptopEmblem(ctx, session.provider, state, t, workstationAccent, stalled);
+  ctx.restore();
 
   // Coffee always steams; a victory cup follows the raised left paw.
-  const cupX = state === "done" ? 85 : 66;
-  const cupY = state === "done" ? 116 + bounce : 187;
-  ellipse(cupX + 12, cupY + 5, 6, 7, skin.desk, "#d3d3e4");
-  rect(cupX - 9, cupY - 6, 20, 22, 5, "#e5e7f5");
-  ellipse(cupX + 1, cupY - 5, 9, 3, "#725557"); text("♥", cupX + 1, cupY + 6, "#ca7f9f", 10);
+  const compactCup = character === "overtime-cat" && state !== "done";
+  const cupX = state === "done" ? 85 : compactCup ? 72 : 58;
+  const cupY = state === "done" ? 116 + bounce : compactCup ? 202.5 : 193.5;
+  ctx.save(); ctx.translate(cupX, cupY); if (compactCup) ctx.scale(0.72, 0.72);
+  ellipse(0, 17.5, 11, 2, "#10182730");
+  ctx.beginPath(); ctx.ellipse(12, 7, 3.8, 4.8, 0, 0, Math.PI * 2);
+  ctx.strokeStyle = theme.mug.shade; ctx.lineWidth = 3; ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(12, 7, 4.5, 5.5, 0, -Math.PI / 2, Math.PI / 2);
+  ctx.strokeStyle = theme.mug.rim; ctx.lineWidth = 0.8; ctx.stroke();
+  rect(-9, 0, 18, 17, 4.5, theme.mug.shade);
+  rect(-8, 0, 14, 15.8, 4, theme.mug.body);
+  line([[-6, 4], [-6, 11]], `${theme.mug.rim}99`, 1.2);
+  ellipse(0, 16, 7, 1.4, theme.mug.shade);
+  ellipse(0, 0, 9, 3, theme.mug.rim);
+  ellipse(0, 0, 7.4, 2.1, theme.mug.coffee);
+  // A stretched milk heart reads as latte art on the foreshortened espresso surface.
+  ctx.beginPath(); ctx.moveTo(0, 1.2); ctx.bezierCurveTo(-7, -0.2, -3, -2.5, 0, -0.4);
+  ctx.bezierCurveTo(3, -2.5, 7, -0.2, 0, 1.2); ctx.fillStyle = theme.mug.latte; ctx.fill();
+  line([[0, 0.7], [1, 1.7]], theme.mug.latte, 0.5);
+  line([[-2, 9], [2, 9]], theme.mug.detail, 1.5);
   for (let i = 0; i < 3; i++) {
     const rise = (t * 12 + i * 8) % 27;
     ctx.save(); ctx.globalAlpha = (1 - rise / 27) * 0.45;
-    ctx.beginPath(); ctx.moveTo(cupX - 4 + i * 5, cupY - 9 - rise);
-    ctx.bezierCurveTo(cupX + 5, cupY - 16 - rise, cupX - 6, cupY - 20 - rise, cupX + Math.sin(t + i) * 5, cupY - 26 - rise);
-    ctx.strokeStyle = "#eef3ff"; ctx.lineWidth = 1.5; ctx.stroke(); ctx.restore();
+    ctx.beginPath(); ctx.moveTo(-4 + i * 4, -5 - rise);
+    ctx.bezierCurveTo(5, -12 - rise, -6, -16 - rise, Math.sin(t + i) * 5, -22 - rise);
+    ctx.strokeStyle = theme.mug.steam; ctx.lineWidth = 1.2; ctx.stroke(); ctx.restore();
   }
+  ctx.restore();
 
   if (character === "overtime-cat") drawOvertimeDesk(ctx, t);
   if (anime) drawGirlDesk(ctx, character, skin);

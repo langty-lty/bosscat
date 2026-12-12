@@ -28,6 +28,42 @@
   <a href="https://github.com/langty-lty/bosscat/releases/latest"><img src="https://img.shields.io/badge/Linux-.AppImage_%2F_.deb-fcc624?style=for-the-badge&logo=linux&logoColor=black" alt="Download for Linux: .AppImage or .deb" /></a>
 </p>
 
+**macOS one-line terminal install / upgrade** (Apple Silicon + Intel):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/langty-lty/bosscat/main/scripts/install-macos.sh | bash
+```
+
+Downloads the latest `BossCat_universal.app.tar.gz` from GitHub Releases, verifies its SHA-256 when GitHub supplies a `digest`, installs into `/Applications` (or `~/Applications` when needed), clears quarantine with `xattr -cr`, and launches BossCat. Rerun to upgrade; a failed verification leaves the installed app untouched. Releases without a digest produce an explicit warning. No build tools, Python, or `jq` needed. The installer and in-app update checker contact GitHub; AI monitoring stays local.
+
+<details>
+<summary>Homebrew Cask — source checkout or published tap</summary>
+
+The Cask is [packaging/homebrew/bosscat.rb](packaging/homebrew/bosscat.rb). From a source checkout, Homebrew versions that allow local Casks accept:
+
+```sh
+brew install --cask ./packaging/homebrew/bosscat.rb
+```
+
+Current Homebrew requires a tap. Create a local one once, then install:
+
+```sh
+brew tap-new --no-git local/bosscat
+mkdir -p "$(brew --repository local/bosscat)/Casks"
+cp packaging/homebrew/bosscat.rb "$(brew --repository local/bosscat)/Casks/bosscat.rb"
+brew install --cask local/bosscat/bosscat
+```
+
+Once the maintainer publishes `Casks/bosscat.rb` in the separate `langty-lty/homebrew-bosscat` tap repository, the public shortcut is:
+
+```sh
+brew tap langty-lty/bosscat && brew install --cask bosscat
+```
+
+The Cask targets **v0.8.0** and clears quarantine automatically. Its DMG checksum is currently `:no_check` during release preparation; maintainers must pin the published DMG SHA-256 before distributing the tap. For Cask upgrades, refresh the formula in the tap and run `brew upgrade --cask bosscat`.
+
+</details>
+
 <details>
 <summary>First launch on macOS / Windows (unsigned build tip)</summary>
 
@@ -99,6 +135,15 @@ Ranks unlock at 0 / 30 minutes / 2 / 4 / 6 cumulative AI hours: **Coffee Intern 
 Only today's aggregate snapshot persists in app-local `daily-stats.json`. Startup logs establish a baseline rather than recounting history. Windows, macOS, and Linux use the local calendar date. Usage ranges start at local midnight and follow calendar days across daylight-saving changes. Without new evidence, active states become idle after 35 seconds; completion celebrates for 12 seconds. Idle pets leave after 45 seconds beside ongoing work, or after 90 seconds when all are idle, leaving your default resting pet. Other stale sessions expire after ten minutes.
 
 ## What's new
+
+### v0.8.0 — A desk that sounds, focuses and reports better
+
+- **3D desk setups.** A 3D mechanical keyboard and dynamic AI-emblem laptop, with **Cyber Neon / Mac Silver & Black / Retro Cream HHKB / Sakura Desk** themes (**赛博霓虹 / Mac 银黑 / 复古奶油 HHKB / 樱花桌搭**), refined frosted nameplates, and a dark-glass Boss Report dialog.
+- **Mechanical switch ASMR + Pomodoro white noise.** Choose **Mahjong / Crisp Blue Switch / Cat Paw Bubble** (**麻将音 / 清脆青轴 / 猫爪气泡**) keyboard sounds and **Cat Purr / Late-Night Rain** (**猫咪呼噜 / 深夜细雨**) focus ambience. Sound remains optional.
+- **Meeting manners + monitor memory.** Smart Meeting Auto-DND detects **Zoom / Tencent Meeting / Feishu Meetings / Teams / OBS**; each monitor remembers its own pet position and scale.
+- **Jump to the AI that needs you.** **⌥ / Alt + Shift + N** focuses the most urgent waiting/errored AI window. A **`?` stalled warning after three minutes** helps you spot a conversation that may need attention.
+- **A clearer daily receipt.** A **30-day GitHub-style activity heatmap**, **daily estimated-spend trend chart**, and **daily spend budget alert**, plus **📋 one-click Copy Report PNG to Clipboard**. Costs remain estimates from local usage, not invoices.
+- **Verified in-app auto-update.** One click downloads the new app, checks its **SHA-256**, replaces the installed copy, and restarts BossCat. The terminal installer above offers the same simple install/upgrade flow for macOS.
 
 ### v0.7.1 — Direct Settings and native quick toggles
 
@@ -250,7 +295,7 @@ cargo build --release --locked
 
 The plain Cargo command checks compilation. For a standalone executable with embedded frontend assets, run `npm run tauri build -- --no-bundle -- --locked` from the repository root. Omit `--no-bundle` to produce platform installers. Tauri CLI enables the production `tauri/custom-protocol` feature automatically; `npm run tauri dev` keeps the live development server.
 
-Adapter checks: Windows uses `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/codex-notify.test.ps1`; macOS/Linux use `bash scripts/codex-notify.test.sh`.
+Adapter checks: Windows uses `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/codex-notify.test.ps1`; macOS/Linux use `bash scripts/codex-notify.test.sh`. Run `bash scripts/install-macos.test.sh` for deterministic, offline installer checks; it uses temporary app fixtures and never touches `/Applications` or the network.
 
 CI checks the frontend/Rust library on Windows, macOS, and Ubuntu, plus the PowerShell adapter on Windows and the shell adapter on macOS/Linux. A `v*` tag builds Windows NSIS `.exe`, macOS Universal `.dmg`/app (Apple Silicon & Intel), and Linux `.deb`/`.AppImage` installers and **automatically publishes a public GitHub Release** (`releaseDraft: false`). Assets appear as each platform finishes; check all three jobs before announcing the release. Sync versions in both npm manifests, Cargo.toml/Cargo.lock, and tauri.conf.json before tagging. Manual workflow runs must specify an existing matching release tag. Signing/notarization requires maintainer certificates; see the first-launch notes above for unsigned downloads.
 

@@ -1,7 +1,8 @@
+import { DESK_THEME_IDS } from "../cat/deskThemes";
 import { computeDeskDecor } from "../cat/deskDecor";
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { CatStage } from "./CatStage";
+import { CatStage, isSessionStalled } from "./CatStage";
 import { createCat } from "../demo/scenarios";
 import { AGENT_STATES, CHARACTER_IDS, DOCK_MODES } from "../types/agent";
 import { translations } from "../i18n";
@@ -163,5 +164,40 @@ describe("direct settings entry", () => {
     stage.props.children[1].props.onContextMenu({ preventDefault: vi.fn(), stopPropagation: vi.fn() });
     expect(onOpenSettings).toHaveBeenCalledExactlyOnceWith("second"); expect(onSelect).not.toHaveBeenCalled(); expect(onFocusSession).not.toHaveBeenCalled();
     for (const desk of stage.props.children) expect(desk.props.children[0].props.decor).toBe(decor);
+  });
+});
+
+
+describe("desk themes and stalled sessions", () => {
+  const props = { activeId: "first", language: "en" as const, live: true, onSelect: vi.fn(), onFocusSession: vi.fn() };
+  it.each(DESK_THEME_IDS)("forwards %s to every desk", (deskTheme) => {
+    const stage = CatStage({ ...props, deskTheme, cats: [createCat("first"), createCat("second")] });
+    for (const desk of stage.props.children) expect(desk.props.children[0].props.deskTheme).toBe(deskTheme);
+  });
+  it.each(AGENT_STATES)("detects silent %s sessions at the exact three-minute threshold", (state) => {
+    const session = { ...createCat("first", "codex", state).session, updatedAt: 1000 };
+    expect(isSessionStalled(session, 180999)).toBe(false);
+    expect(isSessionStalled(session, 181000)).toBe(["coding", "thinking", "tool"].includes(state));
+  });
+  it("excludes the resting pet, presence, invalid clocks and future events", () => {
+    const session = { ...createCat("first", "codex", "coding").session, updatedAt: 1000 };
+    expect(isSessionStalled({ ...session, id: "bosscat-idle" }, 181000)).toBe(false);
+    expect(isSessionStalled({ ...session, source: "presence" }, 181000)).toBe(false);
+    for (const updatedAt of [NaN, Infinity, 999999]) expect(isSessionStalled({ ...session, updatedAt }, 181000)).toBe(false);
+  });
+  it.each(["en", "zh-CN"] as const)("renders a focusable stalled badge and forwards its canvas state in %s", (language) => {
+    const cat = createCat("first", "codex", "tool"); cat.session.updatedAt = 1000;
+    const onFocusSession = vi.fn(), onSelect = vi.fn();
+    const stage = CatStage({ ...props, language, cats: [cat], nowMs: 181000, onFocusSession, onSelect });
+    const [canvas, pill] = stage.props.children[0].props.children;
+    expect(canvas.props.stalled).toBe(true); expect(renderToStaticMarkup(pill)).toContain(translations[language].stalled);
+    pill.props.onClick(); expect(onFocusSession).toHaveBeenCalledWith(cat.session); expect(onSelect).toHaveBeenCalledWith("first");
+    expect(renderToStaticMarkup(CatStage({ ...props, language, cats: [cat], nowMs: 180999 }))).not.toContain('class="stall-badge"');
+  });
+  it("puts the budget badge on only the selected live desk", () => {
+    const stage = CatStage({ ...props, cats: [createCat("first"), createCat("second"), createCat("bosscat-idle")], overBudgetId: "second" });
+    expect(renderToStaticMarkup(stage.props.children[0])).not.toContain("Over budget");
+    expect(renderToStaticMarkup(stage.props.children[1])).toContain("💸 Over budget");
+    expect(renderToStaticMarkup(CatStage({ ...props, cats: [createCat("bosscat-idle")], overBudgetId: "bosscat-idle" }))).not.toContain("Over budget");
   });
 });

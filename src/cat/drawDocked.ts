@@ -7,6 +7,7 @@ import { ALERT_RECT, drawCat, drawBanterBubble, drawPetHearts, uprightCanvasText
 import { canvasShapes } from "./canvasShapes";
 import { isAnimeGirl } from "./animeGirls";
 import { isCustomCharacterId } from "./customCharacters";
+import { drawMechanicalKeyboard, getDeskTheme, type DeskThemeId } from "./deskThemes";
 
 export function dockAlertRect(dock: DockMode) {
   if (dock === "top") return { x: 18, y: 120, width: 220, height: 32 };
@@ -14,11 +15,11 @@ export function dockAlertRect(dock: DockMode) {
   return dock === "bottom" ? { ...ALERT_RECT, y: ALERT_RECT.y + 22 } : ALERT_RECT;
 }
 
-export function drawDocked(ctx: CanvasRenderingContext2D, dock: DockMode, session: AgentSession, skin: CatSkin, time: number, animation: CatAnimation, reducedMotion: boolean, language: Language, character: CharacterId, pettedUntil = 0, banterText?: string, flip = false, decor?: DeskDecorState) {
+export function drawDocked(ctx: CanvasRenderingContext2D, dock: DockMode, session: AgentSession, skin: CatSkin, time: number, animation: CatAnimation, reducedMotion: boolean, language: Language, character: CharacterId, pettedUntil = 0, banterText?: string, flip = false, decor?: DeskDecorState, deskTheme: DeskThemeId = "cyber-neon", stalled = false) {
   if (dock === "free" || dock === "bottom") {
     ctx.save();
     if (dock === "bottom") ctx.translate(0, 22);
-    drawCat(ctx, session, skin, time, animation, reducedMotion, language, character, false, pettedUntil, banterText, flip, decor);
+    drawCat(ctx, session, skin, time, animation, reducedMotion, language, character, false, pettedUntil, banterText, flip, decor, deskTheme, stalled);
     ctx.restore(); return;
   }
   const t = reducedMotion ? 0 : time;
@@ -29,6 +30,7 @@ export function drawDocked(ctx: CanvasRenderingContext2D, dock: DockMode, sessio
   if (flip && !side) { ctx.save(); ctx.translate(256, 0); ctx.scale(-1, 1); ctx = uprightCanvasText(ctx); }
   const typing = state === "coding" || state === "tool";
   const accent = getProviderTheme(session.provider).color;
+  const theme = getDeskTheme(deskTheme);
   const { oval, curve, shape } = canvasShapes(ctx, "#26334d");
   const round = (x: number, y: number, w: number, h: number, color: string, radius = 4) => {
     ctx.beginPath(); ctx.roundRect(x, y, w, h, radius); ctx.fillStyle = color; ctx.fill();
@@ -42,8 +44,8 @@ export function drawDocked(ctx: CanvasRenderingContext2D, dock: DockMode, sessio
   if (dock === "left") { ctx.translate(100, 100); ctx.rotate(Math.PI / 2); ctx.translate(-128, 0); }
   ctx.save(); ctx.shadowColor = accent; ctx.shadowBlur = 12;
   const railStart = dock === "right" ? 12 : dock === "left" ? 28 : 0;
-  round(railStart, side ? 93 : 0, side ? 216 : 256, 7, "#253650");
-  round(railStart, side ? 93 : 5, side ? 216 : 256, 2, accent);
+  round(railStart, side ? 93 : 0, side ? 216 : 256, 7, theme.desk.edge);
+  round(railStart, side ? 93 : 5, side ? 216 : 256, 2, theme.id === "cyber-neon" ? accent : theme.desk.trim);
   ctx.restore();
 
   const peek = side && state === "waiting" ? 9 : state === "coding" ? 3 + Math.sin(t * 13) * 2 : 0;
@@ -54,21 +56,13 @@ export function drawDocked(ctx: CanvasRenderingContext2D, dock: DockMode, sessio
   drawCat(ctx, session, skin, t, animation, reducedMotion, language, character, true, pettedUntil);
   ctx.restore();
 
-  // An opaque housing keeps resting keycaps visible even over a white title bar.
-  ctx.save(); ctx.shadowColor = "#080c2055"; ctx.shadowBlur = 4; ctx.shadowOffsetY = 2;
-  round(side ? 48 : 70, side ? 72 : 94, side ? 160 : 116, side ? 22 : 24, "#172036", 5);
-  ctx.shadowBlur = 0; ctx.shadowOffsetY = 0; ctx.strokeStyle = decor?.goldKeyboard ? "#e8be6b" : "#3b4b75"; ctx.lineWidth = 1.5; ctx.stroke();
-  for (let row = 0; row < 2; row++) for (let key = 0; key < (side ? 12 : 8); key++) {
-    const lit = typing && Math.sin(t * 35 - key * 0.9 - row * 2) > 0.45;
-    const x = (side ? 54 : 77) + key * (side ? 12.2 : 13);
-    const y = (side ? 77 : 99) + row * 8 + (lit ? 1.5 : 0);
-    const rgb = [accent, "#c1a2ff", "#ff9dc8"][(key + row) % 3];
-    if (lit) { ctx.shadowColor = rgb; ctx.shadowBlur = 7; }
-    round(x, y, side ? 9 : 10, 5.5, lit ? "#effaff" : decor?.goldKeyboard ? "#d8b36b" : "#66799c", 1.5);
-    ctx.shadowBlur = 0;
-    round(x + 1, y + 4, side ? 7 : 8, 1, lit ? rgb : "#a0b3d0", 0.5);
+  // The compact keyboard shares the same materials, sculpted keys and luxury rim.
+  drawMechanicalKeyboard(ctx, theme, state, t, { x: side ? 48 : 70, y: side ? 72 : 94, width: side ? 160 : 116, height: side ? 22 : 24, compact: side ? "side" : "top", gold: decor?.goldKeyboard });
+  if (stalled) {
+    // Edge poses have no laptop; show its amber status on the keyboard's corner instead.
+    ctx.save(); ctx.globalAlpha = 0.6 + Math.sin(t * 3) ** 2 * 0.4;
+    round(side ? 198 : 175, side ? 73 : 95, 3, 1.5, "#ffc46b", 0.7); ctx.restore();
   }
-  ctx.restore();
   if (typing) {
     for (let i = 0; i < 5; i++) {
       const travel = (t * 35 + i * 9) % 20;

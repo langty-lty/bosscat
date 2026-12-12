@@ -29,6 +29,42 @@
   <a href="https://github.com/langty-lty/bosscat/releases/latest"><img src="https://img.shields.io/badge/Linux-.AppImage_%2F_.deb-fcc624?style=for-the-badge&logo=linux&logoColor=black" alt="下载 Linux .AppImage 或 .deb" /></a>
 </p>
 
+**macOS 终端一行安装 / 升级**（Apple Silicon + Intel 通用）：
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/langty-lty/bosscat/main/scripts/install-macos.sh | bash
+```
+
+自动从 GitHub Releases 下载最新 `BossCat_universal.app.tar.gz`，在 GitHub 提供 `digest` 时校验 SHA-256，安装到 `/Applications`（不可写时使用 `~/Applications`），执行 `xattr -cr` 清除隔离属性并启动 BossCat。再次执行即可升级；校验失败不会改动已安装应用。发布产物没有摘要时会明确警告。无需开发环境、Python 或 `jq`。安装器与应用内更新检查会访问 GitHub，AI 活动监听仍只在本机进行。
+
+<details>
+<summary>Homebrew Cask：源码仓库安装或公开 tap</summary>
+
+Cask 位于 [packaging/homebrew/bosscat.rb](packaging/homebrew/bosscat.rb)。在源码仓库根目录，支持本地 Cask 的 Homebrew 版本可执行：
+
+```sh
+brew install --cask ./packaging/homebrew/bosscat.rb
+```
+
+当前 Homebrew 要求 Cask 属于 tap，可先创建一次本地 tap 再安装：
+
+```sh
+brew tap-new --no-git local/bosscat
+mkdir -p "$(brew --repository local/bosscat)/Casks"
+cp packaging/homebrew/bosscat.rb "$(brew --repository local/bosscat)/Casks/bosscat.rb"
+brew install --cask local/bosscat/bosscat
+```
+
+维护者将 `Casks/bosscat.rb` 发布到独立的 `langty-lty/homebrew-bosscat` tap 仓库后，即可使用公开快捷命令：
+
+```sh
+brew tap langty-lty/bosscat && brew install --cask bosscat
+```
+
+Cask 指向 **v0.8.0**，安装后自动清除隔离属性。发布准备阶段 DMG 校验和暂为 `:no_check`；维护者必须在分发 tap 前填入正式 DMG 的 SHA-256。通过 Cask 升级时，先更新 tap 中的配方，再执行 `brew upgrade --cask bosscat`。
+
+</details>
+
 <details>
 <summary>macOS / Windows 首次打开提示（未签名安装包）</summary>
 
@@ -100,6 +136,15 @@ Windows SmartScreen 提示：点击 **更多信息 → 仍要运行**。
 仅当天汇总快照存于应用本地数据目录的 `daily-stats.json`。启动日志只作基线，不重复计入历史。Windows、macOS 和 Linux 均按本地日期统计；用量范围从本地午夜起算，跨夏令时切换也按日历日处理。没有新证据时，活跃状态 35 秒后回到空闲，完成后庆祝 12 秒。还有 AI 工作时，空闲超过 45 秒的角色自动离开；全部空闲超过 90 秒后清理，回到一只默认休息角色。其他过期会话十分钟后移除。
 
 ## 版本更新亮点
+
+### v0.8.0 — 桌搭、专注与战报全面升级
+
+- **3D 机械键盘与动态 AI 徽标笔记本。** 四套桌搭主题：**赛博霓虹 / Mac 银黑 / 复古奶油 HHKB / 樱花桌搭**，配上更精致的磨砂名字牌与暗色玻璃质感老板战报弹窗。
+- **机械轴体 ASMR 与番茄钟白噪音。** 键盘音效可选 **麻将音 / 清脆青轴 / 猫爪气泡**，专注环境音可选 **猫咪呼噜 / 深夜细雨**；音效按需开启。
+- **智能会议自动勿扰与分屏记忆。** 识别 **Zoom / 腾讯会议 / 飞书会议 / Teams / OBS**，自动进入会议勿扰；每台显示器分别记住角色位置与缩放比例。
+- **一键直达需要你的 AI。** 全局快捷键 **⌥ / Alt + Shift + N** 跳到最紧急的待审批 / 报错 AI 窗口；AI **停滞三分钟**后显示 **`?`** 提醒，帮助发现可能需要处理的会话。
+- **30 天活动与花费一眼可见。** 新增 **GitHub 风格 30 天活动热力图、每日估算花费趋势图、每日花费预算提醒**，战报支持 **📋 一键复制 PNG 到剪贴板**。费用来自本机用量估算，不是实际账单。
+- **应用内 SHA-256 校验自动更新。** 一键下载新版本、校验 **SHA-256**、替换应用并重启；macOS 也可使用顶部终端命令完成安装或升级。
 
 ### v0.7.1 — 右键直达设置，原生菜单快捷开关
 
@@ -251,7 +296,7 @@ cargo build --release --locked
 
 普通 Cargo 命令用于检查编译。要生成内嵌前端资源的独立程序，请回到项目根目录执行 `npm run tauri build -- --no-bundle -- --locked`；去掉 `--no-bundle` 可构建平台安装包。Tauri CLI 自动启用生产 `tauri/custom-protocol` feature，`npm run tauri dev` 则保留开发服务器。
 
-适配器自检：Windows 使用 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/codex-notify.test.ps1`；macOS/Linux 使用 `bash scripts/codex-notify.test.sh`。
+适配器自检：Windows 使用 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/codex-notify.test.ps1`；macOS/Linux 使用 `bash scripts/codex-notify.test.sh`。安装器自检使用 `bash scripts/install-macos.test.sh`，在临时目录内构造应用与失败样例，全程离线，不访问网络或 `/Applications`。
 
 CI 在 Windows、macOS、Ubuntu 检查前端和 Rust 库，并分别在 Windows 检查 PowerShell 适配器、在 macOS/Linux 检查 Shell 适配器。`v*` 标签触发 Windows NSIS `.exe`、macOS 通用 `.dmg`/app（Apple Silicon + Intel）、Linux `.deb`/`.AppImage` 构建，并**自动公开发布 GitHub Release**（`releaseDraft: false`）。各平台完成后分别上传，请确认三个任务均成功再公告。打标签前同步两个 npm 清单、Cargo.toml/Cargo.lock、tauri.conf.json 的版本；手动运行工作流时也必须指定已有的匹配版本标签。签名与公证需要维护者证书；未签名安装见顶部首次启动提示。
 

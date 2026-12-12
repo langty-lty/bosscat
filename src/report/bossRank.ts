@@ -1,4 +1,4 @@
-import { type DailyBossStats, type TokenUsageReport, type UsageRange } from "../types/agent";
+import { type DailyBossStats, type DailyUsageBucket, type TokenUsageReport, type UsageRange } from "../types/agent";
 
 export type ReportLanguage = "en" | "zh-CN";
 export const positive = (value: number) => Number.isFinite(value) ? Math.max(0, value) : 0;
@@ -63,7 +63,24 @@ export function filterTokenUsage(usage: TokenUsageReport, provider: string): Tok
     filtered.estimatedCostUsd += model.estimatedCostUsd;
   }
   filtered.cacheHitRate = filtered.inputTokens ? filtered.cachedTokens / filtered.inputTokens : 0;
+  // Logs expose daily totals across providers. Preserve the shape using each
+  // provider's share per metric; these daily provider values are estimates.
+  const ratio = (part: number, total: number) => total > 0 ? part / total : 0;
+  filtered.daily = usage.daily?.map((day) => ({
+    date: day.date,
+    totalTokens: Math.round(day.totalTokens * ratio(filtered.totalTokens, usage.totalTokens)),
+    inputTokens: Math.round(day.inputTokens * ratio(filtered.inputTokens, usage.inputTokens)),
+    outputTokens: Math.round(day.outputTokens * ratio(filtered.outputTokens, usage.outputTokens)),
+    cachedTokens: Math.round(day.cachedTokens * ratio(filtered.cachedTokens, usage.cachedTokens)),
+    requests: Math.round(day.requests * ratio(filtered.requestCount, usage.requestCount)),
+    estimatedCostUsd: day.estimatedCostUsd * ratio(filtered.estimatedCostUsd, usage.estimatedCostUsd),
+  }));
   return filtered;
+}
+
+export function heatmapLevel(tokens: number, maxTokens: number): 0 | 1 | 2 | 3 | 4 {
+  if (!Number.isFinite(tokens) || tokens <= 0 || !Number.isFinite(maxTokens) || maxTokens <= 0) return 0;
+  return Math.min(4, Math.max(1, Math.ceil(tokens / maxTokens * 4))) as 1 | 2 | 3 | 4;
 }
 
 export function estimatePerks(stats: DailyBossStats) {
@@ -96,6 +113,13 @@ export const SAMPLE_BOSS_STATS: DailyBossStats = {
   providerSeconds: { codex: 9677, claude: 6912, gemini: 2765, cursor: 1843, dsh: 1382, chatgpt: 461 },
 };
 
+export const SAMPLE_DAILY_USAGE: DailyUsageBucket[] = Array.from({ length: 30 }, (_, i) => {
+  const date = new Date(Date.UTC(2026, 10, 12 + i)).toISOString().slice(0, 10);
+  const factor = i === 29 ? 1 : i % 7 === 2 ? 0 : (35 + (i * 37 % 130)) / 100;
+  const inputTokens = Math.round(1320000 * factor), outputTokens = Math.round(166200 * factor);
+  return { date, inputTokens, outputTokens, totalTokens: inputTokens + outputTokens, cachedTokens: Math.round(937200 * factor), requests: Math.round(184 * factor), estimatedCostUsd: Math.round(642 * factor) / 100 };
+});
+
 export const SAMPLE_TOKEN_USAGE: TokenUsageReport = {
   range: "today", totalTokens: 1486200, inputTokens: 1320000, outputTokens: 166200,
   cachedTokens: 937200, cacheWriteTokens: 48000, reasoningTokens: 64000,
@@ -111,4 +135,29 @@ export const SAMPLE_TOKEN_USAGE: TokenUsageReport = {
     { provider: "claude", requests: 18, totalTokens: 116200, estimatedCostUsd: 2 },
   ],
   quotas: [{ provider: "codex", planType: "Pro", usedPercent: 33, windowMinutes: 300 }],
+  daily: SAMPLE_DAILY_USAGE,
 };
+
+export function sampleTokenUsage(range: UsageRange): TokenUsageReport {
+  const daily = SAMPLE_DAILY_USAGE.slice(range === "today" ? -1 : range === "7d" ? -7 : -30);
+  const sum = (key: keyof Omit<DailyUsageBucket, "date">) => daily.reduce((total, day) => total + day[key], 0);
+  const factor = sum("totalTokens") / SAMPLE_TOKEN_USAGE.totalTokens;
+  const requestCount = sum("requests");
+  const modelRequests = SAMPLE_TOKEN_USAGE.models.map((model) => Math.floor(model.requests * requestCount / SAMPLE_TOKEN_USAGE.requestCount));
+  const remainderOrder = SAMPLE_TOKEN_USAGE.models.map((model, i) => ({ i, fraction: model.requests * requestCount / SAMPLE_TOKEN_USAGE.requestCount - modelRequests[i] })).sort((a, b) => b.fraction - a.fraction);
+  const remainingRequests = requestCount - modelRequests.reduce((total, count) => total + count, 0);
+  for (let i = 0; i < remainingRequests; i++) modelRequests[remainderOrder[i].i]++;
+  const models = SAMPLE_TOKEN_USAGE.models.map((model, i) => ({ ...model,
+    requests: modelRequests[i], inputTokens: Math.round(model.inputTokens * factor), outputTokens: Math.round(model.outputTokens * factor),
+    cachedTokens: Math.round(model.cachedTokens * factor), cacheWriteTokens: Math.round(model.cacheWriteTokens * factor), reasoningTokens: Math.round(model.reasoningTokens * factor),
+    totalTokens: Math.round(model.totalTokens * factor), estimatedCostUsd: model.estimatedCostUsd * sum("estimatedCostUsd") / SAMPLE_TOKEN_USAGE.estimatedCostUsd,
+  }));
+  return { ...SAMPLE_TOKEN_USAGE, range, daily, totalTokens: sum("totalTokens"), inputTokens: sum("inputTokens"), outputTokens: sum("outputTokens"),
+    cachedTokens: sum("cachedTokens"), requestCount: sum("requests"), estimatedCostUsd: sum("estimatedCostUsd"),
+    cacheWriteTokens: models.reduce((sum, model) => sum + model.cacheWriteTokens, 0), reasoningTokens: models.reduce((sum, model) => sum + model.reasoningTokens, 0),
+    models, providers: SAMPLE_TOKEN_USAGE.providers.map((entry) => {
+      const own = models.filter((model) => model.provider === entry.provider);
+      return { ...entry, requests: own.reduce((sum, model) => sum + model.requests, 0), totalTokens: own.reduce((sum, model) => sum + model.totalTokens, 0), estimatedCostUsd: own.reduce((sum, model) => sum + model.estimatedCostUsd, 0) };
+    }),
+  };
+}

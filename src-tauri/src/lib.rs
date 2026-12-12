@@ -27,6 +27,7 @@ use tauri::{
 struct TrayLabels {
     settings: &'static str,
     report: &'static str,
+    urgent: &'static str,
     hover_fade: &'static str,
     ghost: &'static str,
     active_only: &'static str,
@@ -45,6 +46,7 @@ fn tray_menu_labels(language: &str) -> TrayLabels {
         TrayLabels {
             settings: "Settings…",
             report: "Daily Boss Report…",
+            urgent: "Focus Urgent AI",
             hover_fade: "Hover Fade-Through",
             ghost: "Full Ghost Mode",
             active_only: "Active AIs Only",
@@ -61,6 +63,7 @@ fn tray_menu_labels(language: &str) -> TrayLabels {
         TrayLabels {
             settings: "打开设置…",
             report: "每日老板战报…",
+            urgent: "跳转待审批窗口",
             hover_fade: "悬停虚化穿透",
             ghost: "全窗鼠标穿透",
             active_only: "仅显示干活中",
@@ -79,6 +82,7 @@ fn tray_menu_labels(language: &str) -> TrayLabels {
 struct TrayMenuHandles {
     settings: MenuItem<tauri::Wry>,
     report: MenuItem<tauri::Wry>,
+    urgent: MenuItem<tauri::Wry>,
     hover_fade: CheckMenuItem<tauri::Wry>,
     ghost: CheckMenuItem<tauri::Wry>,
     active_only: CheckMenuItem<tauri::Wry>,
@@ -103,6 +107,7 @@ impl TrayMenuHandles {
         Ok(Self {
             settings: item("settings", labels.settings)?,
             report: item("report", labels.report)?,
+            urgent: item("urgent", labels.urgent)?,
             hover_fade: check("hover_fade", labels.hover_fade, false)?,
             ghost: check("ghost", labels.ghost, false)?,
             active_only: check("active_only", labels.active_only, false)?,
@@ -124,6 +129,7 @@ impl TrayMenuHandles {
             &[
                 &self.settings,
                 &self.report,
+                &self.urgent,
                 &PredefinedMenuItem::separator(app)?,
                 &self.hover_fade,
                 &self.ghost,
@@ -145,6 +151,7 @@ impl TrayMenuHandles {
     fn set_labels(&self, labels: TrayLabels) -> tauri::Result<()> {
         self.settings.set_text(labels.settings)?;
         self.report.set_text(labels.report)?;
+        self.urgent.set_text(labels.urgent)?;
         self.hover_fade.set_text(labels.hover_fade)?;
         self.ghost.set_text(labels.ghost)?;
         self.active_only.set_text(labels.active_only)?;
@@ -280,6 +287,18 @@ async fn check_app_update() -> Result<updater::UpdateCheckResult, String> {
     tauri::async_runtime::spawn_blocking(updater::check_github_update)
         .await
         .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn install_app_update(app: tauri::AppHandle) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || updater::perform_in_app_update(&app))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+fn get_meeting_active() -> bool {
+    presence::is_meeting_active()
 }
 
 #[tauri::command]
@@ -452,6 +471,47 @@ fn install_codex_notify(
         0
     };
     hook_install::install_codex_notify_in_home(&hook_install_home()?, port)
+}
+
+fn select_urgent_session(sessions: &[state::AgentSession]) -> Option<&state::AgentSession> {
+    sessions
+        .iter()
+        .filter(|session| session.id != "bosscat-idle")
+        .filter_map(|session| {
+            let rank = match session.state.as_str() {
+                "waiting" => 0,
+                "error" => 1,
+                "coding" | "tool" => 2,
+                "thinking" => 3,
+                _ => return None,
+            };
+            Some((rank, std::cmp::Reverse(session.updated_at), session))
+        })
+        .min_by_key(|(rank, updated, _)| (*rank, *updated))
+        .map(|(_, _, session)| session)
+}
+
+fn focus_urgent_in_state(state: &AppState) -> Result<String, String> {
+    let sessions = {
+        let mut hub = state.hub.lock().map_err(|_| "Session hub unavailable")?;
+        hub.tick(state::now_ms());
+        hub.list()
+    };
+    let session = select_urgent_session(&sessions).ok_or("No active AI session to focus.")?;
+    focus::focus_window(
+        session.window_hint.as_deref(),
+        &session.provider,
+        session.project.as_deref(),
+    )
+}
+
+pub(crate) fn focus_most_urgent_session(app: &tauri::AppHandle) -> Result<String, String> {
+    focus_urgent_in_state(&app.state::<AppState>())
+}
+
+#[tauri::command]
+fn focus_urgent_session(state: tauri::State<'_, AppState>) -> Result<String, String> {
+    focus_urgent_in_state(&state)
 }
 
 #[tauri::command]
@@ -909,6 +969,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_app_version_info,
             check_app_update,
+            install_app_update,
+            get_meeting_active,
             open_update_url,
             get_autostart,
             set_autostart,
@@ -937,8 +999,10 @@ pub fn run() {
             install_claude_hooks,
             install_codex_notify,
             report::save_report_png,
+            report::copy_report_png,
             report::save_character_pack,
-            focus_session_window
+            focus_session_window,
+            focus_urgent_session
         ])
         .setup(|app| {
             #[cfg(target_os = "macos")]
@@ -1075,6 +1139,7 @@ pub fn run() {
                                 show_interactive_pet_window(app, &window)?;
                                 window.emit("open-settings", ()).map_err(|e| e.to_string())
                             }
+                            "urgent" => focus_most_urgent_session(app).map(|_| ()),
                             "report" => {
                                 show_interactive_pet_window(app, &window)?;
                                 window
@@ -1158,10 +1223,50 @@ mod tests {
     use tauri::{PhysicalPosition, PhysicalRect, PhysicalSize};
 
     #[test]
+    fn urgent_session_selection_ignores_idle_and_orders_priority_then_recency() {
+        let make = |id: &str, status: &str, updated: u64| crate::state::AgentSession {
+            id: id.into(),
+            provider: "codex".into(),
+            name: "Codex".into(),
+            project: None,
+            state: status.into(),
+            intensity: 0.0,
+            detail: None,
+            tool_name: None,
+            waiting_message: None,
+            window_hint: None,
+            tokens_total: 0,
+            lines_changed: 0,
+            tool_calls: 0,
+            active_seconds: 0,
+            updated_at: updated,
+        };
+        assert!(super::select_urgent_session(&[]).is_none());
+        let mut sessions = vec![
+            make("bosscat-idle", "waiting", 999),
+            make("finished", "done", 999),
+            make("idle", "idle", 999),
+        ];
+        assert!(super::select_urgent_session(&sessions).is_none());
+        for (id, status, updated) in [
+            ("think", "thinking", 100),
+            ("code", "coding", 10),
+            ("tool", "tool", 20),
+            ("err", "error", 1),
+            ("wait", "waiting", 0),
+            ("recent", "waiting", 5),
+        ] {
+            sessions.push(make(id, status, updated));
+            assert_eq!(super::select_urgent_session(&sessions).unwrap().id, id);
+        }
+    }
+
+    #[test]
     fn tray_labels_default_to_chinese() {
         let expected = TrayLabels {
             settings: "打开设置…",
             report: "每日老板战报…",
+            urgent: "跳转待审批窗口",
             hover_fade: "悬停虚化穿透",
             ghost: "全窗鼠标穿透",
             active_only: "仅显示干活中",
@@ -1186,6 +1291,7 @@ mod tests {
             TrayLabels {
                 settings: "Settings…",
                 report: "Daily Boss Report…",
+                urgent: "Focus Urgent AI",
                 hover_fade: "Hover Fade-Through",
                 ghost: "Full Ghost Mode",
                 active_only: "Active AIs Only",

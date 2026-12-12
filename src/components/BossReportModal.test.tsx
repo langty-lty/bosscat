@@ -4,7 +4,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { BossReportModal } from "./BossReportModal";
 import { CHARACTER_IDS } from "../types/agent";
 import { translations } from "../i18n";
-import { filterTokenUsage, SAMPLE_BOSS_STATS, SAMPLE_TOKEN_USAGE } from "../report/bossRank";
+import { filterTokenUsage, SAMPLE_BOSS_STATS, SAMPLE_TOKEN_USAGE, sampleTokenUsage } from "../report/bossRank";
 import { renderReportCard } from "../report/renderReportCard";
 
 const hooks = vi.hoisted(() => ({ active: false, index: 0, slots: [] as any[], pending: [] as (() => void)[] }));
@@ -22,7 +22,7 @@ vi.mock("react", async (original) => {
     useRef: (initial: any) => {
       if (!hooks.active) return actual.useRef(initial);
       const index = hooks.index++;
-      return hooks.slots[index] ??= { current: { focus: vi.fn(), getContext: () => ({}) } };
+      return hooks.slots[index] ??= { current: { focus: vi.fn(), getContext: () => ({}), toDataURL: vi.fn(() => "data:image/png;base64,cG5n"), toBlob: (callback: (blob: Blob) => void) => callback(new Blob(["png"], { type: "image/png" })) } };
     },
     useEffect: (effect: () => any, deps?: unknown[]) => {
       if (!hooks.active) return actual.useEffect(effect, deps);
@@ -68,7 +68,7 @@ function report(overrides: Partial<Parameters<typeof BossReportModal>[0]> = {}) 
     for (let i = 0; i < 8; i++) await Promise.resolve();
     return render();
   };
-  return { render, button, flush };
+  return { props, render, button, flush };
 }
 
 describe("report character picker", () => {
@@ -232,5 +232,90 @@ describe("report usage controls", () => {
     nodes(tree).find((node) => node.type === "select").props.onChange({ target: { value: "qwen-girl" } });
     render(); await flush();
     expect(vi.mocked(renderReportCard).mock.lastCall?.[1].crew?.map((member) => member.character)).toEqual(["qwen-girl", "doubao", "lobster", "gpt-girl"]);
+  });
+});
+
+
+describe("daily charts and report sharing", () => {
+  it.each(["en", "zh-CN"] as const)("shows 30 heatmap days, range-specific spend bars and budget selection in %s", async (language) => {
+    const onDailyBudget = vi.fn();
+    const { render, button, flush } = report({ demo: true, language, dailyBudgetUsd: 5, onDailyBudget });
+    render(); button(language === "en" ? "Usage" : "Token 账单").props.onClick();
+    let tree = await flush();
+    const cells = nodes(nodes(tree).find((node) => node.props?.className === "usage-heatmap")).filter((node) => node.props?.role === "listitem");
+    expect(cells).toHaveLength(30); expect(cells.at(-1).props.title).toBe("2026-12-11: 1,486,200 tok · $6.42");
+    expect(cells.every((node) => [0, 1, 2, 3, 4].includes(node.props["data-level"]))).toBe(true);
+    expect(nodes(tree).filter((node) => node.props?.className?.startsWith("usage-spend-bar"))).toHaveLength(1);
+    expect(nodes(tree).some((node) => node.props?.className === "usage-spend-bar is-over-budget")).toBe(true);
+    expect(nodes(tree).find((node) => node.props?.className === "budget-redline").props.style.bottom).toMatch(/%$/);
+    const selector = nodes(tree).find((node) => node.props?.className === "budget-selector segmented-pills");
+    const choices = nodes(selector).filter((node) => node.type === "button");
+    expect(choices.map((node) => node.props["aria-pressed"])).toEqual([false, true, false, false, false]);
+    choices.forEach((node) => node.props.onClick()); expect(onDailyBudget.mock.calls.map(([value]) => value)).toEqual([0, 5, 10, 25, 50]);
+    button(language === "en" ? "7d" : "7天").props.onClick(); tree = await flush();
+    expect(nodes(tree).filter((node) => node.props?.className?.startsWith("usage-spend-bar"))).toHaveLength(7);
+    button(language === "en" ? "30d" : "30天").props.onClick(); tree = await flush();
+    expect(nodes(tree).filter((node) => node.props?.className?.startsWith("usage-spend-bar"))).toHaveLength(30);
+    expect(nodes(nodes(tree).find((node) => node.props?.className === "usage-heatmap")).filter((node) => node.props?.role === "listitem")).toHaveLength(30);
+  });
+  it("rescales both charts with the provider and labels the estimate", async () => {
+    const { render, button, flush } = report({ demo: true });
+    render(); button("Usage").props.onClick(); await flush(); button("Codex").props.onClick();
+    const tree = await flush();
+    const cells = nodes(nodes(tree).find((node) => node.props?.className === "usage-heatmap")).filter((node) => node.props?.role === "listitem");
+    expect(cells.at(-1).props.title).toBe("2026-12-11: 1,000,000 tok · $2.88");
+    expect(nodes(tree).find((node) => node.props?.className === "usage-spend-day").props.title).toContain("$2.88");
+    expect(renderToStaticMarkup(tree)).toContain("estimated from its share");
+    expect(nodes(tree).some((node) => node.props?.className === "budget-redline")).toBe(false);
+  });
+  it("fetches 30-day history separately while retaining today's exact KPIs", async () => {
+    vi.mocked(isTauri).mockReturnValue(true);
+    vi.mocked(invoke).mockImplementation(async (command, args: any) => (command === "get_daily_stats" ? SAMPLE_BOSS_STATS : sampleTokenUsage(args.range)) as any);
+    const { render, button, flush } = report();
+    render(); await flush(); expect(invoke).not.toHaveBeenCalledWith("get_token_usage", { range: "30d" });
+    button("Usage").props.onClick(); const tree = await flush();
+    expect(invoke).toHaveBeenCalledWith("get_token_usage", { range: "30d" });
+    expect(nodes(tree).filter((node) => node.props?.className === "usage-spend-day")).toHaveLength(1);
+    expect(nodes(nodes(tree).find((node) => node.props?.className === "usage-heatmap")).filter((node) => node.props?.role === "listitem")).toHaveLength(30);
+    expect(renderToStaticMarkup(tree)).toContain("1,486,200");
+  });
+  it("does not invent history for older backends and reports history failures", async () => {
+    vi.mocked(isTauri).mockReturnValue(true);
+    vi.mocked(invoke).mockImplementation(async (command, args: any) => {
+      if (command === "get_daily_stats") return SAMPLE_BOSS_STATS as any;
+      if (args.range === "30d") throw Error("history unavailable");
+      return { ...SAMPLE_TOKEN_USAGE, daily: undefined } as any;
+    });
+    const { render, button, flush } = report(); render(); button("Usage").props.onClick();
+    const tree = await flush(), markup = renderToStaticMarkup(tree);
+    expect(markup).toContain("No daily usage history available"); expect(markup).toContain("history unavailable");
+    expect(nodes(tree).some((node) => node.props?.className === "usage-spend-day")).toBe(false);
+  });
+  it.each(["en", "zh-CN"] as const)("copies native PNG data using the clipboard command in %s", async (language) => {
+    vi.mocked(isTauri).mockReturnValue(true);
+    const { props, render, button, flush } = report({ demo: true, language }); render(); await flush();
+    const copy = button(translations[language].copyReportPng); expect(copy.props.disabled).toBe(false);
+    await copy.props.onClick(); await flush();
+    expect(invoke).toHaveBeenCalledWith("copy_report_png", { pngBase64: "cG5n" });
+    expect(props.onNotify).toHaveBeenCalledWith(translations[language].copiedReportPng);
+    expect(button(translations[language].copyReportPng).props.disabled).toBe(false);
+  });
+  it("copies browser PNGs without native IPC", async () => {
+    const write = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { clipboard: { write } });
+    vi.stubGlobal("ClipboardItem", class { constructor(public items: unknown) {} });
+    const { props, render, button, flush } = report({ demo: true }); render(); await flush();
+    await button("📋 Copy PNG").props.onClick(); await flush();
+    expect(write).toHaveBeenCalledOnce();
+    expect((await write.mock.calls[0][0][0].items["image/png"]).type).toBe("image/png");
+    expect(invoke).not.toHaveBeenCalled(); expect(props.onNotify).toHaveBeenCalledWith(translations.en.copiedReportPng);
+  });
+  it("offers saving after native clipboard failure and releases the busy state", async () => {
+    vi.mocked(isTauri).mockReturnValue(true);
+    const { props, render, button, flush } = report({ demo: true }); render(); await flush();
+    vi.mocked(invoke).mockRejectedValueOnce(Error("clipboard denied"));
+    await button("📋 Copy PNG").props.onClick(); await flush();
+    expect(props.onNotify).toHaveBeenCalledWith(expect.stringContaining("Use Save PNG"));
+    expect(button("Save PNG").props.disabled).toBe(false);
   });
 });

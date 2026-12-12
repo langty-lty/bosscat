@@ -1,6 +1,17 @@
 export type Language = "zh-CN" | "en";
 
 const zh = {
+  deskTheme: "外设桌搭", deskThemes: { "cyber-neon": "赛博霓虹", "mac-minimal": "Mac 银黑", "retro-cream": "复古奶油", "sakura-desk": "樱花桌搭" },
+  soundProfile: "键盘轴体音色", soundProfiles: { thocky: "麻将音", clicky: "清脆青轴", meow: "猫爪气泡" },
+  ambientMode: "专注白噪音", ambientModes: { off: "关闭", purr: "猫咪呼噜", rain: "深夜细雨" },
+  autoDnd: "开会自动勿扰", dailyBudget: "每日预算提醒", budgetOff: "关闭", overBudget: "💸 超预算",
+  stalled: "⏳ 卡住?", stallWarning: "3 分钟没动静，好像卡住啦？", focusUrgent: "跳转待审批窗口",
+  updateStages: { downloading: "下载中…", verifying: "校验 SHA-256…", installing: "安装中…", restarting: "重启中…" },
+  installUpdateFailed: "自动更新失败，可打开版本页手动下载", updateReleasePage: "版本页",
+  copyReportPng: "📋 复制图片", copiedReportPng: "已复制战报图片，可直接粘贴分享 📋",
+  usageHeatmap: "30 天 AI 编码热力图", usageSpendTrend: "每日费用趋势", historyUnavailable: "暂无每日用量记录",
+  usageProviderEstimate: "按来源筛选的每日趋势按该来源占比估算。",
+
   hoverFade: "悬停穿透", hoverFadeTitle: "鼠标悬停时淡出宠物并穿透，设置按钮持续显示，设置与提醒始终可点",
   includeChatApps: "显示聊天客户端", includeChatAppsTitle: "让 ChatGPT、豆包等聊天客户端的待机窗口也上桌",
   deskDecor: "工位氛围与摆件", decorMilestones: "本地使用里程碑", decorUnlocked: "已解锁", decorLocked: "未解锁",
@@ -16,7 +27,7 @@ const zh = {
   opacity: "不透明度", flip: "水平镜像", pomodoro: "咖啡专注", pomodoroToggleTitle: "点击暂停 / 继续咖啡专注",
   pause: "暂停", resume: "继续", pomodoroReset: "重置", coffeeBreak: "♡ ☕ 专注结束，喝杯咖啡休息一下！",
   quotaHud: "额度条", quotaHudTitle: "桌面铭牌显示实时额度进度与花费", quotaWarning: "☕ 额度已用 {percent}%，留意限流，休息一下吧！",
-  globalHotkeys: "全局热键", globalHotkeysTitle: "⌥/Alt+Shift+G 切换鼠标穿透 · ⌥/Alt+Shift+B 显示/隐藏",
+  globalHotkeys: "全局热键", globalHotkeysTitle: "⌥/Alt+Shift+G 切换鼠标穿透 · ⌥/Alt+Shift+B 显示/隐藏 · ⌥/Alt+Shift+N 跳转待审批",
   notifications: "系统通知", notificationsTitle: "AI 待审批、报错或 30 秒以上任务完成时发送系统提醒",
   trayStatus: "菜单栏战况", trayStatusTitle: "在菜单栏 / 托盘实时显示运行中 ⚡ 与待审批 ✋ 数量",
   settings: "设置", waitingForAI: "等待 AI 开工",
@@ -75,6 +86,17 @@ const zh = {
 };
 
 const en: typeof zh = {
+  deskTheme: "Desk setup", deskThemes: { "cyber-neon": "Cyber Neon", "mac-minimal": "Mac Silver", "retro-cream": "Retro HHKB", "sakura-desk": "Sakura" },
+  soundProfile: "Switch sound", soundProfiles: { thocky: "Thocky", clicky: "Clicky", meow: "Meow" },
+  ambientMode: "White noise", ambientModes: { off: "Off", purr: "Purr", rain: "Rain" },
+  autoDnd: "Meeting auto-DND", dailyBudget: "Daily budget", budgetOff: "Off", overBudget: "💸 Over budget",
+  stalled: "⏳ Stuck?", stallWarning: "No output for 3m—might be stuck?", focusUrgent: "Focus urgent AI",
+  updateStages: { downloading: "Downloading…", verifying: "Verifying SHA-256…", installing: "Installing…", restarting: "Restarting…" },
+  installUpdateFailed: "Auto update failed; open the release page to download manually", updateReleasePage: "Release page",
+  copyReportPng: "📋 Copy PNG", copiedReportPng: "Copied report image to clipboard 📋",
+  usageHeatmap: "30-Day AI Coding Heatmap", usageSpendTrend: "Daily cost trend", historyUnavailable: "No daily usage history available",
+  usageProviderEstimate: "Daily trends for a single provider are estimated from its share of usage.",
+
   hoverFade: "Hover fade-through", hoverFadeTitle: "Fade and click through pets on hover; the settings button stays visible, settings and alerts stay clickable",
   includeChatApps: "Include chat apps", includeChatAppsTitle: "Show standby ChatGPT and Doubao desktop windows on the desk",
   deskDecor: "Desk ambiance & ornaments", decorMilestones: "Local usage milestones", decorUnlocked: "Unlocked", decorLocked: "Locked",
@@ -89,7 +111,7 @@ const en: typeof zh = {
   opacity: "Opacity", flip: "Flip", pomodoro: "Coffee focus", pomodoroToggleTitle: "Click to pause / resume coffee focus",
   pause: "Pause", resume: "Resume", pomodoroReset: "Reset", coffeeBreak: "♡ ☕ Focus complete. Time for a coffee break!",
   quotaHud: "Quota HUD", quotaHudTitle: "Show live quota progress and spending on nameplates", quotaWarning: "☕ {percent}% of quota used. Watch for rate limits and take a break!",
-  globalHotkeys: "Hotkeys", globalHotkeysTitle: "⌥/Alt+Shift+G toggle click-through · ⌥/Alt+Shift+B show/hide",
+  globalHotkeys: "Hotkeys", globalHotkeysTitle: "⌥/Alt+Shift+G toggle click-through · ⌥/Alt+Shift+B show/hide · ⌥/Alt+Shift+N focus urgent AI",
   notifications: "Alerts", notificationsTitle: "Notify when AI needs approval, errors, or completes a task lasting 30 seconds or more",
   trayStatus: "Tray status", trayStatusTitle: "Show running ⚡ and approval ✋ counts in the menu bar / tray",
   settings: "Settings", waitingForAI: "Waiting for AI",

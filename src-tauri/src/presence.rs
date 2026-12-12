@@ -14,6 +14,107 @@ pub fn is_chat_only_provider(provider: &str) -> bool {
     matches!(provider, "chatgpt" | "doubao")
 }
 
+// Window-based heuristic: chat clients need a call title; process presence alone
+// is deliberately insufficient. Hidden/minimized windows are excluded by each OS scan.
+#[cfg(any(windows, target_os = "macos", test))]
+pub fn is_meeting_window(owner_or_exe: &str, title: &str) -> bool {
+    let owner = owner_or_exe
+        .trim()
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or_default()
+        .to_lowercase();
+    let owner = owner.strip_suffix(".exe").unwrap_or(&owner);
+    let title = title.trim().to_lowercase();
+    if matches!(owner, "zoom.us" | "zoom")
+        && matches!(
+            title.as_str(),
+            "zoom" | "zoom.us" | "zoom workplace" | "zoom - home" | "home" | "首页" | "设置"
+        )
+    {
+        return false;
+    }
+    if matches!(
+        owner,
+        "zoom.us"
+            | "zoom"
+            | "cpthost"
+            | "wemeetapp"
+            | "tencentmeeting"
+            | "腾讯会议"
+            | "feishu meetings"
+            | "飞书会议"
+            | "lark meetings"
+            | "obs"
+            | "obs64"
+    ) {
+        return true;
+    }
+    // Calendar, launcher and notes windows are not evidence of an active call.
+    if matches!(
+        title.as_str(),
+        "meetings" | "calendar" | "会议" | "会议列表" | "join meeting" | "加入会议"
+    ) || ["meeting notes", "meeting minutes", "会议记录", "会议纪要"]
+        .iter()
+        .any(|cue| title.contains(cue))
+    {
+        return false;
+    }
+    let call_title = [
+        "meeting",
+        "video call",
+        "screen sharing",
+        "in a call",
+        "会议",
+        "正在通话",
+        "通话中",
+        "屏幕共享",
+        "正在共享",
+    ]
+    .iter()
+    .any(|cue| title.contains(cue));
+    let call_client = matches!(
+        owner,
+        "microsoft teams"
+            | "teams"
+            | "ms-teams"
+            | "webex"
+            | "ciscocollabhost"
+            | "feishu"
+            | "飞书"
+            | "lark"
+            | "wechat"
+            | "微信"
+    );
+    let branded_title = [
+        "zoom meeting",
+        "腾讯会议",
+        "飞书会议",
+        "feishu meeting",
+        "lark meeting",
+        "microsoft teams",
+        "webex",
+    ]
+    .iter()
+    .any(|brand| title.contains(brand));
+    call_title && (call_client || branded_title)
+}
+
+pub fn is_meeting_active() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        macos::meeting_active()
+    }
+    #[cfg(windows)]
+    {
+        windows::meeting_active()
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        false
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct OpenAgent {
     pub provider: String,
@@ -359,6 +460,36 @@ mod windows {
         1
     }
 
+    unsafe extern "system" fn visit_meeting(window: Handle, data: isize) -> i32 {
+        if IsWindowVisible(window) == 0 {
+            return 1;
+        }
+        let mut process_id = 0;
+        GetWindowThreadProcessId(window, &mut process_id);
+        let Some(exe) = process_exe(process_id) else {
+            return 1;
+        };
+        let length = GetWindowTextLengthW(window);
+        if !(0..=32768).contains(&length) {
+            return 1;
+        }
+        let mut text = vec![0u16; length as usize + 1];
+        let count = GetWindowTextW(window, text.as_mut_ptr(), text.len() as i32).max(0) as usize;
+        if super::is_meeting_window(&exe, &String::from_utf16_lossy(&text[..count])) {
+            *(data as *mut bool) = true;
+            return 0;
+        }
+        1
+    }
+
+    pub fn meeting_active() -> bool {
+        let mut active = false;
+        unsafe {
+            EnumWindows(visit_meeting, &mut active as *mut bool as isize);
+        }
+        active
+    }
+
     pub fn scan() -> Vec<OpenAgent> {
         let mut scan = Scan::default();
         unsafe {
@@ -496,6 +627,53 @@ mod macos {
         let end = buffer.iter().position(|&byte| byte == 0)?;
         buffer.truncate(end);
         String::from_utf8(buffer).ok()
+    }
+
+    pub fn meeting_active() -> bool {
+        meeting_windows().unwrap_or(false)
+    }
+
+    fn meeting_windows() -> Option<bool> {
+        // kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements.
+        let windows = OwnedCf::new(unsafe { CGWindowListCopyWindowInfo(1 | 16, 0) })?;
+        if unsafe { CFGetTypeID(windows.0) != CFArrayGetTypeID() } {
+            return None;
+        }
+        let owner_key = OwnedCf::key("kCGWindowOwnerName")?;
+        let title_key = OwnedCf::key("kCGWindowName")?;
+        let layer_key = OwnedCf::key("kCGWindowLayer")?;
+        let alpha_key = OwnedCf::key("kCGWindowAlpha")?;
+        let bounds_key = OwnedCf::key("kCGWindowBounds")?;
+        let width_key = OwnedCf::key("Width")?;
+        let height_key = OwnedCf::key("Height")?;
+        for index in 0..unsafe { CFArrayGetCount(windows.0) } {
+            let window = unsafe { CFArrayGetValueAtIndex(windows.0, index) };
+            if window.is_null() || unsafe { CFGetTypeID(window) != CFDictionaryGetTypeID() } {
+                continue;
+            }
+            if number(unsafe { CFDictionaryGetValue(window, layer_key.0) }) != Some(0)
+                || float(unsafe { CFDictionaryGetValue(window, alpha_key.0) })
+                    .is_some_and(|alpha| alpha <= 0.0)
+            {
+                continue;
+            }
+            let owner =
+                string(unsafe { CFDictionaryGetValue(window, owner_key.0) }).unwrap_or_default();
+            let title =
+                string(unsafe { CFDictionaryGetValue(window, title_key.0) }).unwrap_or_default();
+            let bounds = unsafe { CFDictionaryGetValue(window, bounds_key.0) };
+            if bounds.is_null() || unsafe { CFGetTypeID(bounds) != CFDictionaryGetTypeID() } {
+                continue;
+            }
+            let width = float(unsafe { CFDictionaryGetValue(bounds, width_key.0) });
+            let height = float(unsafe { CFDictionaryGetValue(bounds, height_key.0) });
+            let call_host = matches!(owner.to_lowercase().as_str(), "cpthost" | "wemeetapp");
+            let large = matches!((width, height), (Some(w), Some(h)) if w.is_finite() && h.is_finite() && w >= 200.0 && h >= 140.0);
+            if (large || call_host) && super::is_meeting_window(&owner, &title) {
+                return Some(true);
+            }
+        }
+        Some(false)
     }
 
     fn collect() -> Option<Vec<OpenAgent>> {
@@ -657,6 +835,52 @@ mod macos {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn meeting_classifier_detects_hosts_and_call_titles_without_chat_false_positives() {
+        for owner in [
+            "zoom.us",
+            "CptHost",
+            "C:\\Apps\\wemeetapp.exe",
+            "TencentMeeting",
+            "腾讯会议",
+            "Feishu Meetings",
+            "飞书会议",
+            "Lark Meetings",
+            "OBS",
+            "obs64.exe",
+        ] {
+            assert!(is_meeting_window(owner, ""), "{owner}");
+        }
+        for (owner, title) in [
+            ("Feishu", "设计评审 — 飞书会议"),
+            ("Lark", "Weekly meeting"),
+            ("ms-teams.exe", "Daily meeting | Microsoft Teams"),
+            ("Microsoft Teams", "Video call"),
+            ("Webex", "In a call"),
+            ("Google Chrome", "Zoom Meeting"),
+        ] {
+            assert!(is_meeting_window(owner, title), "{owner}: {title}");
+        }
+        for owner in [
+            "feishu",
+            "lark",
+            "wechat",
+            "Microsoft Teams",
+            "teams",
+            "ms-teams",
+            "Webex",
+            "Code",
+            "Google Chrome",
+            "obsidian",
+        ] {
+            for title in ["", "Chat", "Home", "会议记录.txt"] {
+                assert!(!is_meeting_window(owner, title), "{owner}: {title}");
+            }
+        }
+        assert!(!is_meeting_window("zoom.us", "Zoom Workplace"));
+        assert!(!is_meeting_window("zoom.us", "Home"));
+    }
 
     #[test]
     fn chat_app_filter_is_opt_in_without_changing_raw_classification() {

@@ -8,12 +8,12 @@ import { fallbackCustomReferences } from "./cat/customCharacters";
 import { pickBanterLine, pickPetLine, pickCrewTheaterReaction, pickSpendMilestoneLine, type CatReaction } from "./cat/banter";
 import { DOCK_MODES, normalizeProvider, clampIntensity } from "./types/agent";
 import { clearDomSelection } from "./cat/CatDeskCanvas";
-import { CatStage } from "./components/CatStage";
+import { CatStage, isSessionStalled } from "./components/CatStage";
 import { computeDeskDecor } from "./cat/deskDecor";
 import { getInitialHoverFade, persistHoverFade, getInitialIncludeChatApps, persistIncludeChatApps, getInitialDeskDecor, persistDeskDecor } from "./preferences";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { BossReportModal } from "./components/BossReportModal";
-import type { AgentSession, CatSkinId, CharacterId, DockMode, DetectedAgent, AppVersionInfo, UpdateCheckResult, TokenUsageReport, TrayMenuPreferences } from "./types/agent";
+import type { AgentSession, CatSkinId, CharacterId, DockMode, DetectedAgent, AppVersionInfo, UpdateCheckResult, UpdateProgressEvent, TokenUsageReport, TrayMenuPreferences } from "./types/agent";
 import { useLiveSessions } from "./hooks/useLiveSessions";
 import { useInteractiveRegions } from "./hooks/useInteractiveRegions";
 import { usePomodoro } from "./hooks/usePomodoro";
@@ -26,6 +26,8 @@ import { getInitialMergeSameAgent, persistMergeSameAgent, getSlotAppearance, set
 import { getLastSeenBuildId, persistLastSeenBuildId, getInitialAutoCheckUpdate, persistAutoCheckUpdate } from "./preferences";
 
 import { clampOpacity, getInitialOpacity, persistOpacity, getInitialFlip, persistFlip, getInitialQuotaHud, persistQuotaHud, getInitialGlobalHotkeys, persistGlobalHotkeys, getInitialNotificationsEnabled, persistNotificationsEnabled, getInitialTrayStatus, persistTrayStatus } from "./preferences";
+
+import { clampDailyBudget, getInitialDeskTheme, persistDeskTheme, getInitialSoundProfile, persistSoundProfile, getInitialAmbientMode, persistAmbientMode, getInitialAutoDnd, persistAutoDnd, getInitialDailyBudget, persistDailyBudget, getMonitorKey, readMonitorLayout, saveMonitorLayout, type MonitorLayout } from "./preferences";
 
 export default function App() {
   const [language, setLanguage] = useState(getInitialLanguage);
@@ -47,6 +49,20 @@ export default function App() {
     void request.then(clear, clear);
     return request;
   }, []);
+  const [deskTheme, setDeskTheme] = useState(getInitialDeskTheme);
+  const [soundProfile, setSoundProfile] = useState(getInitialSoundProfile);
+  const [ambientMode, setAmbientMode] = useState(getInitialAmbientMode);
+  const [autoDnd, setAutoDnd] = useState(getInitialAutoDnd);
+  const [meetingActive, setMeetingActive] = useState(false);
+  const meetingDnd = autoDnd && meetingActive;
+  const [dailyBudgetUsd, setDailyBudgetUsd] = useState(getInitialDailyBudget);
+  const [installingUpdate, setInstallingUpdate] = useState(false);
+  const installingUpdateRef = useRef(false);
+  const [updateProgress, setUpdateProgress] = useState<UpdateProgressEvent | null>(null);
+  const [nowTick, setNowTick] = useState(Date.now);
+  const stalledEpisodes = useRef(new Set<string>());
+  const currentMonitorKey = useRef<string | null>(null);
+  const restoringMonitor = useRef<MonitorLayout | null>(null);
   const [character, setCharacter] = useState(getInitialCharacter);
   const [skin, setSkin] = useState(getInitialPalette);
   const [scale, setScale] = useState(getInitialScale);
@@ -57,6 +73,14 @@ export default function App() {
   const [notificationsEnabled, setNotificationsEnabled] = useState(getInitialNotificationsEnabled);
   const [trayStatus, setTrayStatus] = useState(getInitialTrayStatus);
   const [dock, setDock] = useState(getInitialDock);
+  const currentLayout = useRef({ scale, dock });
+  currentLayout.current = { scale, dock };
+  useEffect(() => {
+    if (!currentMonitorKey.current) return;
+    if (restoringMonitor.current && (restoringMonitor.current.scale !== scale || restoringMonitor.current.dock !== dock)) return;
+    restoringMonitor.current = null;
+    saveMonitorLayout(currentMonitorKey.current, { scale, dock });
+  }, [scale, dock]);
   const [banterEnabled, setBanterEnabled] = useState(getInitialBanterEnabled);
   const [followKeyboard, setFollowKeyboard] = useState(getInitialFollowKeyboard);
   const [mergeSameAgent, setMergeSameAgent] = useState(getInitialMergeSameAgent);
@@ -103,6 +127,11 @@ export default function App() {
   useEffect(() => persistCharacter(character), [character]);
   useEffect(() => persistPalette(skin), [skin]);
   useEffect(() => persistScale(scale), [scale]);
+  useEffect(() => persistDeskTheme(deskTheme), [deskTheme]);
+  useEffect(() => persistSoundProfile(soundProfile), [soundProfile]);
+  useEffect(() => persistAmbientMode(ambientMode), [ambientMode]);
+  useEffect(() => persistAutoDnd(autoDnd), [autoDnd]);
+  useEffect(() => persistDailyBudget(dailyBudgetUsd), [dailyBudgetUsd]);
   useEffect(() => persistDock(dock), [dock]);
   useEffect(() => persistBanterEnabled(banterEnabled), [banterEnabled]);
   useEffect(() => persistFollowKeyboard(followKeyboard), [followKeyboard]);
@@ -144,7 +173,7 @@ export default function App() {
     activeSeconds: live.sessions.reduce((sum, session) => sum + session.activeSeconds, 0),
   });
   useEffect(() => {
-    if (!banterEnabled || quotaHud || !isTauri()) return;
+    if ((!banterEnabled && dailyBudgetUsd <= 0) || quotaHud || !isTauri()) return;
     let disposed = false;
     const refresh = () => { void invoke<TokenUsageReport>("get_token_usage", { range: "today" }).then((report) => {
       if (!disposed && Number.isFinite(report?.estimatedCostUsd)) setFallbackTodayCost(report.estimatedCostUsd);
@@ -152,7 +181,7 @@ export default function App() {
     refresh();
     const timer = window.setInterval(refresh, 45_000);
     return () => { disposed = true; window.clearInterval(timer); };
-  }, [banterEnabled, quotaHud]);
+  }, [banterEnabled, quotaHud, dailyBudgetUsd]);
   useEffect(() => { setKnownAgents((current) => mergeKnownAgents(current, live.sessions.map(sessionAgent))); }, [live.sessions]);
   useEffect(() => {
     if (!isTauri()) return;
@@ -209,7 +238,7 @@ export default function App() {
     const now = Date.now();
     setReactions((current) => ({ ...current, ...Object.fromEntries(cats.map(({ session }) => [session.id, { text: t.coffeeBreak, until: now + 7000, pet: true }])) }));
     soundEngine.enter("done");
-    if (notificationsEnabled && isTauri()) void invoke("send_system_notification", { title: `BossCat · ${t.pomodoro}`, body: t.coffeeBreak }).catch(() => {});
+    if (notificationsEnabled && !meetingDnd && isTauri()) void invoke("send_system_notification", { title: `BossCat · ${t.pomodoro}`, body: t.coffeeBreak }).catch(() => {});
   });
   useEffect(() => {
     if (!isTauri()) return;
@@ -217,6 +246,47 @@ export default function App() {
     void invoke("sync_tray_menu", { prefs }).catch(() => {});
   }, [hoverFade, ghostMode, activeOnly, mergeSameAgent, alwaysOnTop, sound, pomodoro.running, language]);
   const notify = useCallback((message: string) => setToast(message), []);
+  useEffect(() => { soundEngine.setProfile(soundProfile); }, [soundProfile]);
+  useEffect(() => {
+    let disposed = false;
+    void soundEngine.setAmbient(ambientMode).catch((error: unknown) => {
+      if (!disposed) notify(`${updateText.current.soundFailed}: ${String(error)}`);
+    });
+    return () => { disposed = true; };
+  }, [ambientMode, notify]);
+  useEffect(() => { soundEngine.setDndMuted(meetingDnd); }, [meetingDnd]);
+  useEffect(() => () => { void soundEngine.setAmbient("off").catch(() => {}); soundEngine.setDndMuted(false); }, []);
+  useEffect(() => {
+    if (!isTauri() || !autoDnd) { setMeetingActive(false); return; }
+    let disposed = false, pending = false;
+    const refresh = async () => {
+      if (pending) return;
+      pending = true;
+      try { const active = await invoke<boolean>("get_meeting_active"); if (!disposed) setMeetingActive(active === true); }
+      catch { /* Keep the last known meeting state until the next successful poll. */ }
+      finally { pending = false; }
+    };
+    void refresh();
+    const timer = window.setInterval(() => void refresh(), 5000);
+    return () => { disposed = true; window.clearInterval(timer); };
+  }, [autoDnd]);
+  useEffect(() => {
+    if (!isTauri()) return;
+    let disposed = false;
+    const cleanup = listen<UpdateProgressEvent>("update-progress", ({ payload }) => {
+      if (disposed || !installingUpdateRef.current || !Object.hasOwn(updateText.current.updateStages, payload.stage)) return;
+      setUpdateProgress(payload);
+      notify(updateText.current.updateStages[payload.stage]);
+    }).catch(() => {});
+    return () => { disposed = true; void cleanup.then((unlisten) => unlisten?.()); };
+  }, [notify]);
+  const hasActiveSessions = live.sessions.some((session) => session.id !== "bosscat-idle" && ["thinking", "coding", "tool"].includes(session.state));
+  useEffect(() => {
+    if (!hasActiveSessions) return;
+    setNowTick(Date.now());
+    const timer = window.setInterval(() => setNowTick(Date.now()), 15_000);
+    return () => window.clearInterval(timer);
+  }, [hasActiveSessions]);
   useEffect(() => {
     if (!isTauri()) return;
     let disposed = false;
@@ -245,7 +315,7 @@ export default function App() {
   const active = cats.find((cat) => cat.session.id === activeId) || cats[0];
   // Follow keys changes only the canvas input; live sessions and reports stay authoritative.
   const visualCats = followKeyboard && lastUserTyping && Date.now() - lastUserTyping.at < 1400
-    ? cats.map((cat) => cat.session.state === "idle" ? { ...cat, session: { ...cat.session, state: "coding" as const, intensity: lastUserTyping.intensity } } : cat)
+    ? cats.map((cat) => cat.session.state === "idle" ? { ...cat, session: { ...cat.session, state: "coding" as const, updatedAt: lastUserTyping.at, intensity: lastUserTyping.intensity } } : cat)
     : cats;
   const banterKey = JSON.stringify(cats.map(({ session, character }) => [session.id, session.state, character]));
   const waitingKey = JSON.stringify(cats.map(({ session }) => [session.id, session.state === "waiting"]));
@@ -301,7 +371,7 @@ export default function App() {
         const previous = lastBanter.current.get(session.id);
         lastBanter.current.set(session.id, { state: key, at: previous?.at ?? -Infinity });
         const reacting = reactionsRef.current[session.id];
-        if (!banterEnabled || session.state === "waiting" || (reacting?.pet && reacting.until > now) || now - (previous?.at ?? -Infinity) < 8000) continue;
+        if (!banterEnabled || meetingDnd || isSessionStalled(session, now) || session.state === "waiting" || (reacting?.pet && reacting.until > now) || now - (previous?.at ?? -Infinity) < 8000) continue;
         if (!periodic && (previous?.state === key || !["coding", "error", "done"].includes(session.state))) continue;
         additions[session.id] = { text: pickBanterLine(character, session.state, language, Math.floor(now / 1000)), until: now + 4200 };
         lastBanter.current.set(session.id, { state: key, at: now });
@@ -309,31 +379,31 @@ export default function App() {
       if (Object.keys(additions).length) setReactions((current) => ({ ...current, ...additions }));
     };
     speak();
-    if (!banterEnabled) return;
+    if (!banterEnabled || meetingDnd) return;
     const timer = window.setInterval(() => speak(true), 24000);
     return () => window.clearInterval(timer);
-  }, [banterKey, banterEnabled, language]);
+  }, [banterKey, banterEnabled, meetingDnd, language]);
 
   useEffect(() => {
     const sessions = cats.map((cat) => cat.session);
     const now = Date.now();
     const reaction = pickCrewTheaterReaction(sessions, theaterStates.current, language, Math.floor(now / 1000));
     theaterStates.current = new Map(sessions.map((session) => [session.id, session.state]));
-    if (!banterEnabled || !reaction || now - lastTheaterAt.current < 20_000) return;
+    if (!banterEnabled || meetingDnd || !reaction || now - lastTheaterAt.current < 20_000) return;
     const current = reactionsRef.current[reaction.sessionId];
     if (current?.pet && current.until > now) return;
     lastTheaterAt.current = now;
     setReactions((current) => ({ ...current, [reaction.sessionId]: { text: reaction.text, until: now + 6500 } }));
-  }, [banterKey, banterEnabled, language]);
+  }, [banterKey, banterEnabled, meetingDnd, language]);
   const todayCost = quota.report?.estimatedCostUsd ?? fallbackTodayCost;
   useEffect(() => {
-    if (!banterEnabled) return;
+    if (!banterEnabled || meetingDnd) return;
     const line = pickSpendMilestoneLine(todayCost, highestSpendWarned.current, language);
     if (!line) return;
     highestSpendWarned.current = line.milestone;
     const target = cats.find((cat) => cat.session.state !== "waiting") ?? cats[0];
     setReactions((current) => ({ ...current, [target.session.id]: { text: line.text, until: Date.now() + 7000 } }));
-  }, [todayCost, banterEnabled, language]);
+  }, [todayCost, banterEnabled, meetingDnd, language]);
 
   useEffect(() => {
     const expiry = Math.min(...Object.values(reactions).map((reaction) => reaction.until));
@@ -378,7 +448,7 @@ export default function App() {
     }
     for (const session of live.sessions) {
       next.set(session.id, session.state);
-      if (initialSnapshot || !notificationsEnabled || !isTauri() || session.id === "bosscat-idle" || notificationStates.current.get(session.id) === session.state) continue;
+      if (initialSnapshot || meetingDnd || !notificationsEnabled || !isTauri() || session.id === "bosscat-idle" || notificationStates.current.get(session.id) === session.state) continue;
       if (session.state !== "waiting" && session.state !== "error" && !(session.state === "done" && session.activeSeconds >= 30)) continue;
       const key = `${session.id}:${session.state}`;
       if (now - (notificationCooldown.current.get(key) ?? -Infinity) < 15000) continue;
@@ -387,11 +457,11 @@ export default function App() {
       void invoke("send_system_notification", { title: `BossCat · ${session.name}`, body: `${body}${session.project ? ` (${session.project})` : ""}` }).catch(() => {});
     }
     notificationStates.current = next;
-  }, [live.sessions, notificationsEnabled, language, t]);
+  }, [live.sessions, notificationsEnabled, meetingDnd, language, t]);
 
   const quotaKey = JSON.stringify(quota.badges);
   useEffect(() => {
-    if (!quotaHud) return;
+    if (!quotaHud || meetingDnd) return;
     const additions: Record<string, CatReaction> = {};
     const newlyWarned = new Set<string>();
     for (const { session } of cats) {
@@ -405,7 +475,22 @@ export default function App() {
     }
     newlyWarned.forEach((key) => warnedQuotaProviders.current.add(key));
     if (Object.keys(additions).length) setReactions((current) => ({ ...current, ...additions }));
-  }, [quotaKey, quotaHud, banterKey, t]);
+  }, [quotaKey, quotaHud, meetingDnd, banterKey, t]);
+
+  const stallKey = JSON.stringify(cats.map(({ session }) => [session.id, session.state, session.source, session.updatedAt]));
+  useEffect(() => {
+    const stalled = cats.filter(({ session }) => isSessionStalled(session, nowTick));
+    const ids = new Set(stalled.map(({ session }) => session.id));
+    for (const id of stalledEpisodes.current) if (!ids.has(id)) stalledEpisodes.current.delete(id);
+    if (!banterEnabled || meetingDnd) return;
+    const additions: Record<string, CatReaction> = {};
+    for (const { session } of stalled) {
+      if (stalledEpisodes.current.has(session.id)) continue;
+      stalledEpisodes.current.add(session.id);
+      additions[session.id] = { text: t.stallWarning, until: Date.now() + 7000 };
+    }
+    if (Object.keys(additions).length) setReactions((current) => ({ ...current, ...additions }));
+  }, [stallKey, nowTick, banterEnabled, meetingDnd, t]);
 
   useEffect(() => {
     const element = desk.current;
@@ -436,9 +521,23 @@ export default function App() {
     if (!isTauri()) return;
     let disposed = false;
     const unlisteners: (() => void)[] = [];
+    let monitorRequest = 0;
     const refreshMonitor = () => {
+      const request = ++monitorRequest;
       void currentMonitor().then((monitor) => {
-        if (!disposed && monitor) {
+        if (!disposed && request === monitorRequest && monitor) {
+          const key = getMonitorKey({ ...monitor, size: monitor.size ?? monitor.workArea.size });
+          const previous = currentMonitorKey.current;
+          if (previous !== key) {
+            if (previous) saveMonitorLayout(previous, currentLayout.current);
+            const saved = previous ? readMonitorLayout(key) : undefined;
+            currentMonitorKey.current = key;
+            if (saved) {
+              restoringMonitor.current = saved;
+              currentLayout.current = saved;
+              setScale(saved.scale); setDock(saved.dock);
+            } else saveMonitorLayout(key, currentLayout.current);
+          }
           setWorkAreaWidth(monitor.workArea.size.width / monitor.scaleFactor);
           setWorkAreaHeight(monitor.workArea.size.height / monitor.scaleFactor);
         }
@@ -623,6 +722,24 @@ export default function App() {
     catch (error) { notify(`${t.openUpdateFailed}: ${String(error)}`); }
   }
 
+  async function installUpdate() {
+    if (installingUpdateRef.current) return;
+    if (!availableUpdate?.canAutoInstall) { await openUpdate(); return; }
+    if (!isTauri()) { notify(t.controlsDesktop); return; }
+    installingUpdateRef.current = true;
+    setInstallingUpdate(true);
+    setUpdateProgress({ stage: "downloading", message: t.updateStages.downloading });
+    notify(t.updateStages.downloading);
+    try { await invoke<string>("install_app_update"); }
+    catch (error) { notify(`${t.installUpdateFailed}: ${String(error)}`); }
+    finally { installingUpdateRef.current = false; setInstallingUpdate(false); setUpdateProgress(null); }
+  }
+  async function focusUrgent() {
+    if (!isTauri()) { notify(t.focusDesktop); return; }
+    try { await invoke<string>("focus_urgent_session"); }
+    catch (error) { notify(`${t.focusFailed}: ${String(error)}`); }
+  }
+
   // Keep one native subscription while each event uses the latest preferences
   // and callbacks, including asynchronous sound/window actions and timer state.
   const trayActionHandler = useRef<(action: string) => void>(() => {});
@@ -636,6 +753,7 @@ export default function App() {
       case "toggle-pomodoro": if (pomodoro.running) pomodoro.reset(); else pomodoro.start(25); break;
       // The native menu already moved the window; only reconcile frontend state.
       case "reset-position": setDock("free"); lastSentDock.current = "free"; ignoreMoveUntil.current = Date.now() + 650; notify(t.backAtDesk); break;
+      case "urgent": case "focus-urgent": void focusUrgent(); break;
       case "check-update": setReportOpen(false); setSettingsOpen(true); void checkUpdate(); break;
     }
   };
@@ -648,7 +766,7 @@ export default function App() {
   }, [notify]);
 
   return <main ref={app} style={{ "--grid-cols": String(grid.cols), "--canvas-width": `${Math.round(deskCanvasSize(dock).width * renderedScale)}px`, "--compact-height": `${compactWindowSize(renderedScale, cats.length, dock, layoutRows).height}px` } as CSSProperties} className={`boss-app dock-${dock}${layoutRows === "multi" && cats.length >= 3 ? " rows-multi" : ""}${settingsOpen || reportOpen ? " panel-open" : ""}`}>
-    <div className={`desk-shell${effectiveHoverFade ? " hover-fade-enabled" : ""}${effectiveHoverFade && hoverFaded ? " is-hover-faded" : ""}`} style={{ opacity }} ref={desk} onContextMenu={(event) => { event.preventDefault(); setReportOpen(false); setSettingsOpen((current) => !current); }} onPointerDown={(event) => {
+    <div className={`desk-shell${effectiveHoverFade ? " hover-fade-enabled" : ""}${effectiveHoverFade && hoverFaded ? " is-hover-faded" : ""}${meetingDnd && !settingsOpen && !reportOpen ? " is-meeting-dnd" : ""}`} style={{ opacity: meetingDnd && !settingsOpen && !reportOpen ? Math.min(opacity, 0.35) : opacity }} ref={desk} onContextMenu={(event) => { event.preventDefault(); setReportOpen(false); setSettingsOpen((current) => !current); }} onPointerDown={(event) => {
       if (event.button !== 0 || (event.target as Element).closest(".cat-canvas-wrap, button")) return;
       clearDomSelection();
       if (!isTauri()) return;
@@ -666,22 +784,22 @@ export default function App() {
       <nav className="mini-toolbar" aria-label={t.controls}>
         <button type="button" className="mini-toolbar-trigger" aria-label={t.settings} aria-pressed={settingsOpen} title={t.settings} onClick={() => { setReportOpen(false); setSettingsOpen((current) => !current); }}>⚙</button>
       </nav>
-      <CatStage decor={decor} flip={flip} quotaBadges={quota.badges} language={language} live scale={renderedScale} dock={dock} cats={visualCats} reactions={reactions} onPet={petSession} idleDetail={live.sessions.length > 0 ? cats[0].session.detail : undefined} activeId={active.session.id} settingsOpen={settingsOpen} onDragStart={beginUserDrag} onDragEnd={settleDockAfterDrag} onSelect={setActiveId} onOpenSettings={(id) => { setActiveId(id); setReportOpen(false); setSettingsOpen(true); }} onFocusSession={(session) => void focusSession(session)} />
+      <CatStage deskTheme={deskTheme} nowMs={nowTick} overBudgetId={dailyBudgetUsd > 0 && todayCost >= dailyBudgetUsd ? active.session.id : undefined} decor={decor} flip={flip} quotaBadges={quota.badges} language={language} live scale={renderedScale} dock={dock} cats={visualCats} reactions={meetingDnd ? {} : reactions} onPet={petSession} idleDetail={live.sessions.length > 0 ? cats[0].session.detail : undefined} activeId={active.session.id} settingsOpen={settingsOpen} onDragStart={beginUserDrag} onDragEnd={settleDockAfterDrag} onSelect={setActiveId} onOpenSettings={(id) => { setActiveId(id); setReportOpen(false); setSettingsOpen(true); }} onFocusSession={(session) => void focusSession(session)} />
       {pomodoro.running && <button type="button" className="pomodoro-pill" aria-label={t.pomodoro} title={t.pomodoroToggleTitle} onClick={pomodoro.togglePause}>☕ {pomodoro.formatted}{pomodoro.paused ? " ⏸" : ""}</button>}
-      {(availableUpdate?.hasUpdate || (justUpdated && versionInfo)) && <button type="button" className={`desktop-update-button ${availableUpdate?.hasUpdate ? "has-update" : "just-updated"}`} title={(availableUpdate?.hasUpdate ? t.desktopUpdateTitle : t.desktopUpdatedTitle).replace("{version}", availableUpdate?.hasUpdate ? availableUpdate.latestVersion : versionInfo!.currentVersion)} onClick={() => {
-        if (availableUpdate?.hasUpdate) void openUpdate();
+      {(availableUpdate?.hasUpdate || (justUpdated && versionInfo)) && <button type="button" disabled={installingUpdate} aria-busy={installingUpdate} className={`desktop-update-button ${availableUpdate?.hasUpdate ? "has-update" : "just-updated"}`} title={(availableUpdate?.hasUpdate ? t.desktopUpdateTitle : t.desktopUpdatedTitle).replace("{version}", availableUpdate?.hasUpdate ? availableUpdate.latestVersion : versionInfo!.currentVersion)} onClick={() => {
+        if (availableUpdate?.hasUpdate) void installUpdate();
         else { setJustUpdated(false); setReportOpen(false); setSettingsOpen(true); }
-      }}>{availableUpdate?.hasUpdate ? `↑ v${availableUpdate.latestVersion}` : `✨ v${versionInfo!.currentVersion}`}</button>}
+      }}>{installingUpdate ? t.updateStages[updateProgress?.stage ?? "downloading"] : availableUpdate?.hasUpdate ? `↑ v${availableUpdate.latestVersion}` : `✨ v${versionInfo!.currentVersion}`}</button>}
     </div>
-    {settingsOpen && <SettingsPanel hoverFade={hoverFade} onHoverFade={setHoverFade} includeChatApps={includeChatApps} onIncludeChatApps={setIncludeChatApps} deskDecor={deskDecor} onDeskDecor={setDeskDecor} decor={decor} opacity={opacity} onOpacity={(value) => setOpacity(clampOpacity(value))} flip={flip} onFlip={() => setFlip((current) => !current)} pomodoro={pomodoro}
-      versionInfo={versionInfo} availableUpdate={availableUpdate} checkingUpdate={checkingUpdate} onCheckUpdate={() => void checkUpdate()} onOpenUpdate={() => void openUpdate()} autoCheckUpdate={autoCheckUpdate} onAutoCheckUpdate={() => setAutoCheckUpdate((current) => !current)}
+    {settingsOpen && <SettingsPanel deskTheme={deskTheme} onDeskTheme={setDeskTheme} soundProfile={soundProfile} onSoundProfile={setSoundProfile} ambientMode={ambientMode} onAmbientMode={setAmbientMode} autoDnd={autoDnd} onAutoDnd={setAutoDnd} dailyBudgetUsd={dailyBudgetUsd} onDailyBudget={(value) => setDailyBudgetUsd(clampDailyBudget(value))} installingUpdate={installingUpdate} updateProgress={updateProgress} onReleasePage={() => void openUpdate()} onFocusUrgent={() => void focusUrgent()} hoverFade={hoverFade} onHoverFade={setHoverFade} includeChatApps={includeChatApps} onIncludeChatApps={setIncludeChatApps} deskDecor={deskDecor} onDeskDecor={setDeskDecor} decor={decor} opacity={opacity} onOpacity={(value) => setOpacity(clampOpacity(value))} flip={flip} onFlip={() => setFlip((current) => !current)} pomodoro={pomodoro}
+      versionInfo={versionInfo} availableUpdate={availableUpdate} checkingUpdate={checkingUpdate} onCheckUpdate={() => void checkUpdate()} onOpenUpdate={() => void installUpdate()} autoCheckUpdate={autoCheckUpdate} onAutoCheckUpdate={() => setAutoCheckUpdate((current) => !current)}
       quotaHud={quotaHud} onQuotaHud={() => setQuotaHud((current) => !current)} globalHotkeys={globalHotkeys} onGlobalHotkeys={() => setGlobalHotkeys((current) => !current)} notificationsEnabled={notificationsEnabled} onNotificationsEnabled={() => setNotificationsEnabled((current) => !current)} trayStatus={trayStatus} onTrayStatus={() => setTrayStatus((current) => !current)}
       onOpenReport={() => { setSettingsOpen(false); setReportOpen(true); }} language={language} scale={scale} dock={dock} onDock={updateDock} character={active.character} skin={active.skin} defaultSkin={skin} knownAgents={knownAgents} cats={cats} activeId={active.session.id} onSelect={setActiveId} sound={sound} pinned={alwaysOnTop} windowBusy={windowBusy} hookInfo={live.info} liveError={live.error}
       onScale={(value) => { setWheelScaling(false); if (scaleDragging) startScaleDrag(); setScale(clampScale(value)); }} onScaleDragStart={startScaleDrag} onScaleDragEnd={endScaleDrag} onCharacter={updateCharacter} onSkin={updateSkin} onKnownAgents={setKnownAgents} onToggleHidden={toggleHidden} onlineAgentKeys={live.sessions.map(getAgentKey)} onlineAgentCounts={onlineAgentCounts} mergeSameAgent={mergeSameAgent} onMergeSameAgent={setMergeSameAgent} maxCats={maxCats} onMaxCats={setMaxCats} layoutRows={layoutRows} onLayoutRows={setLayoutRows} activeOnly={activeOnly} onActiveOnly={setActiveOnly} onDeleteCustomCharacter={(id) => { setCharacter((current) => current === id ? "overtime-cat" : current); setKnownAgents((current) => fallbackCustomReferences(current, id)); }}
       onSound={() => void toggleSound()} onPin={() => void windowAction("set_always_on_top")} onLanguage={() => setLanguage(language === "zh-CN" ? "en" : "zh-CN")} onReset={() => void windowAction("reset_window_position")}
       banterEnabled={banterEnabled} followKeyboard={followKeyboard} autostart={autostart} ghostMode={ghostMode} onBanter={() => setBanterEnabled(!banterEnabled)} onFollowKeyboard={() => setFollowKeyboard(!followKeyboard)} onAutostart={() => void toggleDesktopPreference("set_autostart", !autostart)} onGhostMode={() => void toggleDesktopPreference("set_ghost_mode", !ghostMode)}
       onClose={() => setSettingsOpen(false)} onNotify={notify} />}
-    {reportOpen && <BossReportModal language={language} skin={active.skin} character={active.character} crew={[active, ...cats.filter((cat) => cat.session.id !== active.session.id)].filter((cat) => cat.session.id !== "bosscat-idle").slice(0, 4).map((cat) => ({ character: cat.character, skin: cat.skin, name: cat.session.name }))} demo={false} onSkin={updateSkin} onClose={() => setReportOpen(false)} onNotify={notify} />}
+    {reportOpen && <BossReportModal dailyBudgetUsd={dailyBudgetUsd} onDailyBudget={(value) => setDailyBudgetUsd(clampDailyBudget(value))} language={language} skin={active.skin} character={active.character} crew={[active, ...cats.filter((cat) => cat.session.id !== active.session.id)].filter((cat) => cat.session.id !== "bosscat-idle").slice(0, 4).map((cat) => ({ character: cat.character, skin: cat.skin, name: cat.session.name }))} demo={false} onSkin={updateSkin} onClose={() => setReportOpen(false)} onNotify={notify} />}
     {toast && <div className="toast" role="status">{toast}</div>}
   </main>;
 }

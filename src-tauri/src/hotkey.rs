@@ -5,6 +5,7 @@
 enum Action {
     ToggleGhost,
     ToggleVisibility,
+    FocusUrgent,
 }
 
 #[cfg(any(windows, target_os = "macos", test))]
@@ -12,6 +13,7 @@ fn action_for_id(id: u32) -> Option<Action> {
     match id {
         1 => Some(Action::ToggleGhost),
         2 => Some(Action::ToggleVisibility),
+        3 => Some(Action::FocusUrgent),
         _ => None,
     }
 }
@@ -21,6 +23,7 @@ fn dispatch(app: &tauri::AppHandle, id: u32) {
     let result = match action_for_id(id) {
         Some(Action::ToggleGhost) => crate::toggle_ghost_mode(app),
         Some(Action::ToggleVisibility) => crate::toggle_pet_visibility(app),
+        Some(Action::FocusUrgent) => crate::focus_most_urgent_session(app).map(|_| ()),
         None => return,
     };
     if let Err(error) = result {
@@ -68,6 +71,7 @@ mod platform {
     pub(super) const MODIFIERS: u32 = (1 << 11) | (1 << 9);
     pub(super) const KEY_G: u32 = 0x05;
     pub(super) const KEY_B: u32 = 0x0b;
+    pub(super) const KEY_N: u32 = 0x2d;
     const SIGNATURE: u32 = u32::from_be_bytes(*b"Bcat");
 
     // Carbon headers use #pragma pack(push, 2), including on 64-bit macOS.
@@ -127,7 +131,7 @@ mod platform {
     }
 
     struct Registration {
-        hotkeys: [*mut c_void; 2],
+        hotkeys: [*mut c_void; 3],
         handler: *mut c_void,
         // Box gives the C callback a stable address until the handler is removed.
         app: Option<Box<tauri::AppHandle>>,
@@ -195,7 +199,7 @@ mod platform {
 
     fn register(app: tauri::AppHandle) -> Result<Registration, String> {
         let mut registration = Registration {
-            hotkeys: [ptr::null_mut(); 2],
+            hotkeys: [ptr::null_mut(); 3],
             handler: ptr::null_mut(),
             app: Some(Box::new(app)),
         };
@@ -223,7 +227,7 @@ mod platform {
                     "Could not install global shortcut handler ({status})"
                 ));
             }
-            for (index, key) in [KEY_G, KEY_B].into_iter().enumerate() {
+            for (index, key) in [KEY_G, KEY_B, KEY_N].into_iter().enumerate() {
                 let status = RegisterEventHotKey(
                     key,
                     MODIFIERS,
@@ -236,7 +240,7 @@ mod platform {
                     &mut registration.hotkeys[index],
                 );
                 if status != 0 {
-                    let key = if index == 0 { "G" } else { "B" };
+                    let key = ["G", "B", "N"][index];
                     return Err(format!(
                         "Option+Shift+{key} is unavailable; another app may be using it ({status})"
                     ));
@@ -281,6 +285,7 @@ mod platform {
     pub(super) const MODIFIERS: u32 = 0x0001 | 0x0004 | 0x4000;
     pub(super) const KEY_G: u32 = 0x47;
     pub(super) const KEY_B: u32 = 0x42;
+    pub(super) const KEY_N: u32 = 0x4e;
     const WM_HOTKEY: u32 = 0x0312;
     const WM_QUIT: u32 = 0x0012;
 
@@ -336,11 +341,11 @@ mod platform {
                 let mut message = Message::default();
                 // Explicitly create the queue before publishing its ID for shutdown.
                 PeekMessageW(&mut message, ptr::null_mut(), 0, 0, 0);
-                for (id, key) in [(1, KEY_G), (2, KEY_B)] {
+                for (id, key) in [(1, KEY_G), (2, KEY_B), (3, KEY_N)] {
                     if RegisterHotKey(ptr::null_mut(), id, MODIFIERS, key) == 0 {
                         let error = std::io::Error::last_os_error();
-                        if id == 2 { UnregisterHotKey(ptr::null_mut(), 1); }
-                        let key = if id == 1 { "G" } else { "B" };
+                        for previous in 1..id { UnregisterHotKey(ptr::null_mut(), previous); }
+                        let key = ["G", "B", "N"][(id - 1) as usize];
                         let _ = send.send(Err(format!("Alt+Shift+{key} is unavailable; another app may be using it ({error})")));
                         return;
                     }
@@ -359,6 +364,7 @@ mod platform {
                 }
                 UnregisterHotKey(ptr::null_mut(), 1);
                 UnregisterHotKey(ptr::null_mut(), 2);
+                UnregisterHotKey(ptr::null_mut(), 3);
             }
         }).map_err(|e| format!("Could not start global shortcut thread: {e}"))?;
         match receive.recv() {
@@ -427,7 +433,8 @@ mod tests {
     fn action_routes_are_stable_and_unknown_ids_are_ignored() {
         assert_eq!(action_for_id(1), Some(Action::ToggleGhost));
         assert_eq!(action_for_id(2), Some(Action::ToggleVisibility));
-        for id in [0, 3, u32::MAX] {
+        assert_eq!(action_for_id(3), Some(Action::FocusUrgent));
+        for id in [0, 4, u32::MAX] {
             assert_eq!(action_for_id(id), None);
         }
     }
@@ -484,7 +491,7 @@ mod tests {
         assert_eq!(DIRECT_OBJECT, 0x2d2d_2d2d);
         assert_eq!(HOTKEY_TYPE, 0x686b_6964);
         assert_eq!(MODIFIERS, 2560);
-        assert_eq!((KEY_G, KEY_B), (5, 11));
+        assert_eq!((KEY_G, KEY_B, KEY_N), (5, 11, 45));
         assert_eq!(std::mem::size_of::<EventHotKeyID>(), 8);
         assert_eq!(std::mem::align_of::<EventHotKeyID>(), 2);
         assert_eq!(std::mem::size_of::<EventTypeSpec>(), 8);
@@ -495,6 +502,9 @@ mod tests {
     #[test]
     fn windows_constants_match_system_shortcuts() {
         assert_eq!(platform::MODIFIERS, 0x4005);
-        assert_eq!((platform::KEY_G, platform::KEY_B), (0x47, 0x42));
+        assert_eq!(
+            (platform::KEY_G, platform::KEY_B, platform::KEY_N),
+            (0x47, 0x42, 0x4e)
+        );
     }
 }

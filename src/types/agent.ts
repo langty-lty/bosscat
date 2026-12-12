@@ -29,6 +29,15 @@ export interface UpdateCheckResult {
   hasUpdate: boolean;
   releaseUrl: string;
   buildId: string;
+  assetName?: string | null;
+  assetUrl?: string | null;
+  assetSha256?: string | null;
+  canAutoInstall?: boolean;
+}
+
+export interface UpdateProgressEvent {
+  stage: "downloading" | "verifying" | "installing" | "restarting";
+  message: string;
 }
 
 export const DOCK_MODES: DockMode[] = ["free", "bottom", "top", "left", "right"];
@@ -62,6 +71,12 @@ export interface TokenUsageReport {
   cachedTokens: number; cacheWriteTokens: number; reasoningTokens: number;
   cacheHitRate: number; requestCount: number; estimatedCostUsd: number;
   models: ModelUsageEntry[]; providers: ProviderUsageEntry[]; quotas: QuotaSnapshot[];
+  daily?: DailyUsageBucket[];
+}
+
+export interface DailyUsageBucket {
+  date: string; totalTokens: number; inputTokens: number; outputTokens: number;
+  cachedTokens: number; requests: number; estimatedCostUsd: number;
 }
 
 export interface AgentSlotAppearance { character: CharacterId; skin?: CatSkinId }

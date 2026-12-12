@@ -11,6 +11,18 @@ use std::{
 const DAY_MS: u64 = 86_400_000;
 const MAX_FILES: usize = 500;
 
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DailyUsageBucket {
+    pub date: String,
+    pub total_tokens: u64,
+    pub input_tokens: u64,
+    pub output_tokens: u64,
+    pub cached_tokens: u64,
+    pub requests: u64,
+    pub estimated_cost_usd: f64,
+}
+
 #[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TokenUsageReport {
@@ -27,6 +39,7 @@ pub struct TokenUsageReport {
     pub models: Vec<ModelUsage>,
     pub providers: Vec<ProviderUsage>,
     pub quotas: Vec<Quota>,
+    pub daily: Vec<DailyUsageBucket>,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -460,6 +473,17 @@ impl UsageCache {
 
     fn report(&self, files: &[LogFile], range: &str, cutoff: u64) -> TokenUsageReport {
         let mut models: HashMap<(&str, &str), ModelUsage> = HashMap::new();
+        let mut daily = empty_daily_buckets(range, cutoff);
+        let last_date = daily.last().map(|day| day.date.clone()).unwrap_or_default();
+        let included = |entry: &UsageEntry| {
+            entry.timestamp >= cutoff
+                && (
+                    // A zero cutoff is the internal unbounded metadata/benchmark scan.
+                    cutoff == 0
+                        || local_calendar_day(entry.timestamp)
+                            .is_some_and(|day| calendar_date(day) <= last_date)
+                )
+        };
         let mut claude: HashMap<&str, &UsageEntry> = HashMap::new();
         let mut quota: Option<&(u64, Quota)> = None;
         for file in files {
@@ -492,21 +516,24 @@ impl UsageCache {
                         continue;
                     }
                 }
-                if entry.timestamp >= cutoff {
+                if included(entry) {
                     let provider = match file.provider {
                         Provider::Codex => "codex",
                         Provider::Claude => "claude",
                         Provider::Transcript => provider_for_transcript_model(&entry.model),
                     };
                     add_usage(&mut models, provider, entry);
+                    add_daily_usage(&mut daily, entry);
                 }
             }
         }
-        for entry in claude.values().filter(|entry| entry.timestamp >= cutoff) {
+        for entry in claude.values().filter(|entry| included(entry)) {
             add_usage(&mut models, "claude", entry);
+            add_daily_usage(&mut daily, entry);
         }
         let mut report = TokenUsageReport {
             range: range.into(),
+            daily,
             models: models.into_values().collect(),
             quotas: quota
                 .map(|(_, quota)| vec![quota.clone()])
@@ -593,6 +620,132 @@ fn add_usage<'a>(
         .reasoning_tokens
         .saturating_add(entry.tokens.reasoning_output_tokens);
     model.total_tokens = model.total_tokens.saturating_add(entry.tokens.total_tokens);
+}
+
+fn empty_daily_buckets(range: &str, cutoff: u64) -> Vec<DailyUsageBucket> {
+    let days = match range {
+        "7d" => 7,
+        "30d" => 30,
+        _ => 1,
+    };
+    let first = local_calendar_day(cutoff).unwrap_or((cutoff / DAY_MS) as i64);
+    (0..days)
+        .map(|offset| DailyUsageBucket {
+            date: calendar_date(first + offset),
+            ..Default::default()
+        })
+        .collect()
+}
+
+fn add_daily_usage(daily: &mut [DailyUsageBucket], entry: &UsageEntry) {
+    let Some(day) = local_calendar_day(entry.timestamp) else {
+        return;
+    };
+    let date = calendar_date(day);
+    let Ok(index) = daily.binary_search_by(|bucket| bucket.date.cmp(&date)) else {
+        return;
+    };
+    let bucket = &mut daily[index];
+    bucket.total_tokens = bucket
+        .total_tokens
+        .saturating_add(entry.tokens.total_tokens);
+    bucket.input_tokens = bucket
+        .input_tokens
+        .saturating_add(entry.tokens.input_tokens);
+    bucket.output_tokens = bucket
+        .output_tokens
+        .saturating_add(entry.tokens.output_tokens);
+    bucket.cached_tokens = bucket
+        .cached_tokens
+        .saturating_add(entry.tokens.cached_input_tokens);
+    bucket.requests = bucket.requests.saturating_add(1);
+    bucket.estimated_cost_usd += estimate_cost_usd(
+        &entry.model,
+        entry.tokens.input_tokens,
+        entry.tokens.cached_input_tokens,
+        entry.tokens.cache_write_input_tokens,
+        entry.tokens.output_tokens,
+    )
+    .0;
+}
+
+fn calendar_date(day: i64) -> String {
+    let z = day + 719468;
+    let era = z.div_euclid(146097);
+    let doe = z - era * 146097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = mp + if mp < 10 { 3 } else { -9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!("{year:04}-{month:02}-{day:02}")
+}
+
+#[cfg(unix)]
+fn local_calendar_day(timestamp: u64) -> Option<i64> {
+    let local = crate::state::unix_time::local_time(timestamp / 1000)?;
+    Some(days_from_civil(
+        i64::from(local.tm_year) + 1900,
+        i64::from(local.tm_mon) + 1,
+        local.tm_mday.into(),
+    ))
+}
+
+#[cfg(windows)]
+fn local_calendar_day(timestamp: u64) -> Option<i64> {
+    #[repr(C)]
+    #[derive(Default)]
+    struct Calendar {
+        year: u16,
+        month: u16,
+        weekday: u16,
+        day: u16,
+        hour: u16,
+        minute: u16,
+        second: u16,
+        millis: u16,
+    }
+    #[repr(C)]
+    struct FileTime {
+        low: u32,
+        high: u32,
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn FileTimeToSystemTime(file: *const FileTime, time: *mut Calendar) -> i32;
+        fn SystemTimeToTzSpecificLocalTime(
+            zone: *const (),
+            utc: *const Calendar,
+            local: *mut Calendar,
+        ) -> i32;
+    }
+    let ticks = timestamp
+        .checked_add(11_644_473_600_000)?
+        .checked_mul(10_000)?;
+    let file = FileTime {
+        low: ticks as u32,
+        high: (ticks >> 32) as u32,
+    };
+    let mut utc = Calendar::default();
+    let mut local = Calendar::default();
+    unsafe {
+        if FileTimeToSystemTime(&file, &mut utc) == 0
+            || SystemTimeToTzSpecificLocalTime(std::ptr::null(), &utc, &mut local) == 0
+        {
+            return None;
+        }
+    }
+    Some(days_from_civil(
+        local.year.into(),
+        local.month.into(),
+        local.day.into(),
+    ))
+}
+
+#[cfg(not(any(unix, windows)))]
+fn local_calendar_day(timestamp: u64) -> Option<i64> {
+    Some((timestamp / DAY_MS) as i64)
 }
 
 fn collect_files(path: &Path, provider: Provider, cutoff: u64, files: &mut Vec<LogFile>) {
@@ -1455,6 +1608,145 @@ mod tests {
     }
 
     #[test]
+    fn daily_ranges_are_chronological_zero_filled_and_sum_to_report_totals() {
+        let now = ms("2026-12-11T12:00:00Z");
+        let fixture = Fixture::new();
+        fixture.write(
+            ".codex/sessions/a.jsonl",
+            &[
+                json!({ "type": "turn_context", "payload": { "model": "gpt-6.1-sol" } }),
+                codex("2026-12-11T10:00:00Z", 100, 50, 20),
+                codex("2026-12-08T10:00:00Z", 200, 75, 40),
+                codex("2026-11-26T10:00:00Z", 300, 100, 60),
+            ],
+        );
+        fixture.write(
+            ".claude/projects/a.jsonl",
+            &[
+                claude("2026-12-11T10:00:00Z", "dedup", 1),
+                claude("2026-12-11T10:00:01Z", "dedup", 20),
+            ],
+        );
+        let mut cache = UsageCache::default();
+        for (range, days) in [("today", 1), ("7d", 7), ("30d", 30)] {
+            let cutoff = cutoff_ms(now, days).unwrap();
+            let empty = Fixture::new();
+            let quiet = UsageCache::default().scan(&empty.0, range, cutoff);
+            assert_eq!(quiet.daily.len(), days as usize);
+            assert!(quiet.daily.iter().all(|day| day.total_tokens == 0
+                && day.requests == 0
+                && day.estimated_cost_usd == 0.0));
+            let report = cache.scan(&fixture.0, range, cutoff);
+            assert_eq!(report.daily.len(), days as usize);
+            assert!(report
+                .daily
+                .windows(2)
+                .all(|pair| pair[0].date < pair[1].date));
+            assert_eq!(
+                report.daily.last().unwrap().date,
+                calendar_date(local_calendar_day(now).unwrap())
+            );
+            assert!(report.daily.iter().all(|day| day.date.len() == 10));
+            for (actual, expected) in [
+                (
+                    report.daily.iter().map(|day| day.total_tokens).sum::<u64>(),
+                    report.total_tokens,
+                ),
+                (
+                    report.daily.iter().map(|day| day.input_tokens).sum::<u64>(),
+                    report.input_tokens,
+                ),
+                (
+                    report
+                        .daily
+                        .iter()
+                        .map(|day| day.output_tokens)
+                        .sum::<u64>(),
+                    report.output_tokens,
+                ),
+                (
+                    report
+                        .daily
+                        .iter()
+                        .map(|day| day.cached_tokens)
+                        .sum::<u64>(),
+                    report.cached_tokens,
+                ),
+                (
+                    report.daily.iter().map(|day| day.requests).sum::<u64>(),
+                    report.request_count,
+                ),
+            ] {
+                assert_eq!(actual, expected, "{range}");
+            }
+            assert!(
+                (report
+                    .daily
+                    .iter()
+                    .map(|day| day.estimated_cost_usd)
+                    .sum::<f64>()
+                    - report.estimated_cost_usd)
+                    .abs()
+                    < 1e-12
+            );
+            if days > 1 {
+                assert!(report.daily.iter().any(|day| day.requests == 0));
+            }
+        }
+    }
+
+    #[test]
+    fn daily_buckets_use_local_midnight_and_exclude_future_calendar_days() {
+        let now = ms("2026-11-02T12:00:00Z");
+        let iso = |timestamp: u64| {
+            let seconds = timestamp / 1000;
+            format!(
+                "{}T{:02}:{:02}:{:02}.{:03}Z",
+                calendar_date((timestamp / DAY_MS) as i64),
+                seconds / 3600 % 24,
+                seconds / 60 % 60,
+                seconds % 60,
+                timestamp % 1000
+            )
+        };
+        for (range, days) in [("today", 1), ("7d", 7), ("30d", 30)] {
+            let cutoff = cutoff_ms(now, days).unwrap();
+            let fixture = Fixture::new();
+            fixture.write(
+                ".codex/sessions/boundaries.jsonl",
+                &[
+                    codex(&iso(cutoff - 1), 40, 0, 4),
+                    codex(&iso(cutoff), 10, 0, 1),
+                    codex(&iso(cutoff_ms(now, 1).unwrap()), 20, 0, 2),
+                    codex(&iso(now + 2 * DAY_MS), 30, 0, 3),
+                ],
+            );
+            let report = UsageCache::default().scan(&fixture.0, range, cutoff);
+            assert_eq!(report.total_tokens, 33, "{range}");
+            assert_eq!(
+                report.daily.iter().map(|day| day.total_tokens).sum::<u64>(),
+                33
+            );
+            assert_eq!(report.daily.iter().map(|day| day.requests).sum::<u64>(), 2);
+            assert_eq!(
+                report.daily[0].date,
+                calendar_date(local_calendar_day(cutoff).unwrap())
+            );
+        }
+    }
+
+    #[test]
+    fn daily_calendar_dates_cross_leap_days_and_year_boundaries() {
+        for (day, expected) in [
+            (days_from_civil(2024, 2, 28) + 1, "2024-02-29"),
+            (days_from_civil(2024, 2, 28) + 2, "2024-03-01"),
+            (days_from_civil(2026, 12, 31) + 1, "2027-01-01"),
+        ] {
+            assert_eq!(calendar_date(day), expected);
+        }
+    }
+
+    #[test]
     fn local_calendar_cutoffs_cross_months_and_leap_days() {
         for timestamp in [
             "2026-01-02T12:00:00Z",
@@ -1560,10 +1852,26 @@ mod tests {
             "models",
             "providers",
             "quotas",
+            "daily",
         ] {
             assert!(value.get(field).is_some(), "{field}");
         }
-        assert_eq!(value.as_object().unwrap().len(), 13);
+        assert_eq!(value.as_object().unwrap().len(), 14);
+        let daily_fields = [
+            "date",
+            "totalTokens",
+            "inputTokens",
+            "outputTokens",
+            "cachedTokens",
+            "requests",
+            "estimatedCostUsd",
+        ];
+        for bucket in value["daily"].as_array().unwrap() {
+            assert_eq!(bucket.as_object().unwrap().len(), daily_fields.len());
+            for field in daily_fields {
+                assert!(bucket.get(field).is_some(), "{field}");
+            }
+        }
         assert_eq!(value["models"][0]["provider"], "claude");
         assert_eq!(value["providers"][0]["provider"], "claude");
         assert!(report.estimated_cost_usd > 0.0);

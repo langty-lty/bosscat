@@ -660,3 +660,35 @@ describe("v0.7 switches and hook installer", () => {
     expect(nodes(tree).some((node) => node.props?.className === "hook-auto-config")).toBe(false);
   });
 });
+
+
+describe("desk and focus settings", () => {
+  it.each(["en", "zh-CN"] as const)("switches all four desk themes in %s without expanding the cast page", (language) => {
+    const onDeskTheme = vi.fn();
+    const { tree } = panel({ language, deskTheme: "mac-minimal", onDeskTheme }, "layout");
+    const group = byLabel(tree, translations[language].deskTheme);
+    const choices = nodes(group).filter((node) => node.type === "button");
+    expect(choices.map((node) => node.props["aria-pressed"])).toEqual([false, true, false, false]);
+    choices.forEach((node) => node.props.onClick());
+    expect(onDeskTheme.mock.calls.map(([theme]) => theme)).toEqual(["cyber-neon", "mac-minimal", "retro-cream", "sakura-desk"]);
+  });
+  it.each(["en", "zh-CN"] as const)("wires sound, ambience, meeting and budget controls in %s", (language) => {
+    const onSoundProfile = vi.fn(), onAmbientMode = vi.fn(), onAutoDnd = vi.fn(), onDailyBudget = vi.fn(), onFocusUrgent = vi.fn();
+    const { tree } = panel({ language, soundProfile: "meow", ambientMode: "rain", autoDnd: true, dailyBudgetUsd: 25, onSoundProfile, onAmbientMode, onAutoDnd, onDailyBudget, onFocusUrgent }, "prefs");
+    const t = translations[language];
+    for (const [label, callback, expected] of [[t.soundProfile, onSoundProfile, ["thocky", "clicky", "meow"]], [t.ambientMode, onAmbientMode, ["off", "purr", "rain"]], [t.dailyBudget, onDailyBudget, [0, 5, 10, 25, 50]]] as const) {
+      const choices = nodes(byLabel(tree, label)).filter((node) => node.type === "button");
+      expect(choices.filter((node) => node.props["aria-pressed"])).toHaveLength(1);
+      choices.forEach((node) => node.props.onClick()); expect(callback.mock.calls.map(([value]) => value)).toEqual(expected);
+    }
+    const dnd = byClass(tree, "auto-dnd-switch"); expect(dnd.props["aria-checked"]).toBe(true); dnd.props.onClick(); expect(onAutoDnd).toHaveBeenCalledWith(false);
+    byClass(tree, "focus-urgent-button").props.onClick(); expect(onFocusUrgent).toHaveBeenCalledOnce();
+  });
+  it.each(["downloading", "verifying", "installing", "restarting"] as const)("disables update installation while displaying %s", (stage) => {
+    const onOpenUpdate = vi.fn(), onReleasePage = vi.fn();
+    const { tree } = panel({ installingUpdate: true, updateProgress: { stage, message: stage }, availableUpdate: { currentVersion: "0.7.0", latestVersion: "0.8.0", hasUpdate: true, releaseUrl: "https://example.com/release", buildId: "old", canAutoInstall: true }, onOpenUpdate, onReleasePage });
+    const button = find(tree, (node) => node.props?.className?.includes("header-update-button"));
+    expect(button.props.disabled).toBe(true); expect(button.props["aria-busy"]).toBe(true); expect(button.props.children).toBe(translations.en.updateStages[stage]);
+    byClass(tree, "update-release-link").props.onClick(); expect(onReleasePage).toHaveBeenCalledOnce();
+  });
+});

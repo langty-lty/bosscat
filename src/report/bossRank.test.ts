@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BOSS_RANKS, estimatePerks, filterTokenUsage, formatCacheHitRate, formatCount, formatDuration, formatTokens, formatUsd, getBossRank, getProviderShares, hasActivity, SAMPLE_BOSS_STATS, SAMPLE_TOKEN_USAGE, usageRangeLabel } from "./bossRank";
+import { SAMPLE_DAILY_USAGE, sampleTokenUsage, heatmapLevel, BOSS_RANKS, estimatePerks, filterTokenUsage, formatCacheHitRate, formatCount, formatDuration, formatTokens, formatUsd, getBossRank, getProviderShares, hasActivity, SAMPLE_BOSS_STATS, SAMPLE_TOKEN_USAGE, usageRangeLabel } from "./bossRank";
 
 const empty = { ...SAMPLE_BOSS_STATS, totalActiveSeconds: 0, totalTokens: 0, totalLinesChanged: 0, totalToolCalls: 0, errorCount: 0, waitingCount: 0, providerSeconds: {} };
 
@@ -115,12 +115,59 @@ describe("token usage provider filter", () => {
     expect(usage.models).toHaveLength(2);
   });
   it("returns empty totals and a finite cache rate for a missing provider", () => {
-    expect(filterTokenUsage(SAMPLE_TOKEN_USAGE, "missing")).toEqual({ range: "today", totalTokens: 0, inputTokens: 0, outputTokens: 0, cachedTokens: 0, cacheWriteTokens: 0, reasoningTokens: 0, requestCount: 0, estimatedCostUsd: 0, cacheHitRate: 0, models: [], providers: [], quotas: [] });
+    expect(filterTokenUsage(SAMPLE_TOKEN_USAGE, "missing")).toMatchObject({ range: "today", totalTokens: 0, inputTokens: 0, outputTokens: 0, cachedTokens: 0, cacheWriteTokens: 0, reasoningTokens: 0, requestCount: 0, estimatedCostUsd: 0, cacheHitRate: 0, models: [], providers: [], quotas: [] });
   });
   it("handles an output-only model without dividing by zero", () => {
     const model = { ...SAMPLE_TOKEN_USAGE.models[0], inputTokens: 0, cachedTokens: 0, totalTokens: 100000 };
     const usage = filterTokenUsage({ ...SAMPLE_TOKEN_USAGE, models: [model] }, "codex");
     expect(usage.cacheHitRate).toBe(0);
     expect(usage.totalTokens).toBe(100000);
+  });
+});
+
+
+describe("daily history and heatmap levels", () => {
+  it.each([[0, 100, 0], [-5, 100, 0], [NaN, 100, 0], [Infinity, 100, 0], [1, 0, 0], [1, NaN, 0], [1, 100, 1], [25, 100, 1], [26, 100, 2], [50, 100, 2], [51, 100, 3], [75, 100, 3], [76, 100, 4], [100, 100, 4], [1000, 100, 4]])("maps %s of %s to level %s", (tokens, max, level) => {
+    expect(heatmapLevel(tokens, max)).toBe(level);
+  });
+  it("provides deterministic chronological dates and consistent daily numbers", () => {
+    expect(SAMPLE_DAILY_USAGE).toHaveLength(30); expect(SAMPLE_TOKEN_USAGE.daily).toBe(SAMPLE_DAILY_USAGE);
+    expect(SAMPLE_DAILY_USAGE.map((day) => day.date)).toEqual([...SAMPLE_DAILY_USAGE.map((day) => day.date)].sort());
+    expect(new Set(SAMPLE_DAILY_USAGE.map((day) => day.date)).size).toBe(30);
+    for (const day of SAMPLE_DAILY_USAGE) { expect(day.inputTokens + day.outputTokens).toBe(day.totalTokens); expect(day.cachedTokens).toBeLessThanOrEqual(day.inputTokens); expect(day.estimatedCostUsd).toBeGreaterThanOrEqual(0); }
+    expect(SAMPLE_DAILY_USAGE.some((day) => day.totalTokens === 0)).toBe(true);
+    expect(SAMPLE_DAILY_USAGE.at(-1)).toMatchObject({ totalTokens: SAMPLE_TOKEN_USAGE.totalTokens, estimatedCostUsd: SAMPLE_TOKEN_USAGE.estimatedCostUsd });
+  });
+  it.each([["today", 1], ["7d", 7], ["30d", 30]] as const)("slices %s history and aggregates its KPIs", (range, length) => {
+    const sample = sampleTokenUsage(range);
+    expect(sample.daily).toHaveLength(length); expect(sample.daily?.at(-1)).toEqual(SAMPLE_DAILY_USAGE.at(-1));
+    expect(sample.totalTokens).toBe(sample.daily!.reduce((sum, day) => sum + day.totalTokens, 0));
+    expect(sample.estimatedCostUsd).toBeCloseTo(sample.daily!.reduce((sum, day) => sum + day.estimatedCostUsd, 0));
+    expect(sample.models.reduce((sum, model) => sum + model.estimatedCostUsd, 0)).toBeCloseTo(sample.estimatedCostUsd);
+    expect(sample.models.reduce((sum, model) => sum + model.requests, 0)).toBe(sample.requestCount);
+    expect(sample.models.reduce((sum, model) => sum + model.totalTokens, 0)).toBe(sample.totalTokens);
+  });
+  it("scales daily fields per provider without changing the source", () => {
+    const original = structuredClone(SAMPLE_TOKEN_USAGE);
+    const filtered = filterTokenUsage(SAMPLE_TOKEN_USAGE, "codex");
+    expect(filtered.daily).toHaveLength(30);
+    filtered.daily!.forEach((day, i) => {
+      const source = SAMPLE_DAILY_USAGE[i];
+      expect(day.date).toBe(source.date);
+      expect(day.totalTokens).toBe(Math.round(source.totalTokens * 1000000 / 1486200));
+      expect(day.inputTokens).toBe(Math.round(source.inputTokens * 900000 / 1320000));
+      expect(day.outputTokens).toBe(Math.round(source.outputTokens * 100000 / 166200));
+      expect(day.cachedTokens).toBe(Math.round(source.cachedTokens * 720000 / 937200));
+      expect(day.requests).toBe(Math.round(source.requests * 112 / 184));
+      expect(day.estimatedCostUsd).toBeCloseTo(source.estimatedCostUsd * 2.88 / 6.42);
+    });
+    expect(SAMPLE_TOKEN_USAGE).toEqual(original);
+  });
+  it("supports older reports without daily history and zero denominators", () => {
+    const { daily: _daily, ...older } = SAMPLE_TOKEN_USAGE;
+    expect(filterTokenUsage(older, "codex").daily).toBeUndefined();
+    const empty = filterTokenUsage(SAMPLE_TOKEN_USAGE, "missing");
+    expect(empty.daily?.every((day) => day.totalTokens === 0 && day.estimatedCostUsd === 0)).toBe(true);
+    expect(filterTokenUsage(empty, "missing").daily?.every((day) => Number.isFinite(day.estimatedCostUsd))).toBe(true);
   });
 });

@@ -1,3 +1,6 @@
+import { getInitialDeskTheme, persistDeskTheme, getInitialSoundProfile, persistSoundProfile, getInitialAmbientMode, persistAmbientMode, getInitialAutoDnd, persistAutoDnd, DAILY_BUDGET_OPTIONS, clampDailyBudget, getInitialDailyBudget, persistDailyBudget, getMonitorKey, readMonitorLayout, saveMonitorLayout } from "./preferences";
+import { DESK_THEME_IDS } from "./cat/deskThemes";
+import { SOUND_PROFILES, AMBIENT_MODES } from "./audio/soundEngine";
 import { getInitialHoverFade, persistHoverFade, getInitialIncludeChatApps, persistIncludeChatApps, getInitialDeskDecor, persistDeskDecor } from "./preferences";
 import { clampOpacity, getInitialOpacity, persistOpacity, getInitialFlip, persistFlip, getInitialQuotaHud, persistQuotaHud, getInitialGlobalHotkeys, persistGlobalHotkeys, getInitialNotificationsEnabled, persistNotificationsEnabled, getInitialTrayStatus, persistTrayStatus } from "./preferences";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -424,5 +427,77 @@ describe("v0.6 desktop preferences", () => {
     for (const invalid of ["", "TRUE", "0", "invalid"]) { values.set(`bosscat.${key}`, invalid); expect(read()).toBe(fallback); }
     vi.stubGlobal("localStorage", { getItem: () => { throw Error("blocked"); }, setItem: () => { throw Error("blocked"); } });
     expect(read()).toBe(fallback); expect(() => write(!fallback)).not.toThrow();
+  });
+});
+
+
+describe("desk, audio and daily budget preferences", () => {
+  it("uses safe defaults for absent and invalid preferences", () => {
+    const stored = storage();
+    for (const invalid of [null, "garbage", "", "__proto__"]) {
+      for (const key of ["deskTheme", "soundProfile", "ambientMode", "autoDnd", "dailyBudgetUsd"]) {
+        if (invalid === null) stored.delete(`bosscat.${key}`); else stored.set(`bosscat.${key}`, invalid);
+      }
+      expect(getInitialDeskTheme()).toBe("cyber-neon");
+      expect(getInitialSoundProfile()).toBe("thocky"); expect(getInitialAmbientMode()).toBe("off");
+      expect(getInitialAutoDnd()).toBe(true); expect(getInitialDailyBudget()).toBe(0);
+    }
+  });
+  it.each(DESK_THEME_IDS)("persists desk theme %s", (theme) => {
+    const stored = storage(); persistDeskTheme(theme);
+    expect(stored.get("bosscat.deskTheme")).toBe(theme); expect(getInitialDeskTheme()).toBe(theme);
+  });
+  it.each(SOUND_PROFILES)("persists switch profile %s", (profile) => {
+    const stored = storage(); persistSoundProfile(profile);
+    expect(stored.get("bosscat.soundProfile")).toBe(profile); expect(getInitialSoundProfile()).toBe(profile);
+  });
+  it.each(AMBIENT_MODES)("persists ambience %s", (mode) => {
+    const stored = storage(); persistAmbientMode(mode);
+    expect(stored.get("bosscat.ambientMode")).toBe(mode); expect(getInitialAmbientMode()).toBe(mode);
+  });
+  it.each([true, false])("persists automatic DND %s", (enabled) => {
+    const stored = storage(); persistAutoDnd(enabled);
+    expect(stored.get("bosscat.autoDnd")).toBe(String(enabled)); expect(getInitialAutoDnd()).toBe(enabled);
+  });
+  it.each([[0, 0], [-2, 0], [2.5, 2.5], [1001, 1000], [NaN, 0], [Infinity, 0]])("clamps budget %s to %s", (input, expected) => {
+    const stored = storage(); expect(clampDailyBudget(input)).toBe(expected); persistDailyBudget(input);
+    expect(stored.get("bosscat.dailyBudgetUsd")).toBe(String(expected)); expect(getInitialDailyBudget()).toBe(expected);
+  });
+  it("offers the required budgets and tolerates unavailable storage", () => {
+    expect(DAILY_BUDGET_OPTIONS).toEqual([0, 5, 10, 25, 50]);
+    vi.stubGlobal("localStorage", { getItem: () => { throw Error("blocked"); }, setItem: () => { throw Error("blocked"); } });
+    expect([getInitialDeskTheme(), getInitialSoundProfile(), getInitialAmbientMode(), getInitialAutoDnd(), getInitialDailyBudget()]).toEqual(["cyber-neon", "thocky", "off", true, 0]);
+    expect(() => { persistDeskTheme("sakura-desk"); persistSoundProfile("meow"); persistAmbientMode("rain"); persistAutoDnd(false); persistDailyBudget(50); saveMonitorLayout("main", { scale: 1, dock: "free" }); }).not.toThrow();
+    expect(readMonitorLayout("main")).toBeUndefined();
+  });
+});
+
+describe("per-monitor layout memory", () => {
+  it.each([null, undefined, "", "  ", "display"])("builds the same deterministic fallback key for %s", (name) => {
+    expect(getMonitorKey({ name, size: { width: 2560, height: 1440 }, scaleFactor: 2 })).toBe("display:2560x1440@2");
+  });
+  it("distinguishes names, dimensions and pixel density", () => {
+    expect(getMonitorKey({ name: "  Studio Display  ", size: { width: 5120, height: 2880 }, scaleFactor: 2 })).toBe("Studio Display:5120x2880@2");
+  });
+  it("restores independent clamped layouts for all docks and keeps the most recent eight", () => {
+    const stored = storage();
+    DOCK_MODES.forEach((dock, i) => { saveMonitorLayout(`screen-${i}`, { scale: 10, dock }); expect(readMonitorLayout(`screen-${i}`)).toEqual({ scale: 1.6, dock }); });
+    saveMonitorLayout("screen-0", { scale: 0.1, dock: "left" });
+    expect(readMonitorLayout("screen-0")).toEqual({ scale: 0.35, dock: "left" });
+    for (let i = 5; i < 9; i++) saveMonitorLayout(`screen-${i}`, { scale: 1, dock: "free" });
+    expect(Object.keys(JSON.parse(stored.get("bosscat.monitorLayouts")!))).toHaveLength(8);
+    expect(readMonitorLayout("screen-1")).toBeUndefined(); expect(readMonitorLayout("screen-0")).toEqual({ scale: 0.35, dock: "left" });
+  });
+  it.each(["null", "[]", "broken", '"string"', '{"screen":{"scale":"1","dock":"free"}}', '{"screen":{"scale":1,"dock":"invalid"}}'])("rejects malformed stored layouts %s", (value) => {
+    const stored = storage(); stored.set("bosscat.monitorLayouts", value);
+    expect(readMonitorLayout("screen")).toBeUndefined(); expect(readMonitorLayout("constructor")).toBeUndefined();
+    saveMonitorLayout("new", { scale: 1, dock: "free" }); expect(readMonitorLayout("new")).toEqual({ scale: 1, dock: "free" });
+  });
+  it("ignores invalid writes and handles prototype-like monitor names safely", () => {
+    const stored = storage();
+    saveMonitorLayout("", { scale: 1, dock: "free" }); saveMonitorLayout("bad", { scale: NaN, dock: "free" }); saveMonitorLayout("bad", { scale: 1, dock: "invalid" as any });
+    expect(stored.has("bosscat.monitorLayouts")).toBe(false);
+    saveMonitorLayout("__proto__", { scale: 0.8, dock: "top" });
+    expect(readMonitorLayout("__proto__")).toEqual({ scale: 0.8, dock: "top" }); expect(readMonitorLayout("constructor")).toBeUndefined();
   });
 });

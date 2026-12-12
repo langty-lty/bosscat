@@ -1,6 +1,55 @@
 import { providerHash, SKIN_IDS } from "./cat/skins";
 import { DOCK_MODES, type DockMode, getProviderName, normalizeProvider, type AgentSession, type AgentSlotAppearance, type CatSkinId, type CharacterId, type DetectedAgent, type KnownAgent } from "./types/agent";
 import { isAvailableCharacter, isCustomCharacterId } from "./cat/customCharacters";
+import { isDeskThemeId, type DeskThemeId } from "./cat/deskThemes";
+import { SOUND_PROFILES, AMBIENT_MODES, type SoundProfile, type AmbientMode } from "./audio/soundEngine";
+
+function readChoice<T extends string>(key: string, valid: (value: unknown) => value is T, fallback: T): T {
+  try { const value = localStorage.getItem(key); return valid(value) ? value : fallback; } catch { return fallback; }
+}
+function persistValue(key: string, value: string) {
+  try { localStorage.setItem(key, value); } catch { /* Keep the preference for this session. */ }
+}
+export const getInitialDeskTheme = (): DeskThemeId => readChoice("bosscat.deskTheme", isDeskThemeId, "cyber-neon");
+export const persistDeskTheme = (value: DeskThemeId) => persistValue("bosscat.deskTheme", isDeskThemeId(value) ? value : "cyber-neon");
+export const getInitialSoundProfile = (): SoundProfile => readChoice("bosscat.soundProfile", (v): v is SoundProfile => SOUND_PROFILES.includes(v as SoundProfile), "thocky");
+export const persistSoundProfile = (value: SoundProfile) => persistValue("bosscat.soundProfile", SOUND_PROFILES.includes(value) ? value : "thocky");
+export const getInitialAmbientMode = (): AmbientMode => readChoice("bosscat.ambientMode", (v): v is AmbientMode => AMBIENT_MODES.includes(v as AmbientMode), "off");
+export const persistAmbientMode = (value: AmbientMode) => persistValue("bosscat.ambientMode", AMBIENT_MODES.includes(value) ? value : "off");
+export const getInitialAutoDnd = () => readBooleanPreference("bosscat.autoDnd", true);
+export const persistAutoDnd = (value: boolean) => persistBooleanPreference("bosscat.autoDnd", value);
+export const DAILY_BUDGET_OPTIONS = [0, 5, 10, 25, 50] as const;
+export const clampDailyBudget = (value: number): number => Number.isFinite(value) ? Math.max(0, Math.min(1000, value)) : 0;
+export function getInitialDailyBudget(): number {
+  try { return clampDailyBudget(Number(localStorage.getItem("bosscat.dailyBudgetUsd"))); } catch { return 0; }
+}
+export const persistDailyBudget = (value: number) => persistValue("bosscat.dailyBudgetUsd", String(clampDailyBudget(value)));
+
+export interface MonitorLayout { scale: number; dock: DockMode }
+export function getMonitorKey(monitor: { name?: string | null; size: { width: number; height: number }; scaleFactor: number }): string {
+  return `${monitor.name?.trim() || "display"}:${monitor.size.width}x${monitor.size.height}@${monitor.scaleFactor}`;
+}
+function monitorLayouts(): Record<string, MonitorLayout> {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem("bosscat.monitorLayouts") ?? "{}");
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    return Object.fromEntries(Object.entries(parsed).flatMap(([key, value]) => {
+      if (!key.trim() || !value || typeof value !== "object") return [];
+      const layout = value as MonitorLayout;
+      return Number.isFinite(layout.scale) && DOCK_MODES.includes(layout.dock) ? [[key, { scale: clampScale(layout.scale), dock: layout.dock }]] : [];
+    }).slice(-8));
+  } catch { return {}; }
+}
+export function readMonitorLayout(key: string): MonitorLayout | undefined {
+  const layouts = monitorLayouts();
+  return Object.hasOwn(layouts, key) ? layouts[key] : undefined;
+}
+export function saveMonitorLayout(key: string, layout: MonitorLayout): void {
+  if (!key.trim() || !Number.isFinite(layout.scale) || !DOCK_MODES.includes(layout.dock)) return;
+  const layouts = monitorLayouts();
+  delete layouts[key];
+  persistValue("bosscat.monitorLayouts", JSON.stringify(Object.fromEntries([...Object.entries(layouts), [key, { scale: clampScale(layout.scale), dock: layout.dock }]].slice(-8))));
+}
 
 export type KnownAgentRegistry = Record<string, KnownAgent>;
 export const MAX_DESK_CATS = 8;

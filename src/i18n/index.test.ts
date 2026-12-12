@@ -109,3 +109,14 @@ describe("v0.7 bilingual controls", () => {
     expect(t.hoverFadeTitle).toContain(language === "en" ? "settings button stays visible" : "设置按钮持续显示");
   });
 });
+
+
+it.each(["en", "zh-CN"] as const)("covers desk themes, audio, alerts and update progress in %s", (language) => {
+  const t = translations[language];
+  expect(Object.keys(t.deskThemes)).toEqual(["cyber-neon", "mac-minimal", "retro-cream", "sakura-desk"]);
+  expect(Object.keys(t.soundProfiles)).toEqual(["thocky", "clicky", "meow"]);
+  expect(Object.keys(t.ambientModes)).toEqual(["off", "purr", "rain"]);
+  expect(Object.keys(t.updateStages)).toEqual(["downloading", "verifying", "installing", "restarting"]);
+  expect(t.updateStages.verifying).toContain("SHA-256"); expect(t.globalHotkeysTitle).toContain("Shift+N");
+  expect(t.stalled).toContain("⏳"); expect(t.overBudget).toContain("💸"); expect(t.copyReportPng).toContain("📋");
+});

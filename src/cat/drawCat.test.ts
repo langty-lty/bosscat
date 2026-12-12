@@ -1,4 +1,5 @@
 import * as deskDecor from "./deskDecor";
+import * as deskThemes from "./deskThemes";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CAT_WIDTH, drawCat, updateParticles, type CatAnimation } from "./drawCat";
 import { getSkin, SKIN_IDS } from "./skins";
@@ -17,6 +18,8 @@ function flipContext() {
   const texts: { value: string; x: number; y: number; matrix: Matrix }[] = [];
   const geometry: Matrix[] = [];
   const transforms: [number, number][] = [];
+  const rects: { x: number; y: number; width: number; height: number; color: string; matrix: Matrix }[] = [];
+  let rectangle: { x: number; y: number; width: number; height: number } | undefined;
   const ctx = new Proxy({} as Record<string, any>, {
     get(target, key: string) {
       if (key in target) return target[key];
@@ -26,12 +29,14 @@ function flipContext() {
       if (key === "scale") return (x: number, y: number) => { transforms.push([x, y]); matrix = [matrix[0] * x, matrix[1] * x, matrix[2] * y, matrix[3] * y, matrix[4], matrix[5]]; };
       if (key === "rotate") return (angle: number) => { const [a, b, c, d, e, f] = matrix; const cos = Math.cos(angle), sin = Math.sin(angle); matrix = [a * cos + c * sin, b * cos + d * sin, c * cos - a * sin, d * cos - b * sin, e, f]; };
       if (key === "fillText") return (value: string, x: number, y: number) => texts.push({ value, x, y, matrix: [...matrix] });
-      if (key === "fill") return () => geometry.push([...matrix]);
+      if (key === "beginPath") return () => { rectangle = undefined; };
+      if (key === "roundRect") return (x: number, y: number, width: number, height: number) => { rectangle = { x, y, width, height }; };
+      if (key === "fill") return () => { geometry.push([...matrix]); if (rectangle) rects.push({ ...rectangle, color: target.fillStyle, matrix: [...matrix] }); };
       if (key === "createRadialGradient" || key === "createLinearGradient") return () => ({ addColorStop() {} });
       return () => {};
     },
   }) as unknown as CanvasRenderingContext2D;
-  return { ctx, texts, geometry, transforms, stack };
+  return { ctx, texts, geometry, transforms, stack, rects };
 }
 
 describe("readable horizontal reflection", () => {
@@ -122,5 +127,72 @@ describe("desk ambiance rendering", () => {
     spy.mockClear();
     drawCat(frame.ctx, cat.session, getSkin("tuxedo"), 2, animation, true, "en", character, true, 0, undefined, true, decor);
     expect(spy).not.toHaveBeenCalled(); expect(frame.stack).toHaveLength(0);
+  });
+});
+
+describe("crafted workstation integration", () => {
+  it.each(deskThemes.DESK_THEME_IDS)("renders %s with every character and state, retaining a gold keyboard and vector provider mark", (deskTheme) => {
+    const keyboard = vi.spyOn(deskThemes, "drawMechanicalKeyboard");
+    const emblem = vi.spyOn(deskThemes, "drawLaptopEmblem");
+    const theme = deskThemes.getDeskTheme(deskTheme);
+    const decor = deskDecor.computeDeskDecor({ hour: 23, totalTokens: 50_000_000 });
+    for (const character of [...CHARACTER_IDS, "custom:theme"] as const) for (const state of AGENT_STATES) {
+      const { session } = createCat("theme", "claude", state, 0.8, character);
+      const frame = flipContext();
+      drawCat(frame.ctx, session, getCharacterSkin(character, "sakura"), 2.4, { particles: [], state, enteredAt: 0, lastSpawn: 0 }, false, "en", character, false, 0, undefined, true, decor, deskTheme, true);
+      expect(keyboard).toHaveBeenLastCalledWith(expect.anything(), theme, state, 2.4, { gold: true, intensity: 0.8 });
+      expect(emblem).toHaveBeenLastCalledWith(expect.anything(), "claude", state, 2.4, deskTheme === "cyber-neon" ? expect.any(String) : theme.laptop.emblem, true);
+      expect(frame.rects.some((rect) => rect.color === theme.laptop.face)).toBe(true);
+      expect(frame.rects.some((rect) => rect.color === theme.mouse.shell)).toBe(true);
+      expect(frame.rects.some((rect) => rect.color === theme.mug.body)).toBe(true);
+      expect(frame.texts.some((text) => text.value === "{·}")).toBe(false);
+      expect(frame.stack).toHaveLength(0);
+    }
+  });
+  it("defaults legacy callers to cyber-neon, freezes new animations with reduced motion and omits accessories in head-only poses", () => {
+    const keyboard = vi.spyOn(deskThemes, "drawMechanicalKeyboard"), emblem = vi.spyOn(deskThemes, "drawLaptopEmblem");
+    const { session } = createCat("legacy", "codex", "coding");
+    const animation: CatAnimation = { particles: [], state: "coding", enteredAt: 0, lastSpawn: 0 };
+    drawCat(flipContext().ctx, session, getSkin("tuxedo"), 9, animation, true);
+    expect(keyboard).toHaveBeenLastCalledWith(expect.anything(), deskThemes.getDeskTheme(), "coding", 0, expect.anything());
+    expect(emblem).toHaveBeenLastCalledWith(expect.anything(), "codex", "coding", 0, expect.any(String), false);
+    keyboard.mockClear(); emblem.mockClear();
+    const head = flipContext();
+    drawCat(head.ctx, session, getSkin("tuxedo"), 9, animation, true, "en", "cyber-cat", true, 0, undefined, true, undefined, "sakura-desk", true);
+    expect(keyboard).not.toHaveBeenCalled(); expect(emblem).not.toHaveBeenCalled(); expect(head.stack).toHaveLength(0);
+  });
+  it.each(["cyber-cat", "overtime-cat", "claude-girl", "qwen-girl", "ernie-girl", "custom:theme"] as const)("keeps the %s mouse clear of the keyboard, laptop, mug and ornaments through its full nudge", (character) => {
+    const theme = deskThemes.getDeskTheme("retro-cream");
+    const decor = deskDecor.computeDeskDecor({ hour: 23, totalTokens: 50_000_000 });
+    const disjoint = (a: { x: number; y: number; width: number; height: number }, b: typeof a) => a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
+    for (const state of ["coding", "tool", "done"] as const) for (const time of [0, Math.PI / 42, Math.PI / 14]) {
+      const { session } = createCat("layout", "codex", state, 1, character);
+      const frame = flipContext();
+      drawCat(frame.ctx, session, getCharacterSkin(character, "tuxedo"), time, { particles: [], state, enteredAt: 0, lastSpawn: 0 }, false, "en", character, false, 0, undefined, false, decor, theme.id);
+      const mouse = frame.rects.find((rect) => rect.color === theme.mouse.shell)!;
+      const housing = frame.rects.find((rect) => rect.color === theme.keyboard.case)!;
+      expect(disjoint(mouse, housing)).toBe(true);
+      // Include the full outer silhouette and +/-1.5px travel, rather than just its top face.
+      const footprint = { x: 212, y: 202.5, width: 13, height: 13 };
+      const obstacles = [
+        { x: 137, y: 147, width: 72, height: 41 }, // laptop and base lip
+        { x: 30, y: 139, width: 48, height: 61 }, // lamp, including the overtime lamp
+        { x: 40, y: 148, width: 37, height: 40 }, // dual monitor
+        { x: 223, y: 179, width: 20, height: 23.5 }, // lucky cat (rounded corners checked below)
+        { x: 242, y: 175, width: 22, height: 32 }, // sprout
+        { x: 226, y: 144, width: 28, height: 53 }, // overtime cups
+        { x: 227, y: 185, width: 27, height: 18 }, // Claude book
+        { x: 219, y: 169, width: 38, height: 33 }, // Qwen fan
+        { x: 219, y: 183, width: 37, height: 19 }, // ERNIE scroll
+      ];
+      for (const obstacle of obstacles.filter((_, i) => i !== 3)) expect(disjoint(footprint, obstacle)).toBe(true);
+      // Lucky cat's only shape below y=201 is its 9x2 elliptical base centered on (232,201).
+      const baseLeftAtMouseTop = 232 - 9 * Math.sqrt(1 - ((footprint.y - 201) / 2) ** 2);
+      expect(footprint.x + footprint.width).toBeLessThan(baseLeftAtMouseTop);
+      const mug = frame.rects.find((rect) => rect.color === theme.mug.body)!;
+      const [a, , , d, tx, ty] = mug.matrix;
+      expect(disjoint(footprint, { x: mug.x * a + tx, y: mug.y * d + ty, width: mug.width * a + 12, height: mug.height * d })).toBe(true);
+      expect(mouse.x + mouse.width).toBeLessThan(225); expect(mouse.y + mouse.height).toBeLessThan(216);
+    }
   });
 });

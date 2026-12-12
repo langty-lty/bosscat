@@ -1,4 +1,6 @@
 import * as decorModule from "./deskDecor";
+import * as deskThemes from "./deskThemes";
+import * as dockedModule from "./drawDocked";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useEffect, type PointerEvent } from "react";
 import { isTauri } from "@tauri-apps/api/core";
@@ -9,11 +11,16 @@ import { DOCK_MODES } from "../types/agent";
 import { dockAlertRect } from "./drawDocked";
 
 const canvasRef = vi.hoisted(() => ({ current: null as unknown }));
-vi.mock("react", () => ({ useEffect: vi.fn(), useRef: (value: unknown) => value === null ? canvasRef : { current: value } }));
+const renderRefs = vi.hoisted(() => ({ values: [] as { current: unknown }[], index: 0 }));
+vi.mock("react", () => ({ useEffect: vi.fn(), useRef: (value: unknown) => {
+  if (value === null) return canvasRef;
+  const index = renderRefs.index++;
+  return renderRefs.values[index] ??= { current: value };
+} }));
 vi.mock("@tauri-apps/api/core", () => ({ isTauri: vi.fn() }));
 vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: vi.fn() }));
-beforeEach(() => { vi.stubGlobal("window", new EventTarget()); });
-afterEach(() => { vi.resetAllMocks(); vi.unstubAllGlobals(); canvasRef.current = null; });
+beforeEach(() => { vi.stubGlobal("window", new EventTarget()); renderRefs.values = []; renderRefs.index = 0; });
+afterEach(() => { vi.restoreAllMocks(); vi.resetAllMocks(); vi.unstubAllGlobals(); canvasRef.current = null; });
 
 function pointerDown({ button = 0, interactive = false, clientX = 100, clientY = 200, pointerId = 1 } = {}) {
   return { button, clientX, clientY, pointerId, target: { closest: () => interactive ? {} : null } } as unknown as PointerEvent<HTMLDivElement>;
@@ -227,5 +234,51 @@ describe("animation decor forwarding", () => {
     expect(draw).toHaveBeenCalledWith(expect.anything(), decor, 0, expect.any(String), ...(dock === "free" || dock === "bottom" ? [true] : []));
     const hit = tree.props.children[1]; expect(hit && hit.props["data-alert-label"]).toBe("Needs your approval!");
     if (typeof cleanup === "function") cleanup(); draw.mockRestore();
+  });
+});
+
+describe("desk theme and stalled prop forwarding", () => {
+  it.each(deskThemes.DESK_THEME_IDS)("passes %s and stalled to built-in and custom animation loops at every dock", (deskTheme) => {
+    const draw = vi.spyOn(dockedModule, "drawDocked"), customDraw = vi.spyOn(dockedModule, "drawCustomCharacterDocked");
+    const context = new Proxy({}, { get: (_, key) => key === "createLinearGradient" || key === "createRadialGradient" ? () => ({ addColorStop: vi.fn() }) : vi.fn() });
+    canvasRef.current = { width: 0, height: 0, getContext: () => context };
+    let paint: FrameRequestCallback = () => {};
+    vi.stubGlobal("window", { devicePixelRatio: 2, matchMedia: () => ({ matches: true }) });
+    vi.stubGlobal("document", { hidden: false }); vi.stubGlobal("Path2D", class {});
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => { paint = callback; return 1; });
+    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+    const decor = decorModule.computeDeskDecor({ hour: 23, totalTokens: 50_000_000 });
+    for (const dock of DOCK_MODES) for (const character of ["overtime-cat", "custom:theme"] as const) {
+      renderRefs.index = 0; renderRefs.values = []; vi.mocked(useEffect).mockClear();
+      const cat = createCat("theme", "codex", "waiting", 0.6, character);
+      CatDeskCanvas({ ...cat, language: "en", dock, deskTheme, stalled: true, decor, onFocusSession: vi.fn() });
+      const cleanup = vi.mocked(useEffect).mock.calls[0][0]();
+      paint(performance.now() + 150);
+      const renderer = character === "overtime-cat" ? draw : customDraw;
+      expect(renderer.mock.lastCall?.slice(-3)).toEqual([decor, deskTheme, true]);
+      if (typeof cleanup === "function") cleanup();
+    }
+  });
+  it("defaults existing callers and reads changed theme/stalled props from the live ref without restarting RAF", () => {
+    const draw = vi.spyOn(dockedModule, "drawDocked");
+    const context = new Proxy({}, { get: (_, key) => key === "createLinearGradient" || key === "createRadialGradient" ? () => ({ addColorStop: vi.fn() }) : vi.fn() });
+    canvasRef.current = { width: 0, height: 0, getContext: () => context };
+    let paint: FrameRequestCallback = () => {};
+    const raf = vi.fn((callback: FrameRequestCallback) => { paint = callback; return 1; });
+    vi.stubGlobal("window", { devicePixelRatio: 1, matchMedia: () => ({ matches: false }) });
+    vi.stubGlobal("document", { hidden: false }); vi.stubGlobal("Path2D", class {});
+    vi.stubGlobal("requestAnimationFrame", raf); vi.stubGlobal("cancelAnimationFrame", vi.fn());
+    const props = { ...createCat("live", "claude", "thinking"), language: "en" as const, onFocusSession: vi.fn() };
+    CatDeskCanvas(props);
+    const cleanup = vi.mocked(useEffect).mock.calls[0][0]();
+    paint(performance.now() + 16);
+    expect(draw.mock.lastCall?.slice(-2)).toEqual(["cyber-neon", false]);
+    const requests = raf.mock.calls.length;
+    renderRefs.index = 0;
+    CatDeskCanvas({ ...props, deskTheme: "retro-cream", stalled: true });
+    expect(raf).toHaveBeenCalledTimes(requests);
+    paint(performance.now() + 32);
+    expect(draw.mock.lastCall?.slice(-2)).toEqual(["retro-cream", true]);
+    if (typeof cleanup === "function") cleanup();
   });
 });

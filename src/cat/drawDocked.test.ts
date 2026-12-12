@@ -1,4 +1,5 @@
 import { computeDeskDecor } from "./deskDecor";
+import * as deskThemes from "./deskThemes";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AGENT_STATES, CHARACTER_IDS, DOCK_MODES } from "../types/agent";
 import { createCat } from "../demo/scenarios";
@@ -40,7 +41,7 @@ function recordingContext() {
 }
 
 beforeEach(() => vi.stubGlobal("Path2D", class { constructor(path: string) { expect(path).not.toMatch(/NaN|undefined|Infinity/); } }));
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe("all-character edge poses", () => {
   it.each(DOCK_MODES)("mirrors %s only when the pose can keep facing inward", (dock) => {
@@ -162,5 +163,43 @@ describe("ornaments in every dock", () => {
       expect(frame.fills.some((fill) => fill.color === "#e1a07b")).toBe(true);
       expect(frame.fills.some((fill) => fill.color === "#f4d58a")).toBe(true);
     }
+  });
+});
+
+describe("themed docked peripherals", () => {
+  it.each(deskThemes.DESK_THEME_IDS)("forwards %s through every dock and custom-character renderer", (deskTheme) => {
+    const keyboard = vi.spyOn(deskThemes, "drawMechanicalKeyboard");
+    const emblem = vi.spyOn(deskThemes, "drawLaptopEmblem");
+    const theme = deskThemes.getDeskTheme(deskTheme);
+    const decor = computeDeskDecor({ hour: 23, totalTokens: 50_000_000 });
+    for (const dock of DOCK_MODES) for (const character of ["overtime-cat", "custom:theme"] as const) for (const state of ["idle", "coding", "tool"] as const) {
+      const cat = createCat("theme", "gemini", state, 0.8, character);
+      const frame = recordingContext(); const compact = dock === "top" || dock === "left" || dock === "right";
+      drawCustomCharacterDocked(frame.ctx, dock, cat.session, getCharacterSkin(character, "calico"), 2.4, { particles: [], state, enteredAt: 0, lastSpawn: 0 }, false, "en", character, 0, undefined, true, decor, deskTheme, true);
+      expect(keyboard).toHaveBeenLastCalledWith(expect.anything(), theme, state, 2.4, expect.objectContaining({ gold: true }));
+      expect(frame.fills.some((fill) => fill.color === theme.keyboard.case)).toBe(true);
+      expect(frame.fills.some((fill) => fill.color === "#f4d58a")).toBe(true);
+      expect(frame.strokes.some((stroke) => stroke.color === "#e8be6b")).toBe(true);
+      if (compact) {
+        expect(keyboard.mock.lastCall?.[4]?.compact).toBe(dock === "top" ? "top" : "side");
+        expect(frame.fills.some((fill) => fill.color === "#ffc46b")).toBe(true);
+        const size = deskCanvasSize(dock);
+        for (const fill of frame.fills.filter((fill) => fill.color === theme.keyboard.keyShade)) {
+          for (const x of [fill.x, fill.x + fill.width]) for (const y of [fill.y, fill.y + fill.height]) {
+            const [a, b, c, d, e, f] = fill.matrix;
+            expect(a * x + c * y + e).toBeGreaterThan(0); expect(a * x + c * y + e).toBeLessThan(size.width);
+            expect(b * x + d * y + f).toBeGreaterThan(0); expect(b * x + d * y + f).toBeLessThan(size.height);
+          }
+        }
+      } else expect(emblem).toHaveBeenLastCalledWith(expect.anything(), "gemini", state, 2.4, expect.any(String), true);
+    }
+  });
+  it.each(DOCK_MODES)("holds all new %s peripheral animations still for reduced motion", (dock) => {
+    const cat = createCat("still", "codex", "tool");
+    const animation = { particles: [], state: "tool" as const, enteredAt: 0, lastSpawn: 0 };
+    const a = recordingContext(), b = recordingContext();
+    drawDocked(a.ctx, dock, cat.session, getCharacterSkin(cat.character, "tuxedo"), 2, animation, true, "en", cat.character, 0, undefined, false, undefined, "sakura-desk", true);
+    drawDocked(b.ctx, dock, cat.session, getCharacterSkin(cat.character, "tuxedo"), 12, animation, true, "en", cat.character, 0, undefined, false, undefined, "sakura-desk", true);
+    expect(a.fills).toEqual(b.fills); expect(a.strokes).toEqual(b.strokes);
   });
 });

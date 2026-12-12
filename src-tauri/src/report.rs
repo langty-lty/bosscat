@@ -102,6 +102,95 @@ pub fn save_report_png(
     save_export(&app, filename, &bytes).map_err(|e| format!("Could not save report: {e}"))
 }
 
+struct ClipboardFile(std::path::PathBuf);
+
+impl ClipboardFile {
+    fn new(bytes: &[u8]) -> Result<Self, String> {
+        use std::io::Write;
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!(
+            "bosscat-clipboard-{}-{nanos}.png",
+            std::process::id()
+        ));
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut file = options
+            .open(&path)
+            .map_err(|e| format!("Could not create clipboard PNG: {e}"))?;
+        let guard = Self(path);
+        let written = file.write_all(bytes).and_then(|()| file.sync_all());
+        drop(file);
+        written.map_err(|e| e.to_string())?;
+        Ok(guard)
+    }
+}
+
+impl Drop for ClipboardFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+fn with_clipboard_file(
+    bytes: &[u8],
+    copy: impl FnOnce(&std::path::Path) -> Result<(), String>,
+) -> Result<(), String> {
+    let file = ClipboardFile::new(bytes)?;
+    copy(&file.0)
+}
+
+#[tauri::command]
+pub async fn copy_report_png(png_base64: String) -> Result<(), String> {
+    // Reject invalid/oversized input before any clipboard process or temp file.
+    let bytes = png_bytes(&png_base64)?;
+    tauri::async_runtime::spawn_blocking(move || with_clipboard_file(&bytes, copy_png_to_clipboard))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn copy_png_to_clipboard(path: &std::path::Path) -> Result<(), String> {
+    use std::process::Command;
+    #[cfg(target_os = "macos")]
+    let status = Command::new("/usr/bin/osascript").args([
+        "-e", "on run argv\nset the clipboard to (read (POSIX file (item 1 of argv)) as «class PNGf»)\nend run"
+    ]).arg(path).status();
+    #[cfg(windows)]
+    let status = {
+        use std::os::windows::process::CommandExt;
+        Command::new("powershell.exe").args(["-NoProfile", "-NonInteractive", "-STA", "-Command",
+            "$ErrorActionPreference = 'Stop'; Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $img = [System.Drawing.Image]::FromFile($env:BOSSCAT_CLIP_PNG); try { [System.Windows.Forms.Clipboard]::SetImage($img) } finally { $img.Dispose() }"])
+            .env("BOSSCAT_CLIP_PNG", path).creation_flags(0x0800_0000).status()
+    };
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let status = {
+        let source = std::fs::File::open(path).map_err(|e| e.to_string())?;
+        let wayland = Command::new("wl-copy")
+            .args(["--type", "image/png"])
+            .stdin(std::process::Stdio::from(source))
+            .status();
+        if wayland.is_ok_and(|status| status.success()) {
+            return Ok(());
+        }
+        Command::new("xclip")
+            .args(["-selection", "clipboard", "-t", "image/png", "-i"])
+            .arg(path)
+            .status()
+    };
+    match status {
+        Ok(status) if status.success() => Ok(()),
+        Ok(status) => Err(format!("Could not copy PNG to clipboard ({status})")),
+        Err(error) => Err(format!("Could not copy PNG to clipboard: {error}")),
+    }
+}
+
 fn validate_character_pack(pack_json: &str) -> Result<(), String> {
     if pack_json.len() > MAX_PACK_BYTES {
         return Err("Character pack exceeds 3 MB".into());
@@ -197,6 +286,44 @@ mod tests {
 
     fn pack() -> serde_json::Value {
         serde_json::json!({"format": "bosscat-character-v1", "name": "猫😺", "idleImage": format!("data:image/png;base64,{PNG}")})
+    }
+
+    #[test]
+    fn clipboard_command_rejects_invalid_or_oversized_png_before_os_access() {
+        for input in [
+            "!!!!".to_owned(),
+            "TWFu".to_owned(),
+            "A".repeat(MAX_PNG_BYTES.div_ceil(3) * 4 + 4),
+        ] {
+            assert!(tauri::async_runtime::block_on(copy_report_png(input)).is_err());
+        }
+    }
+
+    #[test]
+    fn clipboard_temp_file_is_private_and_removed_after_success_or_failure() {
+        for fail in [false, true] {
+            let mut path = None;
+            let bytes = png_bytes(PNG).unwrap();
+            let result = with_clipboard_file(&bytes, |file| {
+                path = Some(file.to_path_buf());
+                assert_eq!(std::fs::read(file).unwrap(), bytes);
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    assert_eq!(
+                        std::fs::metadata(file).unwrap().permissions().mode() & 0o777,
+                        0o600
+                    );
+                }
+                if fail {
+                    Err("simulated clipboard failure".into())
+                } else {
+                    Ok(())
+                }
+            });
+            assert_eq!(result.is_err(), fail);
+            assert!(!path.unwrap().exists());
+        }
     }
 
     #[test]

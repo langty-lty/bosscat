@@ -1,17 +1,27 @@
+import { DESK_THEME_IDS, type DeskThemeId } from "../cat/deskThemes";
+import { SOUND_PROFILES, AMBIENT_MODES, type SoundProfile, type AmbientMode } from "../audio/soundEngine";
 import { computeDeskDecor, type DeskDecorState } from "../cat/deskDecor";
 import { useEffect, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { POMODORO_PRESETS, type usePomodoro } from "../hooks/usePomodoro";
 import { SKIN_IDS } from "../cat/skins";
 import { getCharacterSkin } from "../cat/characters";
-import { DOCK_MODES, type DockMode, MASCOT_CHARACTER_IDS, AI_GIRL_CHARACTER_IDS, normalizeProvider, type CatSkinId, type CharacterId, type HookConnectionInfo, type HookInstallResult, type AppVersionInfo, type UpdateCheckResult } from "../types/agent";
+import { DOCK_MODES, type DockMode, MASCOT_CHARACTER_IDS, AI_GIRL_CHARACTER_IDS, normalizeProvider, type CatSkinId, type CharacterId, type HookConnectionInfo, type HookInstallResult, type AppVersionInfo, type UpdateCheckResult, type UpdateProgressEvent } from "../types/agent";
 import { translations, type Language } from "../i18n";
 import { resolveOfficialAttribution } from "../attribution";
-import { getAgentKey, getSlotAppearance, LAYOUT_ROW_MODES, MAX_CATS_OPTIONS, MAX_DESK_CATS, mergeKnownAgents, removeSlotAppearance, setSlotAppearance, type KnownAgentRegistry, type LayoutRows, type MaxCats } from "../preferences";
+import { DAILY_BUDGET_OPTIONS, getAgentKey, getSlotAppearance, LAYOUT_ROW_MODES, MAX_CATS_OPTIONS, MAX_DESK_CATS, mergeKnownAgents, removeSlotAppearance, setSlotAppearance, type KnownAgentRegistry, type LayoutRows, type MaxCats } from "../preferences";
 import type { DemoCat } from "../demo/scenarios";
 import { characterPackFilename, serializeCharacterPack, importCharacterPackJson, type CustomCharacter, characterPalettes, deleteCustomCharacter, fallbackCustomReferences, getCustomCharacters, isCustomCharacterId, MAX_CUSTOM_CHARACTERS, prepareCustomPngDataUrl, saveCustomCharacter } from "../cat/customCharacters";
 
 interface Props {
+  deskTheme?: DeskThemeId; onDeskTheme?: (theme: DeskThemeId) => void;
+  soundProfile?: SoundProfile; onSoundProfile?: (profile: SoundProfile) => void;
+  ambientMode?: AmbientMode; onAmbientMode?: (mode: AmbientMode) => void;
+  autoDnd?: boolean; onAutoDnd?: (enabled: boolean) => void;
+  dailyBudgetUsd?: number; onDailyBudget?: (budget: number) => void;
+  installingUpdate?: boolean; updateProgress?: UpdateProgressEvent | null;
+  onReleasePage?: () => void; onFocusUrgent?: () => void;
+
   hoverFade?: boolean; onHoverFade?: (enabled: boolean) => void;
   includeChatApps?: boolean; onIncludeChatApps?: (enabled: boolean) => void;
   deskDecor?: boolean; onDeskDecor?: (enabled: boolean) => void; decor?: DeskDecorState;
@@ -144,7 +154,8 @@ export function SettingsPanel(props: Props) {
       <div className="settings-heading"><h2 id="settings-title">{t.settings}</h2>{props.versionInfo && <span className="version-badge" title={`v${props.versionInfo.currentVersion} · ${props.versionInfo.gitSha} · ${props.versionInfo.buildId}`}>v{props.versionInfo.currentVersion}</span>}</div>
       <div className="settings-header-actions">
         {props.onOpenReport && <button type="button" className="header-report-button" onClick={props.onOpenReport} title={t.reportTitle}>{t.report}</button>}
-        <button type="button" className={`header-update-button${props.availableUpdate?.hasUpdate ? " has-update" : ""}`} disabled={props.checkingUpdate} aria-busy={props.checkingUpdate ?? false} title={props.checkingUpdate ? t.checkingUpdate : undefined} onClick={props.availableUpdate?.hasUpdate ? props.onOpenUpdate : props.onCheckUpdate}>{props.checkingUpdate ? "…" : props.availableUpdate?.hasUpdate ? `↑ ${t.update} v${props.availableUpdate.latestVersion}` : `↻ ${t.checkUpdate}`}</button>
+        <button type="button" className={`header-update-button${props.availableUpdate?.hasUpdate ? " has-update" : ""}`} disabled={props.checkingUpdate || props.installingUpdate} aria-busy={Boolean(props.checkingUpdate || props.installingUpdate)} title={props.checkingUpdate ? t.checkingUpdate : undefined} onClick={props.availableUpdate?.hasUpdate ? props.onOpenUpdate : props.onCheckUpdate}>{props.installingUpdate ? t.updateStages[props.updateProgress?.stage ?? "downloading"] : props.checkingUpdate ? "…" : props.availableUpdate?.hasUpdate ? `↑ ${t.update} v${props.availableUpdate.latestVersion}` : `↻ ${t.checkUpdate}`}</button>
+        {props.availableUpdate?.canAutoInstall && props.onReleasePage && <button type="button" className="update-release-link" onClick={props.onReleasePage}>{t.updateReleasePage}</button>}
         <button className="icon-button" onClick={props.onClose} aria-label={zh ? "关闭设置" : "Close settings"}>×</button>
       </div>
     </header>
@@ -185,6 +196,7 @@ export function SettingsPanel(props: Props) {
       <button type="button" className="hover-fade-switch" role="switch" aria-checked={props.hoverFade ?? false} title={t.hoverFadeTitle} onClick={() => props.onHoverFade?.(!props.hoverFade)}>{t.hoverFade}<span aria-hidden="true">{props.hoverFade ? "●" : "○"}</span></button>
       <button type="button" className="desk-decor-switch" role="switch" aria-checked={props.deskDecor ?? true} onClick={() => props.onDeskDecor?.(!(props.deskDecor ?? true))}>{t.deskDecor}<span aria-hidden="true">{props.deskDecor ?? true ? "●" : "○"}</span></button>
       <div className="decor-milestones" role="group" aria-label={t.decorMilestones}>{([["sprout", "🌱"], ["dualMonitor", "🖥️"], ["goldKeyboard", "⌨️"], ["luckyCat", "🐾"], ["nightShift", "🌙"]] as const).map(([key, icon]) => <span key={key} className={decor[key] ? "is-unlocked" : "is-locked"} title={`${decor[key] ? t.decorUnlocked : t.decorLocked}: ${t.decorRequirements[key]}`} aria-label={`${decor[key] ? t.decorUnlocked : t.decorLocked}: ${t.decorRequirements[key]}`}>{icon}</span>)}</div>
+      <div className="setting-choice-card"><span>{t.deskTheme}</span><div className="desk-theme-pills" role="group" aria-label={t.deskTheme}>{DESK_THEME_IDS.map((id) => <button type="button" key={id} data-theme={id} aria-pressed={(props.deskTheme ?? "cyber-neon") === id} onClick={() => props.onDeskTheme?.(id)}>{t.deskThemes[id]}</button>)}</div></div>
       <div className="dock-control"><label>{zh ? "停靠位置" : "Dock"}</label><div className="dock-pills" role="group" aria-label={zh ? "停靠位置" : "Dock"}>{DOCK_MODES.map((mode, i) => <button key={mode} aria-pressed={(props.dock ?? "free") === mode} onClick={() => props.onDock?.(mode)}>{(zh ? ["自由", "贴底", "贴顶", "贴左", "贴右"] : ["Free", "Bottom", "Top", "Left", "Right"])[i]}</button>)}</div></div>
       <div className="pomodoro-controls" role="group" aria-label={t.pomodoro}><span>☕ {t.pomodoro}</span><div>{props.pomodoro?.running ? <><output>☕ {props.pomodoro.formatted}</output><button type="button" onClick={props.pomodoro.togglePause}>{props.pomodoro.paused ? t.resume : t.pause}</button><button type="button" onClick={props.pomodoro.reset}>{t.pomodoroReset}</button></> : POMODORO_PRESETS.map((minutes) => <button type="button" key={minutes} onClick={() => props.pomodoro?.start(minutes)}>{minutes}m</button>)}</div></div>
     </section>}
@@ -248,6 +260,13 @@ export function SettingsPanel(props: Props) {
         <button onClick={props.onLanguage} aria-label={t.language}>中 / EN</button>
         <button disabled={props.windowBusy} onClick={props.onReset}>{t.reset}</button>
       </div>
+      <div className="audio-preferences setting-choice-card">
+        <span>{t.soundProfile}</span><div className="segmented-pills" role="group" aria-label={t.soundProfile}>{SOUND_PROFILES.map((id) => <button type="button" key={id} aria-pressed={(props.soundProfile ?? "thocky") === id} onClick={() => props.onSoundProfile?.(id)}>{t.soundProfiles[id]}</button>)}</div>
+        <span>{t.ambientMode}</span><div className="segmented-pills" role="group" aria-label={t.ambientMode}>{AMBIENT_MODES.map((id) => <button type="button" key={id} aria-pressed={(props.ambientMode ?? "off") === id} onClick={() => props.onAmbientMode?.(id)}>{t.ambientModes[id]}</button>)}</div>
+      </div>
+      <button type="button" className="auto-dnd-switch" role="switch" aria-checked={props.autoDnd ?? true} onClick={() => props.onAutoDnd?.(!(props.autoDnd ?? true))}>{t.autoDnd}<span aria-hidden="true">{props.autoDnd ?? true ? "●" : "○"}</span></button>
+      <div className="setting-choice-card"><span>{t.dailyBudget}</span><div className="segmented-pills" role="group" aria-label={t.dailyBudget}>{DAILY_BUDGET_OPTIONS.map((budget) => <button type="button" key={budget} aria-pressed={(props.dailyBudgetUsd ?? 0) === budget} onClick={() => props.onDailyBudget?.(budget)}>{budget ? `$${budget}` : t.budgetOff}</button>)}</div></div>
+      {props.onFocusUrgent && <button type="button" className="focus-urgent-button" title="⌥/Alt+Shift+N" onClick={props.onFocusUrgent}>↗ {t.focusUrgent}</button>}
       <details className="connect-panel"><summary>{zh ? "连接更多 AI (Hooks)" : "Connect more AIs (Hooks)"}</summary><p>{t.privacy}</p>
         {props.liveError && <p role="status">{props.liveError}</p>}
         {props.hookInfo?.running ? <>

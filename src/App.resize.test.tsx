@@ -1,3 +1,5 @@
+import { readMonitorLayout, saveMonitorLayout, getMonitorKey } from "./preferences";
+import { sampleTokenUsage } from "./report/bossRank";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { currentMonitor, getCurrentWindow } from "@tauri-apps/api/window";
@@ -833,7 +835,7 @@ describe("companion interactions and desktop preferences", () => {
     expect(stage(tree).reactions["bosscat-idle"].until).toBe(Date.now() + 4200);
     vi.advanceTimersByTime(4200); tree = render();
     expect(stage(tree).reactions).toEqual({});
-    hooks.sessions = [createCat("active", "codex", "coding").session];
+    hooks.sessions = [{ ...createCat("active", "codex", "coding").session, updatedAt: Date.now() }];
     tree = render(); tree = render();
     expect(stage(tree).reactions.active.text).not.toBe("");
     const until = stage(tree).reactions.active.until;
@@ -1199,7 +1201,7 @@ describe("v0.7 companion controls", () => {
     const tree = render(); expect(stage(tree).decor).toMatchObject({ sprout: true, dualMonitor: true, goldKeyboard: false, luckyCat: false });
   });
   it("speaks only on crew transitions and applies a 20-second theater cooldown", () => {
-    hooks.sessions = [createCat("a", "claude", "coding").session, createCat("b", "codex", "coding").session];
+    hooks.sessions = [createCat("a", "claude", "coding").session, createCat("b", "codex", "coding").session].map((session) => ({ ...session, updatedAt: Date.now() }));
     render(); render(); hooks.sessions = [{ ...hooks.sessions[0], state: "done" }, hooks.sessions[1]]; render(); let tree = render();
     expect(stage(tree).reactions.a.text).toMatch(/Codex/);
     hooks.sessions = [{ ...hooks.sessions[0], state: "idle" }, { ...hooks.sessions[1], state: "error" }]; render(); tree = render();
@@ -1366,5 +1368,191 @@ describe("native menu preference sync", () => {
     render(); const tree = await settled();
     expect(tree.props.children[3].props.children).toContain("listen denied");
     vi.mocked(listen).mockResolvedValue(() => {});
+  });
+});
+
+
+describe("desk customization, meeting discretion and monitor memory", () => {
+  let stored: Map<string, string>;
+  let meeting = false;
+  async function settled() { for (let i = 0; i < 6; i++) await Promise.resolve(); return render(); }
+  beforeEach(() => {
+    stored = new Map<string, string>(); meeting = false;
+    vi.stubGlobal("localStorage", { getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => stored.set(key, value), removeItem: (key: string) => stored.delete(key) });
+    vi.mocked(invoke).mockImplementation(async (command, args: any) => {
+      if (command === "get_meeting_active") return meeting;
+      if (command === "get_detected_agents") return [];
+      if (command === "get_token_usage") return sampleTokenUsage(args.range);
+      return false;
+    });
+  });
+  it("restores and persists desk themes, switch profiles and immediately selected ambience", async () => {
+    stored.set("bosscat.deskTheme", "retro-cream"); stored.set("bosscat.soundProfile", "clicky"); stored.set("bosscat.ambientMode", "purr");
+    const profile = vi.spyOn(soundEngine, "setProfile"), ambient = vi.spyOn(soundEngine, "setAmbient").mockResolvedValue(undefined);
+    let tree = openSettings();
+    expect(stage(tree).deskTheme).toBe("retro-cream"); expect(profile).toHaveBeenCalledWith("clicky"); expect(ambient).toHaveBeenCalledWith("purr");
+    settings(tree).onDeskTheme("sakura-desk"); settings(tree).onSoundProfile("meow"); settings(tree).onAmbientMode("rain"); tree = render();
+    expect(stage(tree).deskTheme).toBe("sakura-desk"); expect(profile).toHaveBeenLastCalledWith("meow"); expect(ambient).toHaveBeenLastCalledWith("rain");
+    expect(stored.get("bosscat.deskTheme")).toBe("sakura-desk"); expect(stored.get("bosscat.soundProfile")).toBe("meow"); expect(stored.get("bosscat.ambientMode")).toBe("rain");
+    settings(tree).onAmbientMode("off"); render(); expect(ambient).toHaveBeenLastCalledWith("off");
+    expect(settings(tree).pomodoro.running).toBe(false);
+    await settled();
+  });
+  it("reports audio resume rejection without losing the settings", async () => {
+    vi.spyOn(soundEngine, "setAmbient").mockImplementation(async (mode) => { if (mode === "rain") throw Error("resume denied"); });
+    let tree = openSettings(); settings(tree).onAmbientMode("rain"); render(); tree = await settled();
+    expect(settings(tree).ambientMode).toBe("rain"); expect(tree.props.children[3].props.children).toContain("resume denied");
+  });
+  it("polls meetings every five seconds, mutes, dims closed panels and restores when the meeting ends", async () => {
+    const mute = vi.spyOn(soundEngine, "setDndMuted");
+    render(); let tree = await settled();
+    expect(invoke).toHaveBeenCalledWith("get_meeting_active"); expect(mute).toHaveBeenLastCalledWith(false);
+    meeting = true; vi.advanceTimersByTime(5000); tree = await settled();
+    expect(mute).toHaveBeenLastCalledWith(true); expect(tree.props.children[0].props.style.opacity).toBe(0.35);
+    expect(tree.props.children[0].props.className).toContain("is-meeting-dnd"); expect(stage(tree).reactions).toEqual({});
+    tree = openSettings(); expect(tree.props.children[0].props.style.opacity).toBe(1);
+    settings(tree).onClose(); render(); meeting = false; vi.advanceTimersByTime(5000); tree = await settled();
+    expect(mute).toHaveBeenLastCalledWith(false); expect(tree.props.children[0].props.style.opacity).toBe(1);
+    expect(tree.props.children[0].props.className).not.toContain("is-meeting-dnd");
+    expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === "get_meeting_active")).toHaveLength(3);
+  });
+  it("disables meeting polling, ignores late replies and immediately unmutes", async () => {
+    let finish!: (active: boolean) => void;
+    vi.mocked(invoke).mockImplementation((command) => command === "get_meeting_active" ? new Promise((resolve) => { finish = resolve; }) as any : Promise.resolve(command === "get_detected_agents" ? [] : false));
+    const mute = vi.spyOn(soundEngine, "setDndMuted");
+    let tree = openSettings(); settings(tree).onAutoDnd(false); tree = render();
+    finish(true); tree = await settled();
+    expect(mute).toHaveBeenLastCalledWith(false); expect(stored.get("bosscat.autoDnd")).toBe("false");
+    expect(tree.props.children[0].props.style.opacity).toBe(1);
+    const count = vi.mocked(invoke).mock.calls.filter(([command]) => command === "get_meeting_active").length;
+    vi.advanceTimersByTime(15000); await settled();
+    expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === "get_meeting_active")).toHaveLength(count);
+  });
+  it("suppresses notifications and banter during meetings without replaying old state transitions", async () => {
+    meeting = true; hooks.sessions = [createCat("busy", "codex", "coding").session];
+    render(); await settled();
+    hooks.sessions = [{ ...hooks.sessions[0], state: "waiting" }]; render(); vi.advanceTimersByTime(24000);
+    let tree = await settled(); expect(stage(tree).reactions).toEqual({});
+    expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === "send_system_notification")).toHaveLength(0);
+    meeting = false; vi.advanceTimersByTime(5000); tree = await settled(); render();
+    expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === "send_system_notification")).toHaveLength(0);
+    hooks.sessions = [{ ...hooks.sessions[0], state: "error" }]; render();
+    expect(invoke).toHaveBeenCalledWith("send_system_notification", expect.objectContaining({ body: expect.stringContaining("Error") }));
+  });
+  it("keeps meetings guarded in browser previews and cleans the timer on unmount", async () => {
+    vi.mocked(isTauri).mockReturnValue(false); render(); await settled();
+    expect(invoke).not.toHaveBeenCalled();
+    hooks.slots.forEach((slot) => slot?.cleanup?.()); hooks.slots = []; hooks.pending = [];
+    vi.mocked(isTauri).mockReturnValue(true); render(); await settled();
+    hooks.slots.forEach((slot) => slot?.cleanup?.()); hooks.slots = []; hooks.pending = [];
+    const count = vi.mocked(invoke).mock.calls.length; vi.advanceTimersByTime(15000); await Promise.resolve();
+    expect(invoke).toHaveBeenCalledTimes(count);
+  });
+  function monitor(name: string, width = 2560) {
+    return { name, size: { width, height: 1440 }, position: { x: 0, y: 0 }, workArea: { position: { x: 0, y: 0 }, size: { width, height: 1440 } }, scaleFactor: 1 } as NonNullable<Awaited<ReturnType<typeof currentMonitor>>>;
+  }
+  it("restores destination scale and dock only after changing monitors and remembers both displays", async () => {
+    const first = monitor("Internal"), second = monitor("External", 3840);
+    saveMonitorLayout(getMonitorKey(second), { scale: 0.75, dock: "left" });
+    vi.mocked(currentMonitor).mockResolvedValue(first);
+    let tree = openSettings(); tree = await settled();
+    settings(tree).onScale(1.3); settings(tree).onDock("bottom"); tree = render();
+    expect(readMonitorLayout(getMonitorKey(first))).toEqual({ scale: 1.3, dock: "bottom" });
+    vi.mocked(currentMonitor).mockResolvedValue(second); emit("tauri://scale-change", null); tree = await settled(); render();
+    expect(settings(tree).scale).toBe(0.75); expect(settings(tree).dock).toBe("left");
+    expect(readMonitorLayout(getMonitorKey(second))).toEqual({ scale: 0.75, dock: "left" });
+    settings(tree).onScale(0.55); tree = render();
+    vi.mocked(currentMonitor).mockResolvedValue(first); emit("tauri://scale-change", null); tree = await settled();
+    expect(settings(tree).scale).toBe(1.3); expect(settings(tree).dock).toBe("bottom");
+    expect(readMonitorLayout(getMonitorKey(second))).toEqual({ scale: 0.55, dock: "left" });
+  });
+  it("does not restore stale monitor preferences on first discovery or overwrite them with pre-restore state", async () => {
+    const first = monitor("Internal"), second = monitor("External");
+    saveMonitorLayout(getMonitorKey(first), { scale: 0.5, dock: "top" }); saveMonitorLayout(getMonitorKey(second), { scale: 0.9, dock: "right" });
+    vi.mocked(currentMonitor).mockResolvedValue(first);
+    let tree = openSettings(); tree = await settled();
+    expect(settings(tree).scale).toBe(1); expect(settings(tree).dock).toBe("free");
+    vi.mocked(currentMonitor).mockResolvedValue(second); emit("tauri://scale-change", null); await settled(); tree = render();
+    expect(readMonitorLayout(getMonitorKey(second))).toEqual({ scale: 0.9, dock: "right" });
+    expect(settings(tree).scale).toBe(0.9); expect(settings(tree).dock).toBe("right");
+  });
+  it("discards outdated monitor responses", async () => {
+    const first = monitor("Internal"), second = monitor("External");
+    vi.mocked(currentMonitor).mockResolvedValue(first); openSettings(); await settled();
+    saveMonitorLayout(getMonitorKey(second), { scale: 0.7, dock: "right" });
+    let finish!: (value: any) => void;
+    vi.mocked(currentMonitor).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; })); emit("tauri://scale-change", null);
+    vi.mocked(currentMonitor).mockResolvedValue(second); emit("tauri://scale-change", null); await settled();
+    finish(first); const tree = await settled(); expect(settings(tree).scale).toBe(0.7); expect(settings(tree).dock).toBe("right");
+  });
+  it("prioritizes an already stalled session warning over initial periodic banter", () => {
+    hooks.sessions = [{ ...createCat("busy", "codex", "coding").session, updatedAt: Date.now() - 180000 }];
+    render(); const tree = render();
+    expect(stage(tree).reactions.busy.text).toBe("No output for 3m—might be stuck?");
+  });
+  it("updates stalled sessions on a lightweight tick and warns once per episode", async () => {
+    const now = Date.now(); hooks.sessions = [{ ...createCat("busy", "codex", "coding").session, updatedAt: now - 179000 }];
+    let tree = render(); await settled();
+    expect(stage(tree).reactions.busy?.text).not.toBe("No output for 3m—might be stuck?");
+    vi.advanceTimersByTime(15000); tree = render(); tree = render();
+    expect(stage(tree).nowMs).toBe(now + 15000); expect(stage(tree).reactions.busy.text).toBe("No output for 3m—might be stuck?");
+    vi.advanceTimersByTime(15000); render(); tree = render(); expect(stage(tree).reactions.busy?.text).not.toBe("No output for 3m—might be stuck?");
+    hooks.sessions = [{ ...hooks.sessions[0], updatedAt: Date.now() }]; render();
+    vi.advanceTimersByTime(180000); render(); tree = render();
+    expect(stage(tree).reactions.busy.text).toBe("No output for 3m—might be stuck?");
+  });
+  it("dismisses stall banter when disabled while retaining explicit pet reactions", () => {
+    hooks.sessions = [{ ...createCat("busy", "codex", "coding").session, updatedAt: Date.now() - 180000 }];
+    let tree = openSettings(); tree = render(); expect(stage(tree).reactions.busy.text).toContain("might be stuck");
+    settings(tree).onBanter(); render(); tree = render(); expect(stage(tree).reactions).toEqual({});
+    stage(tree).onPet(hooks.sessions[0]); tree = render(); expect(stage(tree).reactions.busy.pet).toBe(true);
+  });
+  it("remembers budgets across settings and the report, even when banter and quota HUD are disabled", async () => {
+    stored.set("bosscat.banter", "false"); stored.set("bosscat.quotaHud", "false"); hooks.sessions = [createCat("busy", "codex", "coding").session];
+    let tree = openSettings(); settings(tree).onDailyBudget(5); render(); tree = await settled();
+    expect(stored.get("bosscat.dailyBudgetUsd")).toBe("5"); expect(stage(tree).overBudgetId).toBe("busy");
+    tree = openReport(tree); expect(tree.props.children[2].props.dailyBudgetUsd).toBe(5);
+    tree.props.children[2].props.onDailyBudget(25); tree = render(); expect(stored.get("bosscat.dailyBudgetUsd")).toBe("25"); expect(stage(tree).overBudgetId).toBeUndefined();
+  });
+  it("focuses the native urgent session from settings", async () => {
+    const tree = openSettings(); settings(tree).onFocusUrgent(); await settled(); expect(invoke).toHaveBeenCalledWith("focus_urgent_session");
+  });
+});
+
+describe("one-click native updates", () => {
+  const release = { currentVersion: "0.7.0", latestVersion: "0.8.0", hasUpdate: true, releaseUrl: "https://example.com/release", buildId: "old", canAutoInstall: true };
+  async function settled() { for (let i = 0; i < 6; i++) await Promise.resolve(); return render(); }
+  const badge = (tree: ReturnType<typeof App>) => tree.props.children[0].props.children.find((node: any) => node?.props?.className?.startsWith("desktop-update-button"));
+  function backend(install: () => Promise<any>, canAutoInstall = true) {
+    vi.mocked(invoke).mockImplementation(async (command) => {
+      if (command === "check_app_update") return { ...release, canAutoInstall };
+      if (command === "install_app_update") return install();
+      return command === "get_detected_agents" ? [] : false;
+    });
+  }
+  it.each(["desktop", "settings"])("installs from %s, locks duplicate clicks, and displays every progress stage", async (entry) => {
+    let finish!: (value: string) => void; const install = vi.fn(() => new Promise<string>((resolve) => { finish = resolve; })); backend(install);
+    render(); let tree = await settled();
+    if (entry === "desktop") badge(tree).props.onClick(); else { tree = openSettings(); settings(tree).onOpenUpdate(); }
+    tree = render(); expect(badge(tree).props.disabled).toBe(true); expect(badge(tree).props.children).toBe("Downloading…");
+    if (!tree.props.children[1]) tree = openSettings(); settings(tree).onOpenUpdate(); expect(install).toHaveBeenCalledOnce(); expect(settings(tree).installingUpdate).toBe(true);
+    for (const [stageName, label] of [["downloading", "Downloading…"], ["verifying", "Verifying SHA-256…"], ["installing", "Installing…"], ["restarting", "Restarting…"]]) {
+      emit("update-progress", { stage: stageName, message: "backend message" }); tree = render();
+      expect(settings(tree).updateProgress.stage).toBe(stageName); expect(badge(tree).props.children).toBe(label); expect(tree.props.children[3].props.children).toBe(label);
+    }
+    finish("restarting"); tree = await settled(); expect(settings(tree).installingUpdate).toBe(false); expect(badge(tree).props.disabled).toBe(false);
+    expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === "open_update_url")).toHaveLength(0);
+  });
+  it("reports install failures, releases the guard, and retains an explicit release-page fallback", async () => {
+    backend(async () => { throw Error("checksum mismatch"); }); render(); await settled();
+    let tree = openSettings(); settings(tree).onOpenUpdate(); tree = await settled();
+    expect(tree.props.children[3].props.children).toContain("checksum mismatch"); expect(tree.props.children[3].props.children).toContain("open the release page");
+    expect(settings(tree).installingUpdate).toBe(false); expect(settings(tree).updateProgress).toBeNull();
+    settings(tree).onReleasePage(); await settled(); expect(invoke).toHaveBeenCalledWith("open_update_url", { url: release.releaseUrl });
+  });
+  it("uses browser release fallback when automatic installation is unavailable and ignores idle progress", async () => {
+    const install = vi.fn(); backend(install, false); render(); let tree = await settled();
+    emit("update-progress", { stage: "installing", message: "stale" }); tree = render(); expect(badge(tree).props.children).toBe("↑ v0.8.0");
+    badge(tree).props.onClick(); await settled(); expect(install).not.toHaveBeenCalled(); expect(invoke).toHaveBeenCalledWith("open_update_url", { url: release.releaseUrl });
   });
 });
