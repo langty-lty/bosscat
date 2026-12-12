@@ -9,6 +9,7 @@ import { dockAlertRect, drawDocked, drawCustomCharacterDocked } from "./drawDock
 import { clearModelSpriteCache, modelSpriteUrl, setModelSpriteForTest } from "./modelSprites";
 import { SKIN_IDS } from "./skins";
 
+const gradientStop = () => {};
 function recordingContext() {
   type Matrix = [number, number, number, number, number, number];
   let matrix: Matrix = [1, 0, 0, 1, 0, 0];
@@ -17,6 +18,8 @@ function recordingContext() {
   let path = { x: 0, y: 0, width: 0, height: 0, matrix, clipped };
   const fills: (typeof path & { color: string })[] = [];
   const strokes: { color: string; width: number }[] = [];
+  const palms: { rx: number; y: number; color: string }[] = [];
+  let curves: number[][] = [];
   const ellipses: { x: number; y: number; rx: number; ry: number; color: string }[] = [];
   let oval: { x: number; y: number; rx: number; ry: number } | undefined;
   const texts: { value: string; x: number; y: number; maxWidth?: number; matrix: Matrix }[] = [];
@@ -33,10 +36,14 @@ function recordingContext() {
       const [a, b, c, d, e, f] = matrix; const cos = Math.cos(angle); const sin = Math.sin(angle);
       matrix = [a * cos + c * sin, b * cos + d * sin, c * cos - a * sin, d * cos - b * sin, e, f];
     };
-    if (key === "beginPath") return () => { oval = undefined; };
+    if (key === "beginPath") return () => { oval = undefined; curves = []; };
+    if (key === "bezierCurveTo") return (...args: number[]) => curves.push(args);
     if (key === "ellipse") return (x: number, y: number, rx: number, ry: number) => { oval = { x, y, rx, ry }; };
     if (key === "roundRect") return (x: number, y: number, width: number, height: number) => { path = { x, y, width, height, matrix: [...matrix], clipped }; };
     if (key === "fill") return () => {
+      if (curves.length === 4 && typeof props.fillStyle === "string") {
+        palms.push({ rx: curves[1][4] - curves[0][4], y: curves[0][5], color: props.fillStyle });
+      }
       fills.push({ ...path, color: props.fillStyle });
       if (oval) ellipses.push({ ...oval, color: props.fillStyle });
     };
@@ -44,10 +51,10 @@ function recordingContext() {
     if (key === "clip") return () => { clipped = true; };
     if (key === "drawImage") return (...args: any[]) => images.push({ args, smoothing: target.imageSmoothingEnabled, matrix: [...matrix] });
     if (key === "fillText") return (value: string, x: number, y: number, maxWidth?: number) => texts.push({ value, x, y, maxWidth, matrix: [...matrix] });
-    if (key === "createLinearGradient" || key === "createRadialGradient") return () => ({ addColorStop() {} });
+    if (key === "createLinearGradient" || key === "createRadialGradient") return (...args: number[]) => ({ args, addColorStop: gradientStop });
     return () => {};
   } }) as CanvasRenderingContext2D;
-  return { ctx, fills, strokes, texts, scales, images, ellipses };
+  return { ctx, fills, strokes, texts, scales, images, ellipses, palms };
 }
 
 beforeEach(() => vi.stubGlobal("Path2D", class { constructor(path: string) { expect(path).not.toMatch(/NaN|undefined|Infinity/); } }));
@@ -59,7 +66,7 @@ describe("all-character edge poses", () => {
     const skin = getCharacterSkin(character, "tuxedo");
     const frame = recordingContext();
     drawDocked(frame.ctx, dock, session, skin, 2.4, { particles: [], state: "coding", enteredAt: 0, lastSpawn: 0 }, false, "en", character);
-    expect(frame.ellipses.filter((ellipse) => ellipse.x === 0 && ellipse.y === 5 && ellipse.rx === 9.5 && ellipse.ry === 7 && ellipse.color === skin.muzzle)).toHaveLength(2);
+    expect(frame.palms.filter((ellipse) => ellipse.y > 75 && ellipse.rx === 9.5 && ellipse.color === skin.muzzle)).toHaveLength(2);
     expect(frame.fills.filter((fill) => fill.x === -12 && fill.y === -12 && fill.width === 24 && fill.height === 12 && fill.color === "#fffaf3")).toHaveLength(0);
     expect(frame.ellipses.filter((ellipse) => ellipse.rx === 3 && ellipse.ry === 3 && ellipse.color === "#fffaf3")).toHaveLength(0);
   });
@@ -69,22 +76,20 @@ describe("all-character edge poses", () => {
       const skin = getCharacterSkin(character, palette);
       const frame = recordingContext();
       drawDocked(frame.ctx, dock, session, skin, 2.4, { particles: [], state: "coding", enteredAt: 0, lastSpawn: 0 }, false, "en", character);
-      const paws = frame.ellipses.filter((ellipse) => ellipse.x === 0 && ellipse.y === 5 && ellipse.rx === 12 && ellipse.ry === 9);
+      const paws = frame.palms.filter((ellipse) => ellipse.y > 75 && ellipse.rx === 12 && typeof ellipse.color === "string");
       expect(paws).toHaveLength(2);
       expect(paws.map((paw) => paw.color)).toEqual(Array(2).fill(character === "doubao" ? "#fff6ea" : skin.fur));
       expect(paws.every((paw) => paw.color !== "#65503c")).toBe(true);
     }
   });
   it.each(MILK_FAMILY_CHARACTER_IDS.flatMap((character) => (["top", "left", "right"] as const).map((dock) => ({ character, dock }))))("gives $character smooth dough paws without claw lines when docked $dock", ({ character, dock }) => {
-    const paths: string[] = [];
-    vi.stubGlobal("Path2D", class { constructor(path: string) { paths.push(path); } });
-    const { ctx } = recordingContext();
-    const ellipse = vi.fn(); ctx.ellipse = ellipse;
+    const { ctx, ellipses, palms } = recordingContext();
     const { session } = createCat("dough", "codex", "coding", 0.8, character);
-    drawDocked(ctx, dock, session, getCharacterSkin(character, "tuxedo"), 2.4, { particles: [], state: "coding", enteredAt: 0, lastSpawn: 0 }, false, "en", character);
-    expect(ellipse.mock.calls.filter(([x, y, rx, ry]) => x === 0 && y === 5 && rx === 11.5 && ry === 8)).toHaveLength(2);
-    expect(ellipse.mock.calls.filter(([x, y, rx, ry]) => x === -3.5 && y === 3 && rx === 3.8 && ry === 1.8)).toHaveLength(2);
-    expect(paths).not.toContain("M-4 5 L-4 10 M3 5 L3 10");
+    const skin = getCharacterSkin(character, "tuxedo");
+    drawDocked(ctx, dock, session, skin, 2.4, { particles: [], state: "coding", enteredAt: 0, lastSpawn: 0 }, false, "en", character);
+    const count = character === "sigma-nai" || character === "xiao-nai-wa" ? 0 : 2;
+    expect(palms.filter(e => e.rx === 11.5 && e.color === skin.fur)).toHaveLength(count);
+    expect(ellipses.filter(e => e.rx === 3.8 && e.ry === 1.8 && e.color === skin.muzzle)).toHaveLength(count);
   });
   it.each(DOCK_MODES)("mirrors %s only when the pose can keep facing inward", (dock) => {
     const normal = recordingContext(), flipped = recordingContext();
@@ -294,4 +299,23 @@ it.each(MODEL_STYLE_IDS.flatMap((style) => DOCK_MODES.map((dock) => ({ style, do
   }
   expect(frame.fills.some((fill) => fill.color === "#ffc46b")).toBe(true);
   expect(frame.texts.some(({ value }) => value === "Needs your approval!")).toBe(true);
+});
+
+it.each(MODEL_STYLE_IDS)("shares %s hand rendering on compact keyboards", (style) => {
+  for (const character of ["overtime-cat", "glm-girl", "sigma-nai", "xiao-nai-wa", "custom:portrait"] as const) {
+    const frame = recordingContext();
+    const { session } = createCat("edge", "codex", "idle", 0, character);
+    const blocks = vi.fn();
+    frame.ctx.fillRect = blocks;
+    drawDocked(frame.ctx, "top", session, getCharacterSkin(character, "tuxedo"), 0,
+      { particles: [], state: "idle", enteredAt: 0, lastSpawn: 0 }, false, "en", character, 0, undefined, false, undefined, "retro-cream", false, style);
+    const count = character === "glm-girl" ? 2 : character === "overtime-cat" ? (style === "gacha-chibi" ? 1 : 2) : 0;
+    if (style === "hd-pixel") expect(blocks.mock.calls.filter(([, y, w, h]) => y === 104 && w === (character === "glm-girl" ? 16 : 20) && h === 2)).toHaveLength(count);
+    else if (style === "live2d-cel") {
+      expect(frame.strokes.filter(s => s.color === "#ffffff" && s.width === 2.8)).toHaveLength(0);
+      expect(frame.strokes.filter(s => s.color === "#1c2336" && s.width === 1.45)).toHaveLength(character === "glm-girl" ? 2 * count : count);
+    }
+    else if (style === "figurine-3d") expect(frame.ellipses.filter(e => e.color === "#090e1c45")).toHaveLength(count);
+    else expect(frame.palms.filter(e => e.y === 103 && [9.5, 12].includes(e.rx) && typeof e.color === "string")).toHaveLength(count);
+  }
 });

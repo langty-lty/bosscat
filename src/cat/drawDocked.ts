@@ -1,13 +1,11 @@
 import { drawDeskOrnaments, drawSideDeskOrnaments, type DeskDecorState } from "./deskDecor";
 import type { AgentSession, CharacterId, DockMode, ModelStyleId } from "../types/agent";
-import { isMilkFamilyCharacter } from "../types/agent";
+import { drawCharacterHand, visibleHandSides } from "./characterHands";
 import { waitingText, type Language } from "../i18n";
 import type { CatSkin } from "./skins";
 import { getProviderTheme } from "./skins";
 import { ALERT_RECT, drawCat, drawBanterBubble, drawPetHearts, uprightCanvasText, type CatAnimation } from "./drawCat";
 import { canvasShapes } from "./canvasShapes";
-import { isAnimeGirl } from "./animeGirls";
-import { isCustomCharacterId } from "./customCharacters";
 import { drawMechanicalKeyboard, getDeskTheme, type DeskThemeId } from "./deskThemes";
 
 export function dockAlertRect(dock: DockMode) {
@@ -70,27 +68,11 @@ export function drawDocked(ctx: CanvasRenderingContext2D, dock: DockMode, sessio
       label(state === "tool" ? "⌕" : "✦", 83 + i * 22, inward(119 + travel), accent, 7 + i % 3);
     }
   }
-  for (const hand of [-1, 1]) {
-    if (isCustomCharacterId(character)) continue;
+  for (const hand of visibleHandSides(character, modelStyle)) {
     const tap = typing ? Math.sin(t * 39 + hand * 2) * 3 : Math.sin(t * 2);
     const x = 128 + hand * (side ? 64 : 30);
-    const y = (side ? 79 : 98) + tap;
-    ctx.save(); ctx.translate(x, y); ctx.rotate(hand * 0.14);
-    if (character === "lobster") {
-      shape("M0 12 C-18 12 -19 -6 -9 -18 L-3 -20 L-2 -3 L4 -19 Q17 -10 15 2 Q13 13 0 12 Z", skin.fur, "#9e2f1e");
-      curve("M-10 1 Q-4 10 6 7", "#ffd0af", 1.5);
-    } else if (isMilkFamilyCharacter(character)) {
-      oval(0, 5, 11.5, 8, skin.fur);
-      ctx.strokeStyle = "#6b5322"; ctx.lineWidth = 1.5; ctx.stroke();
-      oval(-3.5, 3, 3.8, 1.8, skin.muzzle);
-    } else {
-      const human = character === "whale" || isAnimeGirl(character);
-      const paw = character === "doubao" ? "#fff6ea" : human ? skin.muzzle : skin.fur;
-      oval(0, 5, human ? 9.5 : 12, human ? 7 : 9, paw);
-      curve("M-4 5 L-4 10 M3 5 L3 10", human ? "#ce9caa" : skin.shade, 1);
-      if (!human) oval(0, 8, 5, 2.5, skin.muzzle);
-    }
-    ctx.restore();
+    const y = (side ? 84 : 103) + tap;
+    drawCharacterHand(ctx, character, skin, modelStyle, theme.id === "cyber-neon" ? accent : theme.laptop.emblem, hand, { x, y }, true);
   }
   if (state === "waiting") {
     ctx.save(); ctx.translate(side ? (dock === "right" ? 58 : 172) : 195, side ? 30 : 84); ctx.rotate(Math.sin(t * 9) * 0.12);

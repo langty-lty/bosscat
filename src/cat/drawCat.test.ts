@@ -1,7 +1,7 @@
 import * as deskDecor from "./deskDecor";
 import * as deskThemes from "./deskThemes";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CAT_WIDTH, drawCat, updateParticles, type CatAnimation } from "./drawCat";
+import { CAT_WIDTH, drawCat, portraitAnchorY, updateParticles, type CatAnimation } from "./drawCat";
 import { getSkin, SKIN_IDS } from "./skins";
 import { createCat } from "../demo/scenarios";
 import type { Language } from "../i18n";
@@ -161,7 +161,7 @@ describe("canvas speech localization", () => {
   });
   it.each([["zh-CN", undefined, "老板，等你拍板！"], ["en", undefined, "Needs your approval!"], ["zh-CN", "Your input is needed", "老板，等你拍板！"], ["zh-CN", "Custom approval text", "Custom approval text"]] as const)("paints %s waiting copy", (language, message, expected) => {
     const fillText = vi.fn();
-    const context = new Proxy({}, { get: (_, key) => key === "fillText" ? fillText : key === "createRadialGradient" ? () => ({ addColorStop: vi.fn() }) : vi.fn() }) as CanvasRenderingContext2D;
+    const context = new Proxy({}, { get: (_, key) => key === "fillText" ? fillText : key === "createRadialGradient" || key === "createLinearGradient" ? () => ({ addColorStop: vi.fn() }) : vi.fn() }) as CanvasRenderingContext2D;
     const { session } = createCat("waiting", "codex", "waiting");
     session.waitingMessage = message;
     drawCat(context, session, getSkin("tuxedo"), 0, { particles: [], state: "waiting", enteredAt: 0, lastSpawn: 0 }, true, language as Language);
@@ -239,10 +239,11 @@ describe("crafted workstation integration", () => {
       const frame = flipContext();
       drawCat(frame.ctx, session, getCharacterSkin(character, "tuxedo"), time, { particles: [], state, enteredAt: 0, lastSpawn: 0 }, false, "en", character, false, 0, undefined, false, undefined, theme.id);
       const impacts = frame.strokes.filter((stroke) => stroke.oval && stroke.color === `${theme.laptop.emblem}88`);
+      if (state === "tool" && side === 1) { expect(impacts).toHaveLength(0); continue; }
       expect(impacts).toHaveLength(1);
       const impact = impacts[0];
-      const x = side === -1 ? 122 + Math.sin(time * 7) * 8 : 166 + Math.cos(time * 9) * 8;
-      expect(impact.oval).toEqual({ x, y: 197, rx: 9, ry: 3.5 });
+      const x = state === "tool" ? 109 : side === -1 ? 109 + Math.sin(time * 7) * 4.2 : 139 + Math.cos(time * 9) * 4.2;
+      expect(impact.oval).toEqual({ x, y: 202, rx: 13, ry: 3.5 });
       expect(impact.matrix).toEqual([1, 0, 0, 1, 0, 0]);
       expect(impact.width).toBe(1);
       const keycaps = frame.rects.filter((rect) => rect.color === theme.keyboard.keyShade);
@@ -277,7 +278,7 @@ describe("crafted workstation integration", () => {
       expect(frame.mouse).toMatchObject({ x: frames[0].mouse!.x, y: frames[0].mouse!.y, matrix: frames[0].mouse!.matrix });
     }
   });
-  it.each(CHARACTER_IDS)("keeps %s painted arms free of extra sleeves, hands, cuffs and smear balls in every state", (character) => {
+  it.each(CHARACTER_IDS)("keeps %s free of chest sticks and renders only the missing hands in every state", (character) => {
     setModelSpriteForTest(modelSpriteUrl("gacha-chibi", character), { complete: true, naturalWidth: 576, naturalHeight: 544 } as HTMLImageElement);
     for (const state of AGENT_STATES) {
       const { session } = createCat("painted-arms", "codex", state, 0.8, character);
@@ -285,7 +286,10 @@ describe("crafted workstation integration", () => {
       drawCat(frame.ctx, session, getCharacterSkin(character, "tuxedo"), 0.35, { particles: [], state, enteredAt: 0, lastSpawn: 0 }, false, "en", character);
       expect(frame.images.length).toBeGreaterThan(0);
       expect(frame.strokes.filter((stroke) => stroke.width >= 9 && stroke.points.length === 2 && [121, 171].includes(stroke.points[0][0]))).toHaveLength(0);
-      expect(frame.ellipses.filter((ellipse) => [[12, 8.5], [11.5, 8], [9.5, 7.5], [13, 8]].some(([rx, ry]) => ellipse.rx === rx && ellipse.ry === ry))).toHaveLength(0);
+      const palms = frame.strokes.filter(s => s.width === 1.2 && s.points[0]?.[1] === 179);
+      const count = character === "sigma-nai" || character === "xiao-nai-wa" ? 0 : character === "overtime-cat" ? 1 : 2;
+      expect(palms).toHaveLength(Math.max(0, count - 1));
+      expect(frame.strokes.filter(s => s.width === 1.2 && s.points[0]?.[1] === 179.8)).toHaveLength(Math.min(1, count));
       expect(frame.rects.filter((rect) => rect.width === 18 && rect.height === 7 && rect.color === "#fffaf3")).toHaveLength(0);
       expect(frame.stack).toHaveLength(0);
     }
@@ -436,13 +440,15 @@ describe("four-style Retina portraits", () => {
         }
       }
       const bottom = frames[0].images[11], laterBottom = frames[1].images[11];
-      expect(bottom.matrix).toEqual([1, 0, 0, 1, 146, 204]);
+      const anchor = new Map([["milk-dragon", 214], ["nai-cha", 211], ["qwen-girl", 209], ["doubao", 207]]).get(character) ?? 204;
+      expect(portraitAnchorY(character)).toBe(anchor);
+      expect(bottom.matrix).toEqual([1, 0, 0, 1, 146, anchor]);
       expect(bottom.args).toEqual(laterBottom.args);
       const [, , , , , dx, dy, width, height] = bottom.args;
       expect(dx + width / 2).toBe(0);
       expect(dy + height).toBeCloseTo(0);
       expect(bottom.matrix[5] + dy).toBeGreaterThan(180);
-      expect(bottom.matrix[5] + dy + height).toBeCloseTo(204);
+      expect(bottom.matrix[5] + dy + height).toBeCloseTo(anchor);
       expect(bottom.clip).toEqual({ x: 0, y: 0, width: CAT_WIDTH, height: 182 });
       expect(frames[0].images[0].args).not.toEqual(frames[1].images[0].args);
       expect(frames[0].stack).toHaveLength(0);
@@ -509,7 +515,7 @@ describe("four-style Retina portraits", () => {
       if (state === "idle") {
         expect(drawn.matrix.slice(0, 4)).toEqual([-1, -0, 0, 1]);
         expect(drawn.matrix[4]).toBe(154);
-        expect(drawn.matrix[5]).toBe(204);
+        expect(drawn.matrix[5]).toBe(portraitAnchorY(character));
       }
       expect(frame.stack).toHaveLength(0);
       for (const { matrix } of frame.texts) expect(matrix[0] * matrix[3] - matrix[1] * matrix[2]).toBeGreaterThan(0);
@@ -590,4 +596,26 @@ describe("four-style Retina portraits", () => {
     drawCat(frame.ctx, session, getCharacterSkin("whale", "tuxedo"), 2, { particles: [], state: "thinking", enteredAt: 0, lastSpawn: 0 }, false, "en", "whale");
     expect(frame.texts.some(({ value }) => value === "⚙")).toBe(true);
   });
+});
+
+it.each(AGENT_STATES)("layers both GLM hands under their cuffs and masks the laptop during %s", (state) => {
+  const { session } = createCat("glm", "codex", state, 1, "glm-girl");
+  const frame = flipContext(), theme = deskThemes.getDeskTheme("retro-cream");
+  drawCat(frame.ctx, session, getCharacterSkin("glm-girl", "tuxedo"), Math.PI / 10.8,
+    { particles: [], state, enteredAt: 0, lastSpawn: 0 }, false, "en", "glm-girl", false, 0, undefined, false, undefined, theme.id, false, "live2d-cel");
+  const hands = frame.fills.filter(e => e.color === "#ffe9df");
+  const cuffs = frame.strokes.filter(s => s.color === "#e7e9f3" && s.width === 1.6);
+  expect(cuffs).toHaveLength(2);
+  expect(frame.strokes.some(s => s.color === "#ffffff" && s.width === 2.8)).toBe(false);
+  expect(frame.strokes.filter(s => s.color === "#1c2336" && s.width === 1.45)).toHaveLength(4);
+  expect(hands).toHaveLength(2);
+  for (const hand of hands) {
+    for (const color of [theme.laptop.face, theme.mouse.shell, theme.keyboard.keyShade]) {
+      expect(hand.order).toBeGreaterThan(frame.rects.find(r => r.color === color)!.order);
+    }
+    expect(cuffs[hands.indexOf(hand)].order).toBeGreaterThan(hand.order);
+  }
+  const rightX = cuffs[1].points[0][0] + 4.6;
+  expect(rightX > 215).toBe(state === "tool" || state === "waiting");
+  if (state === "tool") expect(rightX).toBeCloseTo(frame.rects.find(r => r.color === theme.mouse.shell)!.x + 4.8);
 });

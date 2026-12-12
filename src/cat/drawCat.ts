@@ -1,3 +1,4 @@
+import { deskHandPose, drawCharacterHand, visibleHandSides } from "./characterHands";
 import { drawDeskOrnaments, type DeskDecorState } from "./deskDecor";
 import { translations, waitingText, type Language } from "../i18n";
 import type { AgentSession, CharacterId, ModelStyleId } from "../types/agent";
@@ -7,6 +8,16 @@ import { getProviderTheme } from "./skins";
 import { drawCustomCharacterBody, isCustomCharacterId } from "./customCharacters";
 import { getLoadedModelSprite, paletteFilterForSkin } from "./modelSprites";
 import { drawLaptopEmblem, drawMechanicalKeyboard, getDeskTheme, type DeskThemeId } from "./deskThemes";
+
+export function portraitAnchorY(character: CharacterId): number {
+  switch (character) {
+    case "milk-dragon": return 214;
+    case "nai-cha": return 211;
+    case "qwen-girl": return 209;
+    case "doubao": return 207;
+    default: return 204;
+  }
+}
 
 export const CAT_WIDTH = 300;
 export const CAT_HEIGHT = 280;
@@ -176,7 +187,7 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
     // Tuck the artwork's waist cut deep behind the desk, clipping any low side tips.
     ctx.save(); ctx.beginPath(); ctx.roundRect(0, 0, CAT_WIDTH, 182, 0); ctx.clip();
     const articulated = image && t > 0 && (state !== "idle" || petted);
-    ctx.translate(146, 204);
+    ctx.translate(146, portraitAnchorY(character));
     if (image) {
       const scale = Math.min(190 / image.naturalWidth, 184 / image.naturalHeight);
       const drawW = Math.round(image.naturalWidth * scale), drawH = Math.round(image.naturalHeight * scale);
@@ -266,20 +277,22 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
   // Light from the screen grazes the back edge of the pad, below the laptop itself.
   glow(174, 185, 43, 8, `${workstationAccent}22`);
   drawMechanicalKeyboard(ctx, theme, state, t, { gold: decor?.goldKeyboard, intensity });
-  // The portraits already have painted arms; show keystrokes on the physical caps.
-  if (typing || state === "tool") for (const side of [-1, 1]) {
+  const mouseX = 218.5 + (state === "tool" ? Math.sin(phase * 0.5) * 1.5 : 0);
+  const poseFor = (side: -1 | 1) => deskHandPose(side, state, t, phase, intensity, bounce, mouseX);
+  // Keep impact light on the keys, beneath the fingers.
+  if (typing || state === "tool") for (const side of [-1, 1] as const) {
+    if (state === "tool" && side === 1) continue;
     const strike = Math.sin(phase + (side === 1 ? Math.PI : 0));
     if (strike <= 0.2) continue;
-    const x = side === -1 ? 122 + Math.sin(t * 7) * 8 : 166 + Math.cos(t * 9) * 8;
+    const { x } = poseFor(side);
     ctx.save(); ctx.shadowColor = workstationAccent; ctx.shadowBlur = 2;
-    ctx.beginPath(); ctx.ellipse(x, 197, 5 + strike * 4, 2 + strike * 1.5, 0, 0, Math.PI * 2);
+    ctx.beginPath(); ctx.ellipse(x, 202, 9 + strike * 4, 2 + strike * 1.5, 0, 0, Math.PI * 2);
     ctx.strokeStyle = `${workstationAccent}88`; ctx.lineWidth = 1; ctx.stroke();
     ellipse(x + 1, 193 - strike * 2, 1, 1, workstationAccent);
     ctx.restore();
   }
 
   // A compact mouse clears the keyboard (x <= 211), charms, stacked cups and girl props.
-  const mouseX = 218.5 + (state === "tool" ? Math.sin(phase * 0.5) * 1.5 : 0);
   const mouseY = 208.5;
   ellipse(mouseX, mouseY + 4.5, 5.5, 1.8, "#10182735");
   rect(mouseX - 5, mouseY - 5.5, 10, 12, 4.5, theme.mouse.shade);
@@ -309,6 +322,10 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
     line([[0, 0], [0, -48]], "#ffe4e9", 2.6);
     shape([[1, -48], [33, -43], [27, -33], [33, -23], [1, -28]], "#ff657e");
     text("!", 16, -35, "#fff6f8", 15); ctx.restore();
+  }
+
+  for (const side of visibleHandSides(character, modelStyle)) {
+    drawCharacterHand(ctx, character, skin, modelStyle, workstationAccent, side, poseFor(side));
   }
 
   // Coffee always steams from its fixed place on the desktop, including victories.
