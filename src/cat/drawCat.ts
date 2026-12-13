@@ -1,4 +1,4 @@
-import { armStrokePhase, computePortraitRig, drawArticulatedPortraitMesh } from "./portraitMesh";
+import { armStrokePhase, computePortraitRig, drawArticulatedPortraitMesh, keyTravel } from "./portraitMesh";
 import { deskHandPose, drawCharacterHand, hasRoundPaws, visibleHandSides } from "./characterHands";
 import { drawDeskOrnaments, type DeskDecorState } from "./deskDecor";
 import { translations, waitingText, type Language } from "../i18n";
@@ -209,39 +209,39 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
 
   // The same live front-facing workstation seats every character.
   // Tapered supports, inset shadows, and replaceable foot caps behind the thick apron.
-  shape([[48, 216], [61, 217], [52, 256], [44, 256]], theme.desk.leg);
-  shape([[54, 220], [59, 220], [51, 254], [48, 254]], theme.desk.legShade);
-  shape([[238, 217], [251, 216], [257, 256], [249, 256]], theme.desk.leg);
-  shape([[240, 221], [245, 220], [252, 254], [249, 254]], theme.desk.legShade);
-  rect(43.5, 253, 9, 5, 1.5, theme.desk.foot); rect(248.5, 253, 9, 5, 1.5, theme.desk.foot);
+  shape([[48, 220], [61, 221], [52, 258], [44, 258]], theme.desk.leg);
+  shape([[54, 224], [59, 224], [51, 256], [48, 256]], theme.desk.legShade);
+  shape([[238, 221], [251, 220], [257, 258], [249, 258]], theme.desk.leg);
+  shape([[240, 225], [245, 224], [252, 256], [249, 256]], theme.desk.legShade);
+  rect(43.5, 255, 9, 5, 1.5, theme.desk.foot); rect(248.5, 255, 9, 5, 1.5, theme.desk.foot);
   // Rounded perspective corners keep the edge tactile without large blurred shadows.
-  ctx.beginPath(); ctx.moveTo(31, 212); ctx.lineTo(271, 212); ctx.lineTo(270, 223);
-  ctx.quadraticCurveTo(270, 228, 264, 228); ctx.lineTo(37, 228); ctx.quadraticCurveTo(31, 228, 31, 223); ctx.closePath();
+  ctx.beginPath(); ctx.moveTo(31, 216); ctx.lineTo(271, 216); ctx.lineTo(270, 227);
+  ctx.quadraticCurveTo(270, 232, 264, 232); ctx.lineTo(37, 232); ctx.quadraticCurveTo(31, 232, 31, 227); ctx.closePath();
   ctx.fillStyle = theme.desk.edge; ctx.fill();
   ctx.beginPath(); ctx.moveTo(56, 180); ctx.lineTo(243, 180); ctx.quadraticCurveTo(249, 180, 252, 185);
-  ctx.lineTo(270, 211); ctx.quadraticCurveTo(274, 217, 267, 217); ctx.lineTo(35, 217);
-  ctx.quadraticCurveTo(27, 217, 31, 211); ctx.lineTo(48, 185); ctx.quadraticCurveTo(51, 180, 56, 180); ctx.closePath();
+  ctx.lineTo(270, 215); ctx.quadraticCurveTo(274, 221, 267, 221); ctx.lineTo(35, 221);
+  ctx.quadraticCurveTo(27, 221, 31, 215); ctx.lineTo(48, 185); ctx.quadraticCurveTo(51, 180, 56, 180); ctx.closePath();
   ctx.fillStyle = deskSurface; ctx.fill(); ctx.strokeStyle = theme.desk.bevel; ctx.lineWidth = 1.5; ctx.stroke();
   line([[55, 181], [244, 181]], theme.desk.highlight, 0.8);
-  line([[36, 218], [266, 218]], theme.desk.bevel, 2);
-  line([[38, 222], [264, 222]], theme.desk.trim, 1.4);
-  line([[42, 225], [260, 225]], theme.desk.legShade, 0.6);
+  line([[36, 222], [266, 222]], theme.desk.bevel, 2);
+  line([[38, 226], [264, 226]], theme.desk.trim, 1.4);
+  line([[42, 229], [260, 229]], theme.desk.legShade, 0.6);
   if (theme.desk.grain) for (let i = 0; i < 4; i++) {
     ctx.beginPath(); ctx.moveTo(54 - i * 4, 187 + i * 7); ctx.bezierCurveTo(113, 184 + i * 7, 191, 192 + i * 6, 249 + i * 3, 188 + i * 7);
     ctx.strokeStyle = theme.desk.grain; ctx.lineWidth = 0.7; ctx.stroke();
   }
   // Stitched, low contrast deskpad: keyboard, laptop foot, and mouse share its footprint.
-  ctx.beginPath(); ctx.moveTo(87, 181); ctx.lineTo(218, 181); ctx.quadraticCurveTo(223, 181, 224, 186);
-  ctx.lineTo(232, 210); ctx.quadraticCurveTo(232, 215.5, 227, 215.5); ctx.lineTo(83, 215.5);
-  ctx.quadraticCurveTo(78, 215.5, 78, 210); ctx.lineTo(82, 186); ctx.quadraticCurveTo(83, 181, 87, 181); ctx.closePath();
+  ctx.beginPath(); ctx.moveTo(93, 181); ctx.lineTo(211, 181); ctx.quadraticCurveTo(216, 181, 217, 186);
+  ctx.lineTo(222, 214); ctx.quadraticCurveTo(222, 219.5, 217, 219.5); ctx.lineTo(89, 219.5);
+  ctx.quadraticCurveTo(84, 219.5, 84, 214); ctx.lineTo(88, 186); ctx.quadraticCurveTo(88, 181, 93, 181); ctx.closePath();
   ctx.fillStyle = theme.mat.fill; ctx.fill(); ctx.strokeStyle = theme.mat.edge; ctx.lineWidth = 1; ctx.stroke();
   ctx.save(); ctx.setLineDash([1, 2.3]); ctx.strokeStyle = theme.mat.stitch; ctx.lineWidth = 0.6;
-  ctx.beginPath(); ctx.moveTo(87, 183); ctx.lineTo(218, 183); ctx.lineTo(229, 213); ctx.lineTo(81, 213); ctx.closePath(); ctx.stroke(); ctx.restore();
-  glow(180, 184, 40, 9, `${workstationAccent}28`);
+  ctx.beginPath(); ctx.moveTo(91, 183); ctx.lineTo(214, 183); ctx.lineTo(219, 217); ctx.lineTo(87, 217); ctx.closePath(); ctx.stroke(); ctx.restore();
+  glow(146, 192, 42, 10, `${workstationAccent}28`);
   drawMechanicalKeyboard(ctx, theme, state, t, {
-    x: 84, y: 181.5, width: 122, height: 22, gold: decor?.goldKeyboard, intensity,
+    x: 94, y: 181, width: 104, height: 19.5, gold: decor?.goldKeyboard, intensity,
   });
-  const mouseX = 218.5 + (state === "tool" ? Math.sin(phase * 0.5) * 1.5 : 0);
+  const mouseX = 207 + (state === "tool" ? Math.sin(phase * 0.5) * 1.5 : 0);
   const hands = visibleHandSides(character, modelStyle).map(side => ({
     side, pose: deskHandPose(side, petted ? "done" : state, t, phase, intensity, bounce, mouseX, bodySwayX, hasRoundPaws(character)),
   }));
@@ -255,15 +255,15 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
     if (state === "tool" && side === 1) continue;
     const strike = Math.sin(phase + (side === 1 ? Math.PI : 0));
     if (strike <= 0.2) continue;
-    const x = side === -1 ? 119 + Math.sin(t * 4.6) * 4.5 : 150 + Math.cos(t * 5.3) * 4.5;
+    const x = side === -1 ? 120 + keyTravel(t, true) : 172 + keyTravel(t, false);
     ctx.save(); ctx.shadowColor = workstationAccent; ctx.shadowBlur = 2;
-    ctx.beginPath(); ctx.ellipse(x, 191, 9 + strike * 4, 2 + strike * 1.5, 0, 0, Math.PI * 2);
+    ctx.beginPath(); ctx.ellipse(x, 190, 9 + strike * 4, 2 + strike * 1.5, 0, 0, Math.PI * 2);
     ctx.strokeStyle = `${workstationAccent}88`; ctx.lineWidth = 1; ctx.stroke();
     ellipse(x + 1, 187 - strike * 2, 1, 1, workstationAccent);
     ctx.restore();
   }
 
-  const mouseY = 208.5;
+  const mouseY = 196.5;
   ellipse(mouseX, mouseY + 4.5, 5.5, 1.8, "#10182735");
   rect(mouseX - 5, mouseY - 5.5, 10, 12, 4.5, theme.mouse.shade);
   rect(mouseX - 4.8, mouseY - 6, 9.6, 10.5, 4.5, theme.mouse.shell, theme.mouse.rim);
@@ -273,17 +273,17 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
   for (let i = 0; i < 3; i++) line([[mouseX - 3 + i * 2, mouseY + 4.5], [mouseX - 1 + i * 2, mouseY + 4.5]], theme.keyboard.underglow[i], 0.8);
   drawHands(false);
 
-  // The viewer sees the lid from behind, occluding the far keys and typing fingers.
-  ctx.save(); ctx.translate(182, 199);
-  ellipse(0, 16, 28, 2.4, "#090e1c40");
-  rect(-29, 14, 58, 2.4, 1.2, theme.laptop.base);
-  rect(-21, 12, 42, 3, 1.5, theme.laptop.hinge);
-  rect(-27, -15, 54, 29, 4.8, theme.laptop.shell);
-  line([[-23, -14.6], [23, -14.6]], theme.desk.highlight, 0.9);
-  rect(-25.5, -13.5, 51, 26, 3.6, theme.laptop.face);
-  ctx.beginPath(); ctx.roundRect(-26.5, -14.5, 53, 28, 4.3); ctx.strokeStyle = theme.laptop.rim; ctx.lineWidth = 1; ctx.stroke();
-  line([[-23, 12.5], [23, 12.5]], theme.laptop.shell, 1);
-  ctx.save(); ctx.scale(0.86, 0.86);
+  // The centered lid hides the nearest keys and the tips of deep strikes.
+  ctx.save(); ctx.translate(146, 206.5);
+  ellipse(0, 14.4, 31, 2.2, "#070b1840");
+  rect(-28, -12, 56, 24, 5, theme.laptop.shell, theme.laptop.rim);
+  rect(-26.5, -10.5, 53, 21, 4, theme.laptop.face);
+  line([[-23, -10.5], [23, -10.5]], theme.desk.highlight, 0.9);
+  rect(-24, 10.5, 48, 1.6, 0.8, theme.laptop.hinge);
+  rect(-30, 12, 60, 2.4, 1.2, theme.laptop.base, theme.laptop.rim);
+  rect(-6, 12.4, 12, 0.9, 0.45, theme.laptop.hinge);
+  // The emblem includes a corner badge extending 15px above its origin.
+  ctx.save(); ctx.translate(0, -0.5); ctx.scale(0.7, 0.7);
   drawLaptopEmblem(ctx, session.provider, state, t, workstationAccent, stalled);
   ctx.restore(); ctx.restore();
   drawHands(true);

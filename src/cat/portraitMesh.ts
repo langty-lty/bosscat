@@ -43,8 +43,8 @@ export function computePortraitRig(state: AgentState, t: number, intensity: numb
       const headDy = Math.abs(Math.sin(p * 0.5)) * (2.2 + lvl * 1.4);
       return {
         headDx, headDy, headTilt: strikeL * 0.022 + sway * 0.015, torsoDx: headDx * 0.55, torsoDy: headDy * 0.55,
-        leftArm: arm(2.6 + travelL * 0.85 + strikeL * 1.6, strikeL * ampY, strikeL * shrug, strikeL, travelL),
-        rightArm: arm(-8.2 + travelR * 0.85 - strikeR * 1.6, strikeR * ampY, strikeR * shrug, strikeR, travelR),
+        leftArm: arm(2.4 + travelL * 0.85 + strikeL * 1.6, strikeL * ampY, strikeL * shrug, strikeL, travelL),
+        rightArm: arm(-2.4 + travelR * 0.85 - strikeR * 1.6, strikeR * ampY, strikeR * shrug, strikeR, travelR),
       };
     }
     case "tool": {
@@ -53,7 +53,7 @@ export function computePortraitRig(state: AgentState, t: number, intensity: numb
       return {
         headDx, headDy, headTilt: 0.02 + glide * 0.012, torsoDx: headDx * 0.55, torsoDy: headDy * 0.5,
         leftArm: arm(2.2 + strikeL, strikeL * 2.6, strikeL * 1.2, strikeL),
-        rightArm: arm(7.2 + glide * 2.6, 1.5 + Math.abs(glide) * 1.8, 0.8 + glide * 0.9, glide, glide * 1.5),
+        rightArm: arm(7.6 + glide * 2.2, 1.4 + Math.abs(glide) * 1.6, 0.8 + glide * 0.8, glide, glide * 1.5),
       };
     }
     case "thinking": {
@@ -62,15 +62,15 @@ export function computePortraitRig(state: AgentState, t: number, intensity: numb
         headDx: wave * 4.5, headDy: Math.abs(wave) * 1.8, headTilt: wave * 0.042,
         torsoDx: wave * 2.2, torsoDy: Math.abs(wave) * 0.9,
         leftArm: arm(2.2 + wave * 1.2, 0.8, wave * 0.8),
-        rightArm: arm(-6.5 + wave * 1.4, -2.8 - tap * 3.6, -1.4 - tap * 1.5, -tap),
+        rightArm: arm(-2.6 + wave * 1.2, -2.8 - tap * 3.6, -1.4 - tap * 1.5, -tap),
       };
     }
     case "waiting": {
       const pump = Math.sin(t * 6);
       return {
         headDx: pump * 3.2, headDy: bounce * 0.9, headTilt: pump * 0.028, torsoDx: pump * 1.6, torsoDy: bounce * 0.55,
-        leftArm: arm(2 - pump * 1.8, bounce * 0.65 + pump * 3.2, bounce * 0.45 + pump * 1.6, pump),
-        rightArm: arm(-7 - pump * 1.8, bounce * 0.65 - pump * 3.2, bounce * 0.45 - pump * 1.6, -pump),
+        leftArm: arm(2.2 - pump * 1.6, bounce * 0.65 + pump * 3.2, bounce * 0.45 + pump * 1.6, pump),
+        rightArm: arm(-2.2 - pump * 1.6, bounce * 0.65 - pump * 3.2, bounce * 0.45 - pump * 1.6, -pump),
       };
     }
     case "error": {
@@ -78,16 +78,16 @@ export function computePortraitRig(state: AgentState, t: number, intensity: numb
       return {
         headDx: jit * 2.6, headDy: 2 + Math.abs(Math.sin(t * 14)) * 1.8, headTilt: jit * 0.025,
         torsoDx: jit * 1.5, torsoDy: 1.4,
-        leftArm: arm(-2.5 + jit * 2.2, 2.2 + jitR * 2, 1.6 + jitR * 1.2, jitR),
-        rightArm: arm(-4.5 - jit * 2.2, 2.2 - jitR * 2, 1.6 - jitR * 1.2, -jitR),
+        leftArm: arm(-2.2 + jit * 2.2, 2.2 + jitR * 2, 1.6 + jitR * 1.2, jitR),
+        rightArm: arm(2.2 - jit * 2.2, 2.2 - jitR * 2, 1.6 - jitR * 1.2, -jitR),
       };
     }
     case "done": {
       const sway = Math.sin(t * 4.5), cheer = Math.abs(Math.sin(t * 9)), other = Math.abs(Math.cos(t * 9));
       return {
         headDx: sway * 3.6, headDy: bounce * 0.92, headTilt: sway * 0.035, torsoDx: sway * 1.8, torsoDy: bounce * 0.55,
-        leftArm: arm(-2.2 - cheer * 2, bounce * 0.75 - cheer * 3.2, bounce * 0.5 - cheer * 1.6, -cheer),
-        rightArm: arm(-4 + cheer * 2, bounce * 0.75 - other * 3.2, bounce * 0.5 - other * 1.6, -other),
+        leftArm: arm(-2 - cheer * 2, bounce * 0.75 - cheer * 3.2, bounce * 0.5 - cheer * 1.6, -cheer),
+        rightArm: arm(2 + other * 2, bounce * 0.75 - other * 3.2, bounce * 0.5 - other * 1.6, -other),
       };
     }
     case "idle":

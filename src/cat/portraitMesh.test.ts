@@ -28,13 +28,14 @@ it("bends the right sleeve inward for keys and outward for the mouse", () => {
     const t = i / 25;
     const coding = computePortraitRig("coding", t, 1, 0, false);
     const tool = computePortraitRig("tool", t, 1, 0, false);
-    expect(coding.rightArm.dx).toBeLessThan(0);
-    expect(tool.rightArm.dx).toBeGreaterThan(0);
+    const { leftArm, rightArm } = coding;
+    const leftBase = leftArm.dx - leftArm.travelX * 0.85 - leftArm.strike * 1.6;
+    const rightBase = rightArm.dx - rightArm.travelX * 0.85 + rightArm.strike * 1.6;
+    expect(leftBase).toBeCloseTo(2.4);
+    expect(rightBase).toBeCloseTo(-leftBase);
+    expect(leftArm.dy).toBe(-rightArm.dy);
+    expect(tool.rightArm.dx).toBeGreaterThan(5);
     expect(tool.rightArm.travelX).toBeCloseTo(Math.sin(t * 9.5) * 1.5);
-    if (i === 0) {
-      expect(coding.rightArm.dx).toBeLessThan(-5);
-      expect(tool.rightArm.dx).toBeGreaterThan(5);
-    }
   }
 });
 
