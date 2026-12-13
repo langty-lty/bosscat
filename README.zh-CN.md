@@ -3,6 +3,7 @@
 <p align="center">
   <a href="https://github.com/langty-lty/bosscat/stargazers"><img src="https://img.shields.io/github/stars/langty-lty/bosscat?style=flat-square&amp;logo=github&amp;color=f59e0b" alt="GitHub Stars" /></a>
   <a href="https://github.com/langty-lty/bosscat/releases/latest"><img src="https://img.shields.io/github/v/release/langty-lty/bosscat?style=flat-square&amp;logo=github&amp;color=85f1ca" alt="最新版本" /></a>
+  <a href="https://langty-lty.github.io/bosscat/"><img src="https://img.shields.io/badge/Website-bosscat-63ddff?style=flat-square" alt="官方宣传页" /></a>
   <img src="https://img.shields.io/badge/Tauri-v2-24c8db?style=flat-square" alt="Tauri v2" />
   <img src="https://img.shields.io/badge/Rust-stable-dea584?style=flat-square" alt="Rust stable" />
   <img src="https://img.shields.io/badge/React-19-61dafb?style=flat-square" alt="React 19" />
@@ -11,7 +12,7 @@
   <img src="https://img.shields.io/badge/100%25-Local-85f1ca?style=flat-square" alt="100% 本地" />
   <img src="https://img.shields.io/badge/QQ-673102075-12b7f5?style=flat-square" alt="作者 QQ 673102075" />
 </p>
-<p align="center"><a href="README.md">English</a> · <b>简体中文</b></p>
+<p align="center"><a href="README.md">English</a> · <b>简体中文</b> · <a href="https://langty-lty.github.io/bosscat/">官方宣传页</a></p>
 
 <p align="center"><b>KuroCat 是你敲键盘，猫跟着敲。BossCat 是 AI 干活，猫跟着忙。</b></p>
 
@@ -61,7 +62,7 @@ brew install --cask local/bosscat/bosscat
 brew tap langty-lty/bosscat && brew install --cask bosscat
 ```
 
-Cask 指向 **v0.9.1**，安装后自动清除隔离属性。发布准备阶段 DMG 校验和暂为 `:no_check`；维护者必须在分发 tap 前填入正式 DMG 的 SHA-256。通过 Cask 升级时，先更新 tap 中的配方，再执行 `brew upgrade --cask bosscat`。
+Cask 指向 **v0.9.12**，安装后自动清除隔离属性。发布准备阶段 DMG 校验和暂为 `:no_check`；维护者必须在分发 tap 前填入正式 DMG 的 SHA-256。通过 Cask 升级时，先更新 tap 中的配方，再执行 `brew upgrade --cask bosscat`。
 
 </details>
 
@@ -93,9 +94,9 @@ Windows SmartScreen 提示：点击 **更多信息 → 仍要运行**。
 
 ![BossCat 角色全家福](docs/assets/characters-showcase.png)
 
-打开 **设置 → 形象**，在三个内置分类中选择：**萌宠 / 梗（5）** — 加班猫、小龙虾、奶龙、豆奶、赛博猫；**奶龙家族（8）** — 奶娃、奶蛋、奶豆、小奶蛙、奶猫、奶狗、奶茶、西格玛奶蛙；**AI 娘图鉴（9）** — 鲸鱼娘（DeepSeek）、GPT 娘、Claude 娘、Gemini 娘、Grok 娘、GLM 娘、Qwen 娘、Kimi 娘、文心娘。22 个角色均支持七种状态动画、四套配色、高清缩放与老板战报。自动分配：Codex 默认奶龙、Claude 默认小龙虾、DSH/T3 默认鲸鱼娘、Gemini 默认 Gemini 娘、Cursor/WorkBuddy 默认加班猫。**设置 → AI → 已识别的 AI** 自动列出本机发现或曾经出现的工具，支持在线标记、分组角色选择、配色、隐藏 / 恢复、忘记离线工具和手动添加 AI。每个 AI 的角色与配色都会保留在本机，下次识别自动恢复；陌生工具也有稳定的默认形象。
+打开 **设置 → 形象**，在三个内置分类中选择：**萌宠 / 梗（5）** — 加班猫、小龙虾、奶龙、豆奶、赛博猫；**奶龙家族（8）** — 奶娃、奶蛋、奶豆、小奶蛙、奶猫、奶狗、奶茶、西格玛奶蛙；**AI 娘图鉴（9）** — 鲸鱼娘（DeepSeek）、GPT 娘、Claude 娘、Gemini 娘、Grok 娘、GLM 娘、Qwen 娘、Kimi 娘、文心娘。22 个角色均支持七种状态动画、四套原色建模画风、高清缩放与老板战报。自动分配：Codex 默认奶龙、Claude 默认小龙虾、DSH/T3 默认鲸鱼娘、Gemini 默认 Gemini 娘、Cursor/WorkBuddy 默认加班猫。**设置 → AI → 已识别的 AI** 自动列出本机发现或曾经出现的工具，支持在线标记、分组角色选择、隐藏 / 恢复、忘记离线工具和手动添加 AI。每个 AI 的角色选择都会保留在本机，下次识别自动恢复；陌生工具也有稳定的默认形象。
 
-**4 套桌宠建模画风 — v0.9.1 扩充。** 全部 **22 位内置角色：5 位萌宠 + 8 位奶龙家族 + 9 位 AI 娘**均提供四套内置画风，采用 **576 × 544 Retina 正面角色立绘，坐在 BossCat 实时交互矢量工位后方**：
+**4 套桌宠建模画风。** 全部 **22 位内置角色：5 位萌宠 + 8 位奶龙家族 + 9 位 AI 娘**均提供四套内置画风，采用 **576 × 544 Retina 正面角色立绘，坐在 BossCat 实时交互矢量工位后方**：
 
 | 建模画风 | 视觉风格 |
 | --- | --- |
@@ -116,8 +117,8 @@ Windows SmartScreen 提示：点击 **更多信息 → 仍要运行**。
 | `error` 错误 | 冒烟、叉叉眼，以及熟悉的崩溃感 |
 | `done` 完成 | 举起双爪和咖啡，这一轮搞定 |
 
-- **最多八只小工位。** 在 **设置 → 布局** 选择最多显示 **4 / 6 / 8** 只，以及 **单排 / 多排**。多排为横向双排网格；贴左 / 贴右时变为双竖列，战队高度约减半。内置角色、自定义形象与独立配色自由混搭；经典赛博猫保留六套平台装扮。[五分钟添加你的皮肤。](docs/SKINS.md)
-- **最忙的猫先上桌。** **设置 → AI → 同类只显示 1 只** 会合并同一 AI 的并发对话，优先展示待审批，其次报错、编码 / 跑工具、思考中的会话。**仅显示干活中** 自动隐藏后台空闲待命应用，只让思考、编码、跑工具、待审批、报错或刚完成的会话上桌。关闭合并后，同类并发会话稳定编号为 `Codex 1`、`Codex 2`…，**1–8 号槽位**各自记住角色与配色，重启也保留。
+- **最多八只小工位。** 在 **设置 → 布局** 选择最多显示 **4 / 6 / 8** 只，以及 **单排 / 多排**。多排为横向双排网格；贴左 / 贴右时变为双竖列，战队高度约减半。内置角色与自定义形象可自由混搭，另有四套桌面外设主题可选。[五分钟添加你的皮肤。](docs/SKINS.md)
+- **最忙的猫先上桌。** **设置 → AI → 同类只显示 1 只** 会合并同一 AI 的并发对话，优先展示待审批，其次报错、编码 / 跑工具、思考中的会话。**仅显示干活中** 自动隐藏后台空闲待命应用，只让思考、编码、跑工具、待审批、报错或刚完成的会话上桌。关闭合并后，同类并发会话稳定编号为 `Codex 1`、`Codex 2`…，**1–8 号槽位**各自记住角色选择，重启也保留。
 - **零配置本地监听。** Codex、Claude Code 日志提供状态与计数元数据。T3、Gemini/Antigravity、DSH、WorkBuddy、Cursor、OpenCode、Windsurf、Trae、Kiro、Kimi、Qwen 按近期会话或日志写入显示**估算活动**，每个工具只显示一个活动角色。任意工具也可用 Hook 发送精确状态。
 - **Windows / macOS 原生陪伴。** 识别后台、最小化的工作窗口，macOS 也能发现其他空间中的窗口；点击真实会话名字或审批气泡，一键恢复并聚焦。开机自启分别采用 Windows 注册表 / macOS LaunchAgent，macOS 还支持全屏应用上方的辅助浮窗。同名终端 / 标签页可能无法区分；Linux 暂未实现原生聚焦。macOS 的窗口激活或跟随键盘节奏功能可能请求可选的**辅助功能 / 输入监控**权限，可在**系统设置 → 隐私与安全性**中开启；本地日志监听、Hook 和上述全局快捷键不依赖这些权限。
 - **每日老板战报 + 本地 Token 分析。** 导出 **1200 × 630** 中英双语 PNG，带多角色战队合影、老板等级、时长、工具、Token、提醒和平台占比；同一个弹窗还能查看本机**当日 / 7 天 / 30 天**的 Token 用量、缓存命中率、模型 / 平台排行与估算费用。真实数据、明确标注的样例都能看。
@@ -132,7 +133,7 @@ Windows SmartScreen 提示：点击 **更多信息 → 仍要运行**。
 
 ## 晒一张今日战报
 
-打开 **战报 → 战报卡片**，选语言、角色、配色、数据来源，点击 **保存 PNG** 或 **复制 PNG**。战报默认跟随当前角色，并带最多四位工位伙伴的合影，支持自定义 PNG。桌面优先存到下载目录，失败时尝试桌面、应用本地数据目录，提示里会显示完整路径。浏览器直接下载。剪贴板不可用时，保存文件再分享。不会自动上传。
+打开 **战报 → 战报卡片**，选语言、角色和数据来源，点击 **保存 PNG** 或 **复制 PNG**。战报默认跟随当前角色，并带最多四位工位伙伴的合影，支持自定义 PNG。桌面优先存到下载目录，失败时尝试桌面、应用本地数据目录，提示里会显示完整路径。浏览器直接下载。剪贴板不可用时，保存文件再分享。不会自动上传。
 
 **Token 账单**标签读取 Codex、Claude Code、Gemini 的本地日志（含 Antigravity 与 T3 托管会话），按**当日 / 7 天 / 30 天**展示输入 / 输出 Token、缓存 Token、缓存命中率、请求数、平台 / 模型排行及**估算美元费用**；DSH / ChatGPT 等桌面伴侣仅统计活跃时长。费用按内置模型系列价格估算，不是实际账单，未知模型标记为**未定价**。Token 与费用跟随所选范围，活跃时长和工具调用仍只统计今日；下文的每日快照与这套历史用量扫描分别处理。
 
@@ -146,10 +147,11 @@ Windows SmartScreen 提示：点击 **更多信息 → 仍要运行**。
 
 ## 版本更新亮点
 
-### v0.9.1 — 奶龙家族加入 Retina 工位战队
+### v0.9.12 — 88 张 Retina 立绘、Live2D 风格手臂联动与 3D 斜置桌搭
 
-- **全员覆盖四套建模画风。** **原画立绘（Gacha Chibi）/ 赛璐璐贴纸（Cel Sticker）/ 3D 手办（3D Figurine）/ 高精像素（HD Pixel）**覆盖全部 **22 位内置角色：5 位萌宠 + 8 位奶龙家族 + 9 位 AI 娘**。
-- **Retina 正面立绘与实时交互工位。** **576 × 544 透明正面角色立绘**坐在 BossCat 实时矢量工位后方；**4 套桌面外设主题、5 种桌面摆件、按键可下压的 3D 机械键盘与 AI 徽标笔记本**持续实时绘制，完整保留敲键盘、审批举旗和庆祝动画。
+- **22 位角色 × 4 套建模画风，共 88 张原色立绘。** 5 位萌宠（加班猫、小龙虾、奶龙、豆奶、赛博猫）、8 位奶龙家族成员和 9 位 AI 娘均可切换原画立绘、赛璐璐贴纸、3D 手办和高精像素。在设置中分开选画风和角色。形象、已识别的 AI 和老板战报卡片都已移除调色圆点，完整保留原画色彩。
+- **58 个三角形驱动手臂，搭配 36 张手、爪和虾钳贴图。** 88 组立绘都按画风和角色对齐肩臂与袖口。左右臂交替抬落，桌面边界裁切前景手部，Q 版脸部保持原形。小龙虾会开合双钳，奶龙家族有的用自己的小爪敲键，有的隔空操控键鼠，亮起青色光环。伙伴们还会用中英文互相吐槽。
+- **65% 配列机械键盘居中，整块键盘一览无余。** 带 AI 徽标的 3D 笔记本斜放在桌面右前角，屏幕朝向左后方的角色。四套桌面外设主题可选赛博霓虹、Mac 银黑、复古奶油 HHKB 和樱花桌搭。
 
 ### v0.8.0 — 桌搭、专注与战报全面升级
 
@@ -293,7 +295,7 @@ npm.cmd run tauri dev
 | Windows | `%APPDATA%/{Cursor,Windsurf,Trae,Kiro}/User/workspaceStorage`、`%APPDATA%/WorkBuddy`、`%LOCALAPPDATA%/WorkBuddy` |
 | macOS | `~/Library/Application Support/{Cursor,Windsurf,Trae,Kiro}/User/workspaceStorage`、`~/Library/Application Support/WorkBuddy`、`~/Library/Logs/WorkBuddy` |
 
-Codex/Claude 的活动监听读取有上限的元数据头部 / 变动尾部（4 KB / 16 KB），丢弃提示词、代码、助手正文、工具参数，只保留会话标识、状态、工具名、项目目录名和计数。其他活动监听只看文件元数据，包括 DSH 的 `.zstd` 压缩会话；历史 Token 分析另从支持的本地日志提取白名单内的用量 / 模型元数据，不保留对话正文。WorkBuddy/Cursor 采用会话、日志目录或工作区存储的活动，另支持 WorkBuddy 的 macOS 应用数据和日志根目录。活动扫描跳过名称含 `cred`、`auth`、`secret`、`token` 的路径、环境变量 / 证书 / 私钥文件、符号链接、缓存和构建目录，每个平台最多十层、8,192 项。超长或截断记录可能漏读，精确状态推荐 Hook。各 AI 与编号槽位的角色、配色保存在本机 `bosscat.knownAgents` 注册表，并自动迁移旧的平台角色设置；自定义 PNG 保存在本地 `bosscat.customCharacters` 存储中。
+Codex/Claude 的活动监听读取有上限的元数据头部 / 变动尾部（4 KB / 16 KB），丢弃提示词、代码、助手正文、工具参数，只保留会话标识、状态、工具名、项目目录名和计数。其他活动监听只看文件元数据，包括 DSH 的 `.zstd` 压缩会话；历史 Token 分析另从支持的本地日志提取白名单内的用量 / 模型元数据，不保留对话正文。WorkBuddy/Cursor 采用会话、日志目录或工作区存储的活动，另支持 WorkBuddy 的 macOS 应用数据和日志根目录。活动扫描跳过名称含 `cred`、`auth`、`secret`、`token` 的路径、环境变量 / 证书 / 私钥文件、符号链接、缓存和构建目录，每个平台最多十层、8,192 项。超长或截断记录可能漏读，精确状态推荐 Hook。各 AI 与编号槽位的角色选择保存在本机 `bosscat.knownAgents` 注册表，并自动迁移旧的平台角色设置；自定义 PNG 保存在本地 `bosscat.customCharacters` 存储中。
 
 服务**仅绑定本机回环地址**，拒绝浏览器来源和跨主机请求，请求体上限 64 KB，读写超时两秒。不对本机客户端认证：其他本机进程可以查询元数据、发送事件。不记录请求正文。PNG 只含汇总统计、日期、毛色、等级，不含项目名与会话正文。README 徽章图片与离线应用无关。
 
@@ -314,7 +316,7 @@ cargo build --release --locked
 
 CI 在 Windows、macOS、Ubuntu 检查前端和 Rust 库，并分别在 Windows 检查 PowerShell 适配器、在 macOS/Linux 检查 Shell 适配器。`v*` 标签触发 Windows NSIS `.exe`、macOS 通用 `.dmg`/app（Apple Silicon + Intel）、Linux `.deb`/`.AppImage` 构建，并**自动公开发布 GitHub Release**（`releaseDraft: false`）。各平台完成后分别上传，请确认三个任务均成功再公告。打标签前同步两个 npm 清单、Cargo.toml/Cargo.lock、tauri.conf.json 的版本；手动运行工作流时也必须指定已有的匹配版本标签。签名与公证需要维护者证书；未签名安装见顶部首次启动提示。
 
-欢迎贡献毛色、装扮、适配器或更好笑的猫梗。从 [CONTRIBUTING.md](CONTRIBUTING.md) 和[皮肤指南](docs/SKINS.md) 开始。
+欢迎贡献立绘、桌搭主题、适配器或更好笑的猫梗。从 [CONTRIBUTING.md](CONTRIBUTING.md) 和[皮肤指南](docs/SKINS.md) 开始。
 
 BossCat 采用 [GNU GPL-3.0 协议](LICENSE)（`GPL-3.0-only`），原作者署名与商标条款见 [NOTICE](NOTICE)。再分发的衍生版本必须保持 GPL-3.0 开源，并保留可见原作者署名：**langty-lty · QQ: 673102075**。符合 GPL 的商业分发是允许的；修改版须清楚标明，不能冒充官方版本。
 

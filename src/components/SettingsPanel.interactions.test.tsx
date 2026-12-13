@@ -5,7 +5,7 @@ import { SettingsPanel } from "./SettingsPanel";
 import { createCat } from "../demo/scenarios";
 import { getInitialKnownAgents, getSlotAppearance, mergeKnownAgents, setAgentHidden, setSlotAppearance, type KnownAgentRegistry } from "../preferences";
 import { liveCats } from "../hooks/liveCats";
-import { CHARACTER_IDS, MASCOT_CHARACTER_IDS, MILK_FAMILY_CHARACTER_IDS, AI_GIRL_CHARACTER_IDS, MODEL_STYLE_IDS, DOCK_MODES, type CharacterId, type CatSkinId } from "../types/agent";
+import { CHARACTER_IDS, MASCOT_CHARACTER_IDS, MILK_FAMILY_CHARACTER_IDS, AI_GIRL_CHARACTER_IDS, MODEL_STYLE_IDS, DOCK_MODES, type CharacterId } from "../types/agent";
 import { translations } from "../i18n";
 import * as custom from "../cat/customCharacters";
 import { computeAttributionSeal } from "../attribution";
@@ -73,10 +73,8 @@ describe("compact settings pages", () => {
     expect(choice.props.title).toBe(translations[language].characterHints[character]);
     choice.props.onClick();
     expect(props.onCharacter).toHaveBeenCalledExactlyOnceWith(character);
-    const palettes = byClass(cast, "palette-dots").props.children;
-    expect(palettes.map((button: any) => button.props["aria-label"])).toEqual(Object.values(translations[language].palettes[character]));
-    palettes[3].props.onClick();
-    expect(props.onSkin).toHaveBeenCalledExactlyOnceWith("sakura");
+    for (const name of ["palette-dots", "palette-dot", "agent-palettes"]) expect(byClass(cast, name)).toBeUndefined();
+    expect(props.onSkin).not.toHaveBeenCalled();
   });
   it.each(["zh-CN", "en"] as const)("offers Milk Family for recognized AIs and numbered slots in %s", (language) => {
     const known = setSlotAppearance(recognized, recognized.dsh, 2, { character: "whale", skin: "sakura" });
@@ -149,7 +147,6 @@ describe("compact settings pages", () => {
       expect(find(visibility, (node) => node.type === "svg").props).toMatchObject({ width: "13", height: "13", stroke: "currentColor", fill: "none", "aria-hidden": "true" });
       const controls = byClass(row, "recognized-controls");
       expect(byLabel(controls, name).type).toBe("select");
-      expect(byClass(controls, "agent-palettes").props.children).toHaveLength(4);
       const forgetLabel = language === "zh-CN" ? `忘记 ${name}` : `Forget ${name}`;
       expect(Boolean(byLabel(actions, forgetLabel))).toBe(row.key !== "dsh");
     }
@@ -165,7 +162,6 @@ describe("compact settings pages", () => {
       const name = `DSH ${index + 2}`;
       expect(byClass(row, "recognized-name").props).toMatchObject({ title: name, children: ["#", index + 2] });
       expect(byLabel(row, name).type).toBe("select");
-      expect(byClass(row, "agent-palettes").props.children).toHaveLength(4);
       expect(byClass(row, "add-agent-slot")).toBeUndefined();
       expect(Boolean(byLabel(row, translations.en.removeAgentSlot.replace("{name}", name)))).toBe(index === 0);
     });
@@ -203,8 +199,7 @@ describe("compact settings pages", () => {
     const options = nodes(byLabel(render(), "DSH 2")).filter((node) => node.type === "option").map((node) => node.props.value);
     expect(options).toEqual([...MASCOT_CHARACTER_IDS, ...MILK_FAMILY_CHARACTER_IDS, ...AI_GIRL_CHARACTER_IDS, entry.id]);
     byLabel(render(), "DSH 2").props.onChange({ target: { value: entry.id } });
-    byLabel(render(), "DSH 2: Sakura").props.onClick();
-    expect(props.knownAgents.dsh.slots?.["2"]).toEqual({ character: entry.id, skin: "sakura" });
+    expect(props.knownAgents.dsh.slots?.["2"]).toEqual({ character: entry.id });
     expect(props.knownAgents.dsh.character).toBe("whale"); expect(props.knownAgents.dsh.skin).toBeUndefined();
     add(3); add(4);
     expect(Object.keys(props.knownAgents.dsh.slots!)).toEqual(["2", "3", "4"]);
@@ -226,19 +221,15 @@ describe("compact settings pages", () => {
     expect(byLabel(render(), "DSH 9")).toBeUndefined();
     expect(byLabel(render(), translations.en.removeAgentSlot.replace("{name}", "DSH 2"))).toBeUndefined();
     byLabel(render(), "DSH 2").props.onChange({ target: { value: "lobster" } });
-    byLabel(render(), "DSH 2: Sakura Coral").props.onClick();
-    expect(byLabel(render(), "DSH 2: Sakura Coral").props["aria-pressed"]).toBe(true);
     byLabel(render(), translations.en.removeAgentSlot.replace("{name}", "DSH 2")).props.onClick();
     expect(byLabel(render(), "DSH 2").props.value).toBe("whale");
-    expect(byLabel(render(), `DSH 2: ${translations.en.palettes.whale.calico}`).props["aria-pressed"]).toBe(true);
     expect(props.knownAgents.dsh.slots).toBeUndefined();
   });
-  it("shows the global default palette for unconfigured slots even while a different slot is selected", () => {
+  it("omits palette controls for recognized AIs and numbered slots with legacy skins", () => {
     const known = setSlotAppearance(recognized, { key: "dsh", name: "DSH" }, 2, { character: "whale", skin: "sakura" });
     const { tree } = panel({ knownAgents: known, onlineAgentCounts: { dsh: 3 }, skin: "sakura", defaultSkin: "tuxedo" }, "ais");
-    expect(byLabel(tree, `DSH: ${translations.en.palettes.whale.tuxedo}`).props["aria-pressed"]).toBe(true);
-    expect(byLabel(tree, `DSH 2: ${translations.en.palettes.whale.sakura}`).props["aria-pressed"]).toBe(true);
-    expect(byLabel(tree, `DSH 3: ${translations.en.palettes.whale.tuxedo}`).props["aria-pressed"]).toBe(true);
+    expect(byLabel(tree, "DSH 2").type).toBe("select");
+    for (const name of ["palette-dots", "palette-dot", "agent-palettes"]) expect(byClass(tree, name)).toBeUndefined();
   });
   it("switches Codex 1 and Codex 2 on the cast page and edits each selected appearance", () => {
     let known = mergeKnownAgents({}, [{ key: "codex", name: "Codex" }]);
@@ -251,17 +242,14 @@ describe("compact settings pages", () => {
     };
     vi.mocked(props.onSelect).mockImplementation((id: string) => { props.activeId = id; refresh(); });
     vi.mocked(props.onCharacter).mockImplementation((character: CharacterId) => { known = setSlotAppearance(known, known.codex, props.activeId === "a" ? 1 : 2, { character }); refresh(); });
-    vi.mocked(props.onSkin).mockImplementation((skin: CatSkinId) => { known = setSlotAppearance(known, known.codex, props.activeId === "a" ? 1 : 2, { skin }); refresh(); });
     const select = (id: string) => nodes(byClass(render(), "target-switcher")).find((node) => node.type === "button" && node.props.title === `Codex ${id === "a" ? 1 : 2}`)!.props.onClick();
     select("a");
     byClass(render(), "character-pills").props.children.find((node: any) => node.key === "lobster").props.onClick();
-    byClass(render(), "palette-dots").props.children[1].props.onClick();
     select("b");
     byClass(render(), "character-pills").props.children.find((node: any) => node.key === "doubao").props.onClick();
-    byClass(render(), "palette-dots").props.children[3].props.onClick();
-    expect(getSlotAppearance(known, "codex", 1)).toEqual({ character: "lobster", skin: "calico" });
-    expect(getSlotAppearance(known, "codex", 2)).toEqual({ character: "doubao", skin: "sakura" });
-    select("a"); expect(props.character).toBe("lobster"); expect(props.skin).toBe("calico");
+    expect(getSlotAppearance(known, "codex", 1)).toEqual({ character: "lobster" });
+    expect(getSlotAppearance(known, "codex", 2)).toEqual({ character: "doubao" });
+    select("a"); expect(props.character).toBe("lobster"); expect(props.onSkin).not.toHaveBeenCalled();
   });
   it("hides an entire custom AI from a numbered cast target using its original identity", () => {
     const sessions = ["a", "b"].map((id) => ({ ...createCat(id, "custom").session, name: "MyCI" }));
@@ -371,7 +359,7 @@ describe("compact settings pages", () => {
     expect(props.onScale).toHaveBeenCalledWith(0.8);
     expect(props.onScaleDragEnd).toHaveBeenCalledOnce();
   });
-  it("selects a target pet, switches cast categories and chooses a palette", () => {
+  it("selects a target pet and switches cast categories", () => {
     const { props, tree, render } = panel();
     const buttons = byClass(tree, "target-switcher").props.children[0];
     expect(buttons).toHaveLength(2);
@@ -381,9 +369,9 @@ describe("compact settings pages", () => {
     const cast = render();
     const lobster = byClass(cast, "character-pills").props.children.find((button: any) => button.key === "lobster");
     lobster.props.onClick(); expect(props.onCharacter).toHaveBeenCalledWith("lobster");
-    byClass(cast, "palette-dots").props.children[3].props.onClick(); expect(props.onSkin).toHaveBeenCalledWith("sakura");
+    expect(props.onSkin).not.toHaveBeenCalled();
   });
-  it("edits recognized characters and palettes, groups all 22 options, and only forgets offline AIs", () => {
+  it("edits recognized characters, groups all 22 options, and only forgets offline AIs", () => {
     const { props, tree } = panel({}, "ais");
     const rows = byClass(tree, "provider-cast").props.children;
     expect(rows.map((row: any) => row.key)).toEqual(["dsh", "workbuddy"]);
@@ -394,8 +382,6 @@ describe("compact settings pages", () => {
     expect(groups.flatMap((group: any) => group.props.children.map((option: any) => option.props.value)).sort()).toEqual([...CHARACTER_IDS].sort());
     select.props.onChange({ target: { value: "lobster" } });
     expect(props.onKnownAgents).toHaveBeenLastCalledWith({ ...recognized, dsh: { ...recognized.dsh, character: "lobster" } });
-    byLabel(tree, "DSH: Sakura Blue").props.onClick();
-    expect(props.onKnownAgents).toHaveBeenLastCalledWith({ ...recognized, dsh: { ...recognized.dsh, skin: "sakura" } });
     byLabel(tree, "Forget WorkBuddy").props.onClick();
     expect(props.onKnownAgents).toHaveBeenLastCalledWith({ dsh: recognized.dsh });
   });
@@ -761,9 +747,8 @@ describe("model style selector", () => {
     const updated = render();
     const updatedPicker = byClass(updated, "cast-card character-picker-card");
     byClass(updatedPicker, "character-pills").props.children[0].props.onClick();
-    byClass(updatedPicker, "palette-dots").props.children[3].props.onClick();
     expect(props.onCharacter).toHaveBeenCalledExactlyOnceWith(MILK_FAMILY_CHARACTER_IDS[0]);
-    expect(props.onSkin).toHaveBeenCalledExactlyOnceWith("sakura");
+    expect(props.onSkin).not.toHaveBeenCalled();
     expect(onModelStyle).toHaveBeenCalledTimes(MODEL_STYLE_IDS.length);
     expect(byLabel(updated, translations[language].modelStyle).props.children.at(-1).props["aria-pressed"]).toBe(true);
     categories[3].props.onClick();

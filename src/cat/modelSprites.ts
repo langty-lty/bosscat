@@ -1,6 +1,5 @@
 import { CHARACTER_IDS, type BuiltInCharacterId, type CharacterId, type ModelStyleId } from "../types/agent";
-import { getCharacterSkin } from "./characters";
-import { SKIN_IDS, type CatSkin } from "./skins";
+import { type CatSkin } from "./skins";
 
 const images = new Map<string, HTMLImageElement>();
 let failed = new WeakSet<HTMLImageElement>();
@@ -64,12 +63,6 @@ export function clearModelSpriteCache(): void {
   failed = new WeakSet();
 }
 
-export function paletteFilterForSkin(character: BuiltInCharacterId, skin: CatSkin): string {
-  const palette = SKIN_IDS.find((id) => getCharacterSkin(character, id).fur === skin.fur) ?? "tuxedo";
-  return {
-    tuxedo: "none",
-    calico: "sepia(0.16) saturate(1.14) hue-rotate(-10deg)",
-    "cyber-void": "saturate(1.16) hue-rotate(18deg)",
-    sakura: "sepia(0.12) saturate(1.18) hue-rotate(-24deg) brightness(1.03)",
-  }[palette];
+export function paletteFilterForSkin(_character: BuiltInCharacterId, _skin: CatSkin): string {
+  return "none";
 }

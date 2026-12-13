@@ -1,18 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { preloadModelSprites } from "../cat/modelSprites";
-import { SKIN_IDS } from "../cat/skins";
 import { filterTokenUsage, formatCacheHitRate, formatTokens, formatUsd, hasActivity, SAMPLE_BOSS_STATS, sampleTokenUsage, heatmapLevel, usageRangeLabel, type ReportLanguage } from "../report/bossRank";
 import { REPORT_HEIGHT, REPORT_WIDTH, renderReportCard, SAMPLE_CREW, type CrewMember } from "../report/renderReportCard";
 import { MODEL_STYLE_IDS, type ModelStyleId, MASCOT_CHARACTER_IDS, MILK_FAMILY_CHARACTER_IDS, AI_GIRL_CHARACTER_IDS, getProviderName, type CatSkinId, type CharacterId, type DailyBossStats, type TokenUsageReport, type UsageRange } from "../types/agent";
 
-import { characterName, characterPalettes, getCustomCharacters, loadCustomCharacterImages } from "../cat/customCharacters";
+import { characterName, getCustomCharacters, loadCustomCharacterImages } from "../cat/customCharacters";
 import { DAILY_BUDGET_OPTIONS, defaultCharacterForProvider, getInitialKnownAgents } from "../preferences";
 import { translations, type Language } from "../i18n";
 
 interface Props { modelStyle?: ModelStyleId; onModelStyle?: (style: ModelStyleId) => void; dailyBudgetUsd?: number; onDailyBudget?: (budget: number) => void; language: Language; skin: CatSkinId; character: CharacterId; demo: boolean; crew?: CrewMember[]; onSkin: (skin: CatSkinId) => void; onClose: () => void; onNotify: (message: string) => void }
 
-export function BossReportModal({ modelStyle, onModelStyle, dailyBudgetUsd = 0, onDailyBudget, skin, character: activeCharacter, demo, crew: activeCrew, language: appLanguage, onSkin, onClose, onNotify }: Props) {
+export function BossReportModal({ modelStyle, onModelStyle, dailyBudgetUsd = 0, onDailyBudget, skin, character: activeCharacter, demo, crew: activeCrew, language: appLanguage, onClose, onNotify }: Props) {
   const [selectedStyle, setSelectedStyle] = useState<ModelStyleId>(modelStyle ?? "gacha-chibi");
   useEffect(() => setSelectedStyle(modelStyle ?? "gacha-chibi"), [modelStyle]);
   const [selectedSlot, setSelectedSlot] = useState(0);
@@ -200,7 +199,6 @@ export function BossReportModal({ modelStyle, onModelStyle, dailyBudgetUsd = 0, 
       </div>
       {tab === "card" && crew.length > 1 && <div className="report-toggle report-crew-slots" role="group" aria-label={zh ? "选择战报角色" : "Choose report character"}>{crew.map((member, i) => <button key={i} aria-pressed={i === activeSlot} onClick={() => setSelectedSlot(i)}>{`${i + 1}. ${member.name ?? characterName(member.character, language)}`}</button>)}</div>}
       <label className="report-skin">{t.character}<select value={selectedMember.character} onChange={(event) => updateSelectedMember({ character: event.target.value as CharacterId })}>{([[t.characterGroups.mascots, MASCOT_CHARACTER_IDS], [t.characterGroups.milkFamily, MILK_FAMILY_CHARACTER_IDS], [t.characterGroups.girls, AI_GIRL_CHARACTER_IDS]] as const).map(([label, ids]) => <optgroup key={label} label={label}>{ids.map((id) => <option value={id} key={id}>{t.characters[id]}</option>)}</optgroup>)}{customCharacters.length > 0 && <optgroup label="自定义 / Custom">{customCharacters.map((entry) => <option value={entry.id} key={entry.id}>{entry.name}</option>)}</optgroup>}</select></label>
-      <label className="report-skin">{t.palette}<select value={selectedMember.skin} onChange={(event) => { const nextSkin = event.target.value as CatSkinId; updateSelectedMember({ skin: nextSkin }); if (activeSlot === 0 && source === "live") onSkin(nextSkin); }}>{SKIN_IDS.map((id) => <option value={id} key={id}>{characterPalettes(selectedMember.character, language)[id]}</option>)}</select></label>
       <label className="report-skin">{t.modelStyle}<select value={selectedStyle} onChange={(event) => { const nextStyle = event.target.value as ModelStyleId; setSelectedStyle(nextStyle); onModelStyle?.(nextStyle); }}>{MODEL_STYLE_IDS.map((id) => <option value={id} key={id}>{t.modelStyles[id]}</option>)}</select></label>
     </div>
     {source === "sample" && <p className="report-notice">{zh ? "样例预览：展示数据，不计入你的真实统计。" : "Sample preview: illustrated activity, separate from your real stats."}</p>}

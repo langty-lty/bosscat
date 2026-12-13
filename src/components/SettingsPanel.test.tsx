@@ -59,7 +59,7 @@ describe("compact settings", () => {
     expect(markup).toContain(`class="setting-choice-card cast-card model-style-card"><span class="cast-card-title">${styleTitle}</span>`);
     expect(markup).toContain(`class="cast-card character-picker-card"><span class="cast-card-title">${characterTitle}</span>`);
     expect(markup).not.toContain("pet-scale");
-    expect(markup.match(/class="palette-dot"/g)).toHaveLength(4);
+    expect(markup).not.toMatch(/palette-dots?|agent-palettes/);
     expect(markup.match(/<details/g)).toBeNull();
     expect(markup).not.toContain(" open");
     expect(markup).not.toContain("manual-controls");

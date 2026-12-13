@@ -116,9 +116,8 @@ describe("model sprite assets", () => {
 });
 
 describe("sprite palette grading", () => {
-  const filters = ["none", "sepia(0.16) saturate(1.14) hue-rotate(-10deg)", "saturate(1.16) hue-rotate(18deg)", "sepia(0.12) saturate(1.18) hue-rotate(-24deg) brightness(1.03)"];
-  it.each(CHARACTER_IDS)("detects all four palettes for %s", (character) => {
-    SKIN_IDS.forEach((id, index) => expect(paletteFilterForSkin(character, getCharacterSkin(character, id))).toBe(filters[index]));
+  it.each(CHARACTER_IDS)("preserves original colors for %s with every legacy skin", (character) => {
+    SKIN_IDS.forEach((id) => expect(paletteFilterForSkin(character, getCharacterSkin(character, id))).toBe("none"));
     expect(paletteFilterForSkin(character, { ...getCharacterSkin(character, "sakura"), fur: "unknown" })).toBe("none");
   });
 });

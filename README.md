@@ -3,6 +3,7 @@
 <p align="center">
   <a href="https://github.com/langty-lty/bosscat/stargazers"><img src="https://img.shields.io/github/stars/langty-lty/bosscat?style=flat-square&amp;logo=github&amp;color=f59e0b" alt="GitHub Stars" /></a>
   <a href="https://github.com/langty-lty/bosscat/releases/latest"><img src="https://img.shields.io/github/v/release/langty-lty/bosscat?style=flat-square&amp;logo=github&amp;color=85f1ca" alt="Latest Release" /></a>
+  <a href="https://langty-lty.github.io/bosscat/"><img src="https://img.shields.io/badge/Website-bosscat-63ddff?style=flat-square" alt="Official Website" /></a>
   <img src="https://img.shields.io/badge/Tauri-v2-24c8db?style=flat-square" alt="Tauri v2" />
   <img src="https://img.shields.io/badge/Rust-stable-dea584?style=flat-square" alt="Rust stable" />
   <img src="https://img.shields.io/badge/React-19-61dafb?style=flat-square" alt="React 19" />
@@ -10,7 +11,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-ffc875?style=flat-square" alt="GPL-3.0 License" /></a>
   <img src="https://img.shields.io/badge/100%25-Local-85f1ca?style=flat-square" alt="100% Local" />
 </p>
-<p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a></p>
+<p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a> · <a href="https://langty-lty.github.io/bosscat/">Official Website</a></p>
 
 <p align="center"><b>KuroCat types when you type. BossCat types when your AI agents type.</b></p>
 
@@ -60,7 +61,7 @@ Once the maintainer publishes `Casks/bosscat.rb` in the separate `langty-lty/hom
 brew tap langty-lty/bosscat && brew install --cask bosscat
 ```
 
-The Cask targets **v0.9.1** and clears quarantine automatically. Its DMG checksum is currently `:no_check` during release preparation; maintainers must pin the published DMG SHA-256 before distributing the tap. For Cask upgrades, refresh the formula in the tap and run `brew upgrade --cask bosscat`.
+The Cask targets **v0.9.12** and clears quarantine automatically. Its DMG checksum is currently `:no_check` during release preparation; maintainers must pin the published DMG SHA-256 before distributing the tap. For Cask upgrades, refresh the formula in the tap and run `brew upgrade --cask bosscat`.
 
 </details>
 
@@ -92,9 +93,9 @@ You're the boss now. Your tiny desk crew thinks, types, runs tools, waves for ap
 
 ![BossCat character crew at their desks](docs/assets/characters-showcase.png)
 
-Open **Settings → Cast** for three built-in categories: **Mascots & memes (5)** — Overtime Cat, Claude Lobster, Milk Dragon, Soy Milk and Cyber Cat; **Milk Family (8)** — Nai Wa, Nai Dan, Nai Dou, Lil Nai Frog, Nai Cat, Nai Pup, Milk Tea and Sigma Nai; **AI girl collection (9)** — Whale Maid (DeepSeek), GPT Girl, Claude Girl, Gemini Girl, Grok Girl, GLM Girl, Qwen Girl, Kimi Girl and ERNIE Girl. All 22 support seven animated states, four palettes, crisp scaling and the Boss Report Card. Codex defaults to Milk Dragon, Claude to Lobster, DSH/T3 to Whale Maid, Gemini to Gemini Girl, and Cursor/WorkBuddy to Overtime Cat. **Settings → AIs → Recognized AIs** lists locally discovered and previously seen tools, with online indicators, grouped character choices, palettes, hiding/restoring tools, offline forgetting, and an **Add AI** field. Each AI remembers its character and palette across sessions on this computer; unknown tools receive stable defaults.
+Open **Settings → Cast** for three built-in categories: **Mascots & memes (5)** — Overtime Cat, Claude Lobster, Milk Dragon, Soy Milk and Cyber Cat; **Milk Family (8)** — Nai Wa, Nai Dan, Nai Dou, Lil Nai Frog, Nai Cat, Nai Pup, Milk Tea and Sigma Nai; **AI girl collection (9)** — Whale Maid (DeepSeek), GPT Girl, Claude Girl, Gemini Girl, Grok Girl, GLM Girl, Qwen Girl, Kimi Girl and ERNIE Girl. All 22 support seven animated states, four modeling styles in the original artwork colors, crisp scaling and the Boss Report Card. Codex defaults to Milk Dragon, Claude to Lobster, DSH/T3 to Whale Maid, Gemini to Gemini Girl, and Cursor/WorkBuddy to Overtime Cat. **Settings → AIs → Recognized AIs** lists locally discovered and previously seen tools, with online indicators, grouped character choices, hiding/restoring tools, offline forgetting, and an **Add AI** field. Each AI remembers its character across sessions on this computer; unknown tools receive stable defaults.
 
-**4 Character Modeling Styles — expanded in v0.9.1.** All **22 built-in characters (5 Mascots + 8 Milk Dragon Family + 9 AI Girls)** come in four built-in styles, with **576 × 544 Retina front-facing character portraits seated behind BossCat’s live interactive vector workstation**:
+**4 Character Modeling Styles.** All **22 built-in characters (5 Mascots + 8 Milk Dragon Family + 9 AI Girls)** come in four built-in styles, with **576 × 544 Retina front-facing character portraits seated behind BossCat’s live interactive vector workstation**:
 
 | Modeling style | Look and feel |
 | --- | --- |
@@ -115,8 +116,8 @@ Your own orange cat deserves a desk too. **Settings → Cast → Custom → Impo
 | `error` | Smoke, crossed eyes, and a very relatable moment |
 | `done` | Paws up. Coffee raised. Turn complete. |
 
-- **Up to eight little desks.** In **Settings → Layout**, choose a cap of **4 / 6 / 8** pets and **Single row / Multi-row**. Multi-row makes two horizontal rows; left/right docking turns them into two vertical columns, roughly halving the crew's height. Mix built-in or custom characters with independent palettes. The classic Cyber Cat also keeps six provider costumes. [Add your own skin in five minutes.](docs/SKINS.md)
-- **The busiest paws get the desk.** **Settings → AIs → One pet per AI** merges concurrent conversations from the same AI, showing approval requests first, then errors, coding/tool work, and thinking. **Active only** hides idle standby apps, keeping thinking, coding, tools, approvals, errors, and just-finished turns visible. With merging off, simultaneous conversations get stable numbered slots such as `Codex 1`, `Codex 2`…; slots **1–8** each remember their own character and palette locally.
+- **Up to eight little desks.** In **Settings → Layout**, choose a cap of **4 / 6 / 8** pets and **Single row / Multi-row**. Multi-row makes two horizontal rows; left/right docking turns them into two vertical columns, roughly halving the crew's height. Mix built-in and custom characters and choose from four desk peripheral themes. [Add your own skin in five minutes.](docs/SKINS.md)
+- **The busiest paws get the desk.** **Settings → AIs → One pet per AI** merges concurrent conversations from the same AI, showing approval requests first, then errors, coding/tool work, and thinking. **Active only** hides idle standby apps, keeping thinking, coding, tools, approvals, errors, and just-finished turns visible. With merging off, simultaneous conversations get stable numbered slots such as `Codex 1`, `Codex 2`…; slots **1–8** each remember their own character locally.
 - **Zero-config local watchers.** Codex/Claude Code logs provide metadata-based state and counters. T3, Gemini/Antigravity, DSH, WorkBuddy, Cursor, OpenCode, Windsurf, Trae, Kiro, Kimi and Qwen use recent session/log writes as **estimated activity**, one pet per tool. Any tool can also send precise events through hooks.
 - **Native Windows & macOS companionship.** Discover background and minimized work windows, including other Spaces on macOS; click a live cat's name or approval bubble to bring its matching window forward. Autostart uses the Windows registry or a macOS LaunchAgent, and macOS keeps the pet as an auxiliary window over full-screen apps. Identical terminal titles/tabs can be ambiguous; Linux native focus is not implemented yet. macOS may request optional **Accessibility / Input Monitoring** permissions in **System Settings → Privacy & Security** for window activation or keyboard rhythm; local watchers, hooks, and the global shortcuts above work without them.
 - **Daily Boss Report Card + local token analytics.** Export a **1200 × 630** English or Chinese PNG with a multi-character crew portrait, boss rank, activity, tools, tokens, alerts, and provider shares. In the same dialog, explore **today / 7 days / 30 days** of token usage, cache hit rates, model/provider breakdowns, and estimated costs. Choose live data or a clearly labeled sample.
@@ -131,7 +132,7 @@ Drag near any monitor work-area edge to snap, or choose **Settings → Layout �
 
 ## Your daily coffee receipt
 
-Open **Report → Card**, choose a language, character, palette, and data source, then **Save PNG** or **Copy PNG**. The report initially uses your active character and a crew portrait of up to four desk companions, including custom PNGs. Desktop saves to Downloads, falling back to Desktop/app-local data; the toast gives the full path. Browser mode downloads a file. Clipboard unavailable? Save PNG and share the file. Nothing uploads automatically.
+Open **Report → Card**, choose a language, character, and data source, then **Save PNG** or **Copy PNG**. The report initially uses your active character and a crew portrait of up to four desk companions, including custom PNGs. Desktop saves to Downloads, falling back to Desktop/app-local data; the toast gives the full path. Browser mode downloads a file. Clipboard unavailable? Save PNG and share the file. Nothing uploads automatically.
 
 The **Usage** tab reads local Codex, Claude Code, and Gemini logs, including Antigravity and T3-hosted sessions, for **today / 7 days / 30 days**. Inspect input/output tokens, cached tokens, cache hit rate, requests, provider/model breakdowns, and **estimated USD costs**; other desktop companions such as DSH/ChatGPT contribute activity time only. Pricing is a bundled model-family estimate, not an invoice; unknown models are marked **Unpriced**. Tokens and costs follow the selected range, while activity time and tool calls still describe today. The daily snapshot below is separate from this historical usage scan.
 
@@ -145,10 +146,11 @@ Only today's aggregate snapshot persists in app-local `daily-stats.json`. Startu
 
 ## What's new
 
-### v0.9.1 — Milk Family joins the Retina desk crew
+### v0.9.12 — 88 Retina portraits, Live2D arm kinematics & 3D angled desk
 
-- **4 Character Modeling Styles for the whole crew.** Gacha Chibi (原画立绘), Cel Sticker (赛璐璐贴纸), 3D Figurine (3D 手办), and HD Pixel (高精像素) cover all **22 built-in characters (5 Mascots + 8 Milk Dragon Family + 9 AI Girls)**.
-- **Retina portraits, live interactive desks.** Transparent **576 × 544 front-facing character portraits** sit behind BossCat’s live vector workstation. All **4 desk peripheral themes**, **5 desk ornaments**, the **3D mechanical keyboard with depressing keys**, and the **AI-emblem laptop** remain interactive, with full typing, approval-flag and celebration animations.
+- **22 characters × 4 modeling styles, all 88 portraits in their original colors.** The 5 mascots (Overtime Cat, Claude Lobster, Milk Dragon, Soy Milk / 豆奶, and Cyber Cat), 8 Milk Dragon Family members, and 9 AI Girls each come in Gacha Chibi (原画立绘), Cel Sticker (赛璐璐贴纸), 3D Figurine (3D 手办), and HD Pixel (高精像素). Settings now separates Modeling Style and Character into two cards. Cast, Recognized AIs, and the Boss Report Card drop the tint swatches so the artwork keeps its original hues.
+- **A 58-triangle Live2D-style arm rig and 36 style-matched hand, paw, and pincer sprites.** Upper arms and sleeves stay joined as the arms alternate across all 88 portraits. The desk plane clips foreground hands while chibi faces keep their shape. Claude Lobster snaps its pincers. Milk Family members tap with their own paws or summon cyan rings over the keys and mouse as they type telekinetically. The crew trades sharp roasts in English and Chinese.
+- **A fully visible, centered 65% mechanical keyboard.** The 3D laptop with its AI emblem sits at the front-right corner, angled back and left toward the character. Pick from 4 Desk Peripheral Themes — Cyber Neon, Mac Silver & Black, Retro Cream HHKB, and Sakura Desk.
 
 ### v0.8.0 — A desk that sounds, focuses and reports better
 
@@ -292,7 +294,7 @@ Watchers scan existing local directories only: `~/.codex/sessions`, `~/.claude/p
 | Windows | `%APPDATA%/{Cursor,Windsurf,Trae,Kiro}/User/workspaceStorage`, `%APPDATA%/WorkBuddy`, `%LOCALAPPDATA%/WorkBuddy` |
 | macOS | `~/Library/Application Support/{Cursor,Windsurf,Trae,Kiro}/User/workspaceStorage`, `~/Library/Application Support/WorkBuddy`, `~/Library/Logs/WorkBuddy` |
 
-Codex/Claude activity watchers inspect bounded metadata heads/changed tails (4 KB / 16 KB), discard prompts/code/assistant text/tool arguments, and retain identity, state, tool name, project basename, and counters. Other activity watchers use file metadata only, including compressed DSH `.zstd` sessions. Historical token analytics separately extract allowlisted usage/model metadata from supported local logs; they do not retain conversation text. WorkBuddy/Cursor use session/log folders or workspace storage, plus WorkBuddy's macOS application-data/log roots. Activity scans skip names containing `cred`, `auth`, `secret`, or `token`, environment/key/certificate files, symlinks, and cache/build folders, bounded to ten levels and 8,192 entries per provider. Long/truncated records can be missed; use hooks for precise transitions. The local `bosscat.knownAgents` registry preserves per-AI and numbered-slot character/palette choices and migrates older provider assignments; custom PNGs stay in local `bosscat.customCharacters` storage.
+Codex/Claude activity watchers inspect bounded metadata heads/changed tails (4 KB / 16 KB), discard prompts/code/assistant text/tool arguments, and retain identity, state, tool name, project basename, and counters. Other activity watchers use file metadata only, including compressed DSH `.zstd` sessions. Historical token analytics separately extract allowlisted usage/model metadata from supported local logs; they do not retain conversation text. WorkBuddy/Cursor use session/log folders or workspace storage, plus WorkBuddy's macOS application-data/log roots. Activity scans skip names containing `cred`, `auth`, `secret`, or `token`, environment/key/certificate files, symlinks, and cache/build folders, bounded to ten levels and 8,192 entries per provider. Long/truncated records can be missed; use hooks for precise transitions. The local `bosscat.knownAgents` registry preserves per-AI and numbered-slot character choices and migrates older provider assignments; custom PNGs stay in local `bosscat.customCharacters` storage.
 
 The listener binds **only to loopback**, rejects browser-origin/cross-host requests, limits bodies to 64 KB, and uses two-second socket timeouts. Other local processes can query metadata or submit events: it does not authenticate local clients. No request-body logging. PNGs contain aggregate stats, date, skin, and rank, without project names/session content. README badge images are separate from the offline app.
 
@@ -313,7 +315,7 @@ Adapter checks: Windows uses `powershell.exe -NoProfile -ExecutionPolicy Bypass 
 
 CI checks the frontend/Rust library on Windows, macOS, and Ubuntu, plus the PowerShell adapter on Windows and the shell adapter on macOS/Linux. A `v*` tag builds Windows NSIS `.exe`, macOS Universal `.dmg`/app (Apple Silicon & Intel), and Linux `.deb`/`.AppImage` installers and **automatically publishes a public GitHub Release** (`releaseDraft: false`). Assets appear as each platform finishes; check all three jobs before announcing the release. Sync versions in both npm manifests, Cargo.toml/Cargo.lock, and tauri.conf.json before tagging. Manual workflow runs must specify an existing matching release tag. Signing/notarization requires maintainer certificates; see the first-launch notes above for unsigned downloads.
 
-Bring a palette, costume, adapter, or better cat joke. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and [the skin guide](docs/SKINS.md).
+Bring a portrait, desk theme, adapter, or better cat joke. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and [the skin guide](docs/SKINS.md).
 
 BossCat is licensed under [GNU GPL-3.0](LICENSE) (`GPL-3.0-only`), with original author attribution and trademark terms in [NOTICE](NOTICE). Redistributed derivatives must stay open-source under GPL-3.0 and preserve visible original author attribution: **langty-lty · QQ: 673102075**. Commercial distribution is allowed when it complies with the GPL; modified releases must be clearly identified.
 

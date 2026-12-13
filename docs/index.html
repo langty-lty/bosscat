@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#090b10">
+<title>BossCat · Your AI crew on your desktop</title>
+<meta name="description" content="Watch your coding agents at work with 22 animated desktop companions for macOS, Windows and Linux. Open source, local and private.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://langty-lty.github.io/bosscat/">
+<meta property="og:title" content="BossCat · You sip coffee. Your AI crew smashes the keyboard.">
+<meta property="og:description" content="22 animated desktop companions for your AI coding agents. 你负责喝咖啡，AI 战队负责敲代码。">
+<meta property="og:image" content="https://langty-lty.github.io/bosscat/assets/social-preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="BossCat · Your AI crew on your desktop">
+<meta name="twitter:description" content="22 animated desktop companions. 4 modeling styles. 100% local.">
+<meta name="twitter:image" content="https://langty-lty.github.io/bosscat/assets/social-preview.png">
+<style>
+:root{color-scheme:dark;--ink:#f6f6f8;--muted:#a2aab9;--mint:#8bedd1;--gold:#ffcd8d;--line:#ffffff1b;--panel:linear-gradient(135deg,#ffffff0a,#ffffff03);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse 53% 610px at 78% 300px,#17333988,transparent),radial-gradient(ellipse 48% 720px at 9% 40px,#49332642,transparent),#090b10;color:var(--ink)}
+button,a{font:inherit;color:inherit;cursor:pointer;text-decoration:none;transition:background .18s,color .18s,border-color .18s,transform .18s}
+button{background:none;border:0;padding:0}
+button:hover,a:hover{color:white}
+:focus-visible{outline:3px solid #81dbff;outline-offset:4px}
+img{display:block;width:100%;height:auto}
+main,nav,footer{width:min(1240px,90%);margin:auto}
+header{border-bottom:1px solid var(--line);background:#090b1099;backdrop-filter:blur(24px)}
+nav,.row,footer,.bar{display:flex;align-items:center;gap:22px;flex-wrap:wrap}
+nav{height:76px;flex-wrap:nowrap}
+.logo{font-size:27px;font-weight:800;letter-spacing:-1.3px;margin-right:auto}
+.logo span{color:var(--gold)}
+nav a:not(.logo),footer,.muted{font-size:14px;color:var(--muted)}
+nav a:hover,footer a:hover{color:var(--gold)}
+.pill,.download,.star,.copy{border:1px solid var(--line);background:#ffffff06;border-radius:12px}
+.pill,.star{font-size:14px;font-weight:600;padding:9px 17px;border-radius:30px}
+.star{color:var(--gold)}
+.pill:hover,.star:hover,.download:hover,.copy:hover{background:#ffffff11;border-color:#ffffff45}
+.hero{display:grid;grid-template-columns:.9fr 1.1fr;align-items:center;gap:4%;padding:100px 0 104px}
+.hero>*{min-width:0}
+.badge,.eyebrow{font:600 12px/1.6 ui-monospace,Menlo,monospace;color:var(--mint);letter-spacing:.04em}
+.badge{display:inline-flex;align-items:center;gap:10px;letter-spacing:0}
+.badge:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--mint);box-shadow:0 0 12px #70ffd993}
+h1,h2,h3,p,figure{margin:0}
+h1{font-size:clamp(38px,3.75vw,54px);line-height:1.055;letter-spacing:-.054em;margin:26px 0 21px;font-weight:750;text-wrap:balance}
+h1 span{display:block;color:var(--gold);background:linear-gradient(105deg,#ffe4b9,#ffb46b);background-clip:text;-webkit-text-fill-color:transparent}
+:lang(zh-CN) h1{font-size:clamp(32px,3.45vw,49px);letter-spacing:-.04em;line-height:1.25}
+p{color:var(--muted);line-height:1.7;text-wrap:pretty}
+.intro{max-width:49ch}
+.downloads{display:flex;gap:9px;margin:28px 0 12px}
+.download{padding:12px 5px;text-align:center;flex:1;font-weight:650;font-size:15px}
+.download small{display:block;font-size:11px;font-weight:500;opacity:.8}
+.primary,.primary:hover{color:#201911;background:var(--gold);border-color:transparent}
+.primary:hover{background:#ffe1b2}
+.download:hover{transform:translateY(-2px)}
+.terminal{border:1px solid var(--line);border-radius:12px;display:flex;align-items:center;padding:10px 10px 10px 15px;gap:12px;background:#05070999}
+code{font:12px/1.6 ui-monospace,Menlo,monospace;overflow-wrap:anywhere;min-width:0;color:#bec7d6}
+code:before{content:"$ ";color:var(--mint)}
+.copy{flex:none;padding:6px 10px;border-radius:8px;font-size:13px}
+.install{font-size:12px;margin:16px 0 6px}
+.frame{position:relative;padding:8px;border:1px solid #ffffff2b;border-radius:24px;background:linear-gradient(125deg,#ffffff17,#ffffff03);box-shadow:0 30px 80px #0006}
+.frame:before{content:"";position:absolute;inset:10% 5%;background:linear-gradient(115deg,#ffb55c55,#3ce8df47);filter:blur(70px);z-index:-1}
+.frame img{border-radius:17px}
+.bar{justify-content:space-between;margin-top:18px;gap:10px;font-size:14px;color:var(--muted)}
+section:not(.hero){padding:85px 0;border-top:1px solid var(--line)}
+.eyebrow{letter-spacing:.12em;text-transform:uppercase}
+h2{font-size:clamp(32px,3.5vw,50px);line-height:1.18;letter-spacing:-.045em;margin:13px 0 32px}
+.studio,.features article,.gallery figure{border:1px solid var(--line);background:var(--panel);border-radius:24px}
+.studio{display:grid;grid-template-columns:45% 55%;overflow:hidden}
+.stage{display:grid;place-items:center;background:radial-gradient(ellipse,#ffbf7324,transparent 67%),linear-gradient(#ffffff06 1px,transparent 1px),linear-gradient(90deg,#ffffff06 1px,transparent 1px);background-size:auto,32px 32px,32px 32px;position:relative;padding:20px}
+.stage img{width:min(100%,410px);filter:drop-shadow(0 20px 22px #0007)}
+.controls{padding:40px 7%;border-left:1px solid var(--line);align-self:center}
+.controls p{margin:20px 0 10px;font-size:14px}
+.controls p:first-child{margin-top:0}
+.options{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}
+.options button{border:1px solid var(--line);padding:12px 3px;border-radius:13px;font-size:13px;font-weight:550;background:#ffffff03}
+.options button:hover{border-color:#ffffff50}
+.options button[aria-pressed=true]{color:var(--gold);background:#ffcb8011;border-color:#ffcd8da3}
+.options img{width:75%;max-width:80px;margin:0 auto 6px}
+.features{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.features article{padding:30px}
+.features article:before{content:attr(data-icon);font:600 18px/1.2 ui-monospace,Menlo,monospace;color:var(--mint)}
+.features article:nth-child(even):before{color:var(--gold)}
+h3,figcaption{font-weight:650;font-size:21px;line-height:1.35;letter-spacing:-.02em}
+h3{margin:28px 0 12px}
+.features p{font-size:15px}
+.gallery figure{padding:10px;margin-top:30px}
+.gallery img{border-radius:15px}
+figcaption{padding:17px 16px 24px}
+footer{padding:38px 0 55px;border-top:1px solid var(--line)}
+footer .star{margin-left:auto}
+@media(max-width:1050px){
+.hero{grid-template-columns:1fr;padding:68px 0;gap:46px;max-width:790px;margin:auto}
+h1{font-size:58px;max-width:17ch}
+:lang(zh-CN) h1{font-size:54px;max-width:none}
+.downloads,.terminal{max-width:550px}
+.features{grid-template-columns:repeat(2,1fr)}
+.studio{grid-template-columns:40% 60%}
+.controls{padding:24px}
+}
+@media(max-width:760px){
+nav{height:66px;gap:10px}
+nav a:not(.logo){display:none}
+.hero{padding:52px 0 62px;gap:38px}
+h1{font-size:clamp(38px,9.6vw,52px)}
+:lang(zh-CN) h1{font-size:clamp(26px,7.8vw,45px)}
+section:not(.hero){padding:58px 0}
+.studio,.features{grid-template-columns:1fr}
+.controls{border:0;border-top:1px solid var(--line);padding:18px 12px}
+.stage{padding:4px}
+.stage img{width:min(75%,270px)}
+.options{gap:6px}
+.options button{font-size:12px}
+#styles{grid-template-columns:repeat(2,1fr)}
+.features article{padding:24px}
+.frame,.gallery figure{padding:4px;border-radius:16px}
+.frame img,.gallery img{border-radius:12px}
+.bar,footer{font-size:13px}
+.star,.pill{padding:8px 12px;font-size:13px}
+footer{gap:16px}
+footer .star{margin:0}
+footer .row{gap:12px}
+figcaption{font-size:17px;padding:12px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+<nav>
+  <a href="#" class="logo">BossCat<span>.</span></a>
+  <a href="#studio" data-zh="选角色">Try a character</a>
+  <a href="#features" data-zh="功能">Features</a>
+  <a href="#gallery" data-zh="图集">Gallery</a>
+  <button class="pill" id="language">简体中文</button>
+</nav>
+</header>
+<main>
+<section class="hero">
+  <div>
+    <div class="badge" data-zh="v0.9.12 · 开源 GPL-3.0 · 100% 本地">v0.9.12 · Open Source GPL-3.0 · 100% Local</div>
+    <h1><b data-zh="你负责喝咖啡，">You sip coffee.</b> <span data-zh="AI 战队负责敲代码。">Your AI crew smashes the keyboard.</span></h1>
+    <p class="intro" data-zh="让每个编程助手坐上自己的工位。谁在写代码，谁在等你审批，看一眼桌面就知道。">Give each coding agent a desk. See who’s typing, who’s finished, and who needs your approval at a glance.</p>
+    <div class="downloads">
+      <a class="download primary" href="https://github.com/langty-lty/bosscat/releases/latest">↓ macOS<small>Universal .dmg</small></a>
+      <a class="download" href="https://github.com/langty-lty/bosscat/releases/latest">↓ Windows<small>.exe</small></a>
+      <a class="download" href="https://github.com/langty-lty/bosscat/releases/latest">↓ Linux<small>.AppImage / .deb</small></a>
+    </div>
+    <p class="install" data-zh="或在 macOS 终端安装">Or install in Terminal on macOS</p>
+    <div class="terminal">
+      <code id="command">curl -fsSL https://raw.githubusercontent.com/langty-lty/bosscat/main/scripts/install-macos.sh | bash</code>
+      <button class="copy" data-copy="command" data-zh="复制">Copy</button>
+    </div>
+  </div>
+  <div>
+    <div class="frame"><img src="./assets/demo-preview.gif" width="960" height="540" alt="Four BossCat desks coding, requesting approval and celebrating" data-alt="四位搭子敲代码、举旗等审批、庆祝收工"></div>
+    <div class="bar">
+      <span data-zh="22 位工位搭子 · 4 套建模画风">22 characters · 4 modeling styles</span>
+      <a class="star" href="https://github.com/langty-lty/bosscat" data-zh="★ 在 GitHub 点星">★ Star on GitHub</a>
+    </div>
+  </div>
+</section>
+<section id="studio">
+  <div class="eyebrow" data-zh="01 / 角色试衣间">01 / Character studio</div>
+  <h2 data-zh="今天谁陪你加班？">Who’s on your shift?</h2>
+  <div class="studio">
+    <div class="stage"><img id="portrait" width="576" height="544" alt=""></div>
+    <div class="controls">
+      <p id="style-label" data-zh="选择建模画风">Choose a modeling style</p>
+      <div class="options" id="styles" role="group" aria-labelledby="style-label"></div>
+      <p id="crew-label" data-zh="选择工位搭子">Choose a companion</p>
+      <div class="options" id="crew" role="group" aria-labelledby="crew-label"></div>
+    </div>
+  </div>
+</section>
+<section id="features">
+  <div class="eyebrow" data-zh="02 / 核心功能">02 / Features</div>
+  <h2 data-zh="盯着进度，也留得住专注。">Keep track without losing focus.</h2>
+  <div class="features">
+    <article data-icon="22 × 4">
+      <h3 data-zh="22 角色 × 4 画风，Live2D 风格骨骼动效">22 characters, 4 styles, Live2D-style motion</h3>
+      <p data-zh="88 张 Retina 立绘配上 58 个三角形的手臂网格和 36 张手掌、爪子、虾钳贴图。每位搭子都有自己的敲键动作。">A 58-triangle arm rig and 36 hand, paw and pincer sprites bring all 88 Retina portraits to life.</p>
+    </article>
+    <article data-icon="⌨ ♪">
+      <h3 data-zh="3D 机械键盘桌搭与轴体 ASMR">Mechanical desks in 3D, with switch ASMR</h3>
+      <p data-zh="四套桌搭，斜摆的笔记本亮着 AI 标志。切换麻将音、清脆青轴或猫爪气泡，也可以开番茄钟听白噪音。">Pick from four desk themes with angled AI-logo laptops. Try Mahjong, Clicky or Cat Paw switches, or focus with Pomodoro white noise.</p>
+    </article>
+    <article data-icon="⌘ 1–8">
+      <h3 data-zh="零配置多 Agent 同屏监控">Up to eight agents, side by side</h3>
+      <p data-zh="自动追踪 Codex、Claude Code、Gemini、Cursor、T3 和 Windsurf 等工具，最多显示 8 个工位。部分状态由日志活动估算，可一键安装 Hook 获取精确事件。">Track Codex, Claude Code, Gemini, Cursor, T3 and Windsurf with zero setup. Some activity is estimated. Install hooks in one click for precise events.</p>
+    </article>
+    <article data-icon="⌥ ⇧ N">
+      <h3 data-zh="审批秒切，悬停虚化穿透">Jump straight to an approval</h3>
+      <p data-zh="按 ⌥/Alt + Shift + N 直达紧急窗口。悬停可淡至 18% 并穿透点击，macOS 和 Windows 支持约 60 Hz 智能穿透，开会自动勿扰。">Use ⌥/Alt + Shift + N to focus urgent windows. Hover Fade-Through dims to 18%. Get smart passthrough at 60 Hz on macOS and Windows, plus Meeting Auto-DND.</p>
+    </article>
+    <article data-icon="30 d">
+      <h3 data-zh="每日老板战报与 30 天热力图">Daily reports and a 30-day heatmap</h3>
+      <p data-zh="查看每日花费趋势和预算提醒，把战报导出为 1200 × 630 PNG，或一键复制到剪贴板。">Follow daily spend trends and budget alerts. Export a 1200 × 630 PNG report or copy it to the clipboard in one click.</p>
+    </article>
+    <article data-icon="127.0.0.1">
+      <h3 data-zh="100% 本地隐私，活动数据零上传">100% local. No activity uploads.</h3>
+      <p data-zh="监听器仅绑定本机回环地址。扫描日志只保留活动元数据，不存对话内容。应用内更新校验 SHA-256。">The listener uses loopback only. Log scans keep activity metadata and discard conversations. In-app updates verify SHA-256 checksums.</p>
+    </article>
+  </div>
+</section>
+<section id="gallery" class="gallery">
+  <div class="eyebrow" data-zh="03 / 实机渲染图集">03 / Gallery</div>
+  <h2 data-zh="从第一下敲键，到最后一份战报。">From first keystroke to final report.</h2>
+  <figure>
+    <figcaption data-zh="全员到齐 · 22 位工位搭子">Meet all 22 companions</figcaption>
+    <a href="./assets/characters-showcase.png"><img loading="lazy" src="./assets/characters-showcase.png" width="2400" height="1920" alt="Character roster and four modeling styles" data-alt="全角色图鉴与四种画风对比"></a>
+  </figure>
+  <figure>
+    <figcaption data-zh="四边磁吸停靠 · 给代码留出空间">Dock on any edge to make room for code</figcaption>
+    <a href="./assets/docking-modes.png"><img loading="lazy" src="./assets/docking-modes.png" width="2000" height="1240" alt="Top, bottom, left and right docking" data-alt="顶部、底部与左右侧边停靠"></a>
+  </figure>
+  <figure>
+    <figcaption data-zh="老板战报 · 30 天样例">Boss Report · 30-day sample</figcaption>
+    <a href="./assets/report-en.png"><img loading="lazy" id="report" src="./assets/report-en.png" width="1200" height="630" alt="Sample Boss Report" data-alt="老板战报样例"></a>
+  </figure>
+</section>
+</main>
+<footer>
+  <div class="row"><span data-zh="原创 @langty-lty">Original by @langty-lty</span><span>QQ: <span id="qq">673102075</span></span><button class="copy" data-copy="qq" data-zh="复制 QQ">Copy QQ</button></div>
+  <span>GNU GPL-3.0</span>
+  <a href="https://github.com/langty-lty/bosscat/releases" data-zh="历史版本">Releases</a>
+  <a class="star" href="https://github.com/langty-lty/bosscat" data-zh="★ 在 GitHub 点星">★ Star on GitHub</a>
+</footer>
+<script>
+const byId = id => document.getElementById(id)
+const styles = [
+  ['gacha-chibi','Gacha Chibi','原画立绘'], ['live2d-cel','Cel Sticker','赛璐璐贴纸'],
+  ['figurine-3d','3D Figurine','3D 手办'], ['hd-pixel','HD Pixel','高精像素']
+]
+const crew = [
+  ['milk-dragon','Milk Dragon','奶龙'], ['overtime-cat','Overtime Cat','加班猫'],
+  ['lobster','Claude Lobster','小龙虾'], ['doubao','Soy Milk','豆奶'],
+  ['gpt-girl','GPT Girl','GPT 娘'], ['gemini-girl','Gemini Girl','Gemini 娘'],
+  ['whale','Whale Maid','鲸鱼娘'], ['nai-mao','Nai Cat','奶猫']
+]
+let zh = navigator.language.toLowerCase().startsWith('zh')
+try {
+  const saved = localStorage.getItem('bosscat-language')
+  if (saved) zh = saved === 'zh-CN'
+} catch {}
+let style = 0, character = 0
+const translations = [...document.querySelectorAll('[data-zh],[data-alt]')].map(el =>
+  [el, el.dataset.alt ? 'alt' : 'textContent', el.dataset.alt ? el.alt : el.textContent])
+function sprite(img, id) {
+  const path = styles[style][0] + '/' + id + '.png'
+  if (img.dataset.path === path) return
+  img.dataset.path = path
+  const local = '../public/models/' + path
+  const sourceTree = location.protocol === 'file:' && location.pathname.endsWith('/docs/index.html')
+  img.onerror = () => {
+    img.onerror = null
+    img.src = sourceTree ? './models/' + path : local
+  }
+  img.src = sourceTree ? local : './models/' + path
+}
+function options(id, items, select) {
+  const container = byId(id)
+  items.forEach((item, i) => {
+    const button = document.createElement('button')
+    if (id === 'crew') {
+      const thumbnail = new Image(576, 544)
+      thumbnail.alt = ''
+      button.append(thumbnail)
+    }
+    button.append(document.createElement('span'))
+    button.onclick = () => { select(i); preview() }
+    container.append(button)
+  })
+}
+options('crew', crew, i => character = i)
+options('styles', styles, i => style = i)
+function preview() {
+  const lang = zh ? 2 : 1
+  for (const [id, items, index] of [['styles', styles, style], ['crew', crew, character]]) {
+    Array.from(byId(id).children).forEach((button, i) => {
+      button.setAttribute('aria-pressed', i === index)
+      button.lastChild.textContent = items[i][lang]
+      if (id === 'crew') sprite(button.firstChild, items[i][0])
+    })
+  }
+  byId('portrait').alt = crew[character][lang] + ' · ' + styles[style][lang]
+  sprite(byId('portrait'), crew[character][0])
+}
+function translate() {
+  const lang = zh ? 'zh-CN' : 'en'
+  document.documentElement.lang = lang
+  document.title = zh ? 'BossCat · 你的 AI 工位搭子' : 'BossCat · Your AI crew on your desktop'
+  byId('language').textContent = zh ? 'English' : '简体中文'
+  for (const [el, prop, english] of translations) {
+    el[prop] = zh ? el.dataset.zh || el.dataset.alt : english
+  }
+  const report = byId('report')
+  report.parentElement.href = report.src = './assets/report-' + lang + '.png'
+  preview()
+}
+byId('language').onclick = () => {
+  zh = !zh
+  translate()
+  try { localStorage.setItem('bosscat-language', document.documentElement.lang) } catch {}
+}
+translate()
+document.querySelectorAll('[data-copy]').forEach(button => {
+  button.onclick = async () => {
+    const target = byId(button.dataset.copy)
+    try {
+      await navigator.clipboard.writeText(target.textContent)
+    } catch {
+      const range = document.createRange()
+      range.selectNodeContents(target)
+      const selection = window.getSelection()
+      selection.removeAllRanges()
+      selection.addRange(range)
+      if (!document.execCommand('copy')) {
+        button.textContent = zh ? '请手动复制' : 'Copy manually'
+        return
+      }
+      selection.removeAllRanges()
+    }
+    button.textContent = zh ? '已复制 ✓' : 'Copied ✓'
+    clearTimeout(button.timer)
+    button.timer = setTimeout(() => {
+      button.textContent = zh ? button.dataset.zh : button.dataset.copy === 'qq' ? 'Copy QQ' : 'Copy'
+    }, 1600)
+  }
+})
+</script>
+</body>
+</html>

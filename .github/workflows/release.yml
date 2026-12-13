@@ -59,24 +59,34 @@ jobs:
           tagName: ${{ inputs.tag || github.ref_name }}
           releaseName: 'BossCat ${{ inputs.tag || github.ref_name }}'
           releaseBody: |
-            Your AI desk crew is ready. / 你的 AI 猫咪战队已就位。
+            [Official website / 官方宣传页](https://langty-lty.github.io/bosscat/) · [README](https://github.com/langty-lty/bosscat#readme) · [中文说明](https://github.com/langty-lty/bosscat/blob/main/README.zh-CN.md)
+
+            ## Highlights / 版本亮点
+            - 22 characters × 4 modeling styles, all in their original colors. / 22 位角色 × 4 套建模画风，保留原画色彩。
+            - 3D desk with a mechanical keyboard and optional switch ASMR. / 3D 工位搭配机械键盘，可开启轴体 ASMR 音效。
+            - Local token analytics and a 30-day activity heatmap. / 本地 Token 用量分析与 30 天活跃热力图。
 
             ## Download / 下载安装
-            - macOS: Universal `.dmg` for Apple Silicon & Intel. / 通用 `.dmg`，兼容 Apple Silicon 与 Intel。
-            - Windows: `.exe` (NSIS installer). / `.exe`（NSIS 安装程序）。
-            - Linux: `.AppImage` or `.deb`. / `.AppImage` 或 `.deb`。
+            - macOS Universal `.dmg` (Apple Silicon & Intel) / 通用安装包
+            - Windows `.exe` (NSIS) / 安装程序
+            - Linux `.AppImage` or `.deb` / 两种格式任选
+
+            **macOS one-line install or upgrade / macOS 终端一键安装或升级**
+
+            ```sh
+            curl -fsSL https://raw.githubusercontent.com/langty-lty/bosscat/main/scripts/install-macos.sh | bash
+            ```
 
             ## First launch / 首次启动
-            These builds are unsigned. / 当前安装包未签名。
-            - macOS: drag BossCat into Applications, then run the command below if Gatekeeper blocks the first launch. / 将 BossCat 拖入“应用程序”，首次启动被 Gatekeeper 拦截时执行：
+            These builds are unsigned. Proceed only if you trust the download. / 安装包未签名，请确认下载来源可信后再继续。
+
+            - macOS — Move BossCat to Applications. If Gatekeeper blocks it, run the command below. / 将 BossCat 拖入“应用程序”。若 Gatekeeper 拦截，执行以下命令。
 
               ```sh
               xattr -cr /Applications/BossCat.app
               ```
 
-            - Windows SmartScreen: More info → Run anyway. / 点击“更多信息 → 仍要运行”。
-
-            See the README for all six v0.7.0 features and setup instructions. / 六项 v0.7.0 新功能与接入说明见 README。
+            - Windows SmartScreen — More info → Run anyway / 更多信息 → 仍要运行
           releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}

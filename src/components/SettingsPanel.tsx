@@ -4,14 +4,12 @@ import { computeDeskDecor, type DeskDecorState } from "../cat/deskDecor";
 import { useEffect, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { POMODORO_PRESETS, type usePomodoro } from "../hooks/usePomodoro";
-import { SKIN_IDS } from "../cat/skins";
-import { getCharacterSkin } from "../cat/characters";
 import { MODEL_STYLE_IDS, type ModelStyleId, DOCK_MODES, type DockMode, MASCOT_CHARACTER_IDS, MILK_FAMILY_CHARACTER_IDS, AI_GIRL_CHARACTER_IDS, normalizeProvider, type CatSkinId, type CharacterId, type HookConnectionInfo, type HookInstallResult, type AppVersionInfo, type UpdateCheckResult, type UpdateProgressEvent } from "../types/agent";
 import { translations, type Language } from "../i18n";
 import { resolveOfficialAttribution } from "../attribution";
 import { DAILY_BUDGET_OPTIONS, getAgentKey, getSlotAppearance, LAYOUT_ROW_MODES, MAX_CATS_OPTIONS, MAX_DESK_CATS, mergeKnownAgents, removeSlotAppearance, setSlotAppearance, type KnownAgentRegistry, type LayoutRows, type MaxCats } from "../preferences";
 import type { DemoCat } from "../demo/scenarios";
-import { characterPackFilename, serializeCharacterPack, importCharacterPackJson, type CustomCharacter, characterPalettes, deleteCustomCharacter, fallbackCustomReferences, getCustomCharacters, isCustomCharacterId, MAX_CUSTOM_CHARACTERS, prepareCustomPngDataUrl, saveCustomCharacter } from "../cat/customCharacters";
+import { characterPackFilename, serializeCharacterPack, importCharacterPackJson, type CustomCharacter, deleteCustomCharacter, fallbackCustomReferences, getCustomCharacters, isCustomCharacterId, MAX_CUSTOM_CHARACTERS, prepareCustomPngDataUrl, saveCustomCharacter } from "../cat/customCharacters";
 
 interface Props {
   modelStyle?: ModelStyleId; onModelStyle?: (style: ModelStyleId) => void;
@@ -196,7 +194,6 @@ export function SettingsPanel(props: Props) {
           <button type="submit" disabled={importing || customCharacters.length >= MAX_CUSTOM_CHARACTERS}>{importing ? (zh ? "导入中…" : "Importing…") : (zh ? "保存并启用" : "Save & activate")}</button>
         </form></details>}
         {group === "custom" && <><label className="skin-pack-import">{zh ? "导入皮肤包 (.bosscat.json)" : "Import skin pack (.bosscat.json)"}<input type="file" accept=".json,application/json" disabled={importing || customCharacters.length >= MAX_CUSTOM_CHARACTERS} aria-label={zh ? "导入皮肤包" : "Import skin pack"} onChange={(event) => void importPack(event.currentTarget)} /></label>{importError && <p role="alert">{importError}</p>}</>}
-        <div className="palette-dots" role="group" aria-label={t.palette}>{SKIN_IDS.map((id) => <button className="palette-dot" key={id} aria-label={characterPalettes(props.character, props.language)[id]} title={characterPalettes(props.character, props.language)[id]} aria-pressed={props.skin === id} style={{ background: getCharacterSkin(props.character, id).fur }} onClick={() => props.onSkin(id)} />)}</div>
       </div>
     </section>}
     {tab === "layout" && <section className="settings-section">
@@ -238,7 +235,6 @@ export function SettingsPanel(props: Props) {
           </div>
           <div className="recognized-controls">
             <div className="recognized-appearance"><select aria-label={agent.name} value={agent.character} onChange={(event) => props.onKnownAgents({ ...props.knownAgents, [agent.key]: { ...agent, character: event.target.value as CharacterId } })}>{groups.map(([key, label, ids]) => <optgroup key={key} label={label}>{ids.map((id) => <option key={id} value={id}>{t.characters[id]}</option>)}</optgroup>)}{customCharacters.length > 0 && <optgroup label="自定义 / Custom">{customCharacters.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</optgroup>}</select></div>
-            <span className="agent-palettes" role="group" aria-label={`${agent.name} ${t.palette}`}>{SKIN_IDS.map((id) => <button key={id} aria-label={`${agent.name}: ${characterPalettes(agent.character, props.language)[id]}`} aria-pressed={(agent.skin ?? props.defaultSkin ?? props.skin) === id} style={{ background: getCharacterSkin(agent.character, id).fur }} onClick={() => props.onKnownAgents({ ...props.knownAgents, [agent.key]: { ...agent, skin: id } })} />)}</span>
           </div>
           {!props.mergeSameAgent && slots.length > 0 && <div className="agent-slot-rows">
             {slots.map((slot) => {
@@ -248,7 +244,6 @@ export function SettingsPanel(props: Props) {
               return <div className="agent-slot-row" key={slot}>
                 <span className="recognized-name" title={name}>#{slot}</span>
                 <div className="recognized-appearance"><select aria-label={name} value={appearance.character} onChange={(event) => props.onKnownAgents(setSlotAppearance(props.knownAgents, agent, slot, { character: event.target.value as CharacterId }))}>{groups.map(([key, label, ids]) => <optgroup key={key} label={label}>{ids.map((id) => <option key={id} value={id}>{t.characters[id]}</option>)}</optgroup>)}{customCharacters.length > 0 && <optgroup label="自定义 / Custom">{customCharacters.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</optgroup>}</select></div>
-                <span className="agent-palettes" role="group" aria-label={`${name} ${t.palette}`}>{SKIN_IDS.map((id) => <button key={id} aria-label={`${name}: ${characterPalettes(appearance.character, props.language)[id]}`} aria-pressed={(appearance.skin ?? props.defaultSkin ?? props.skin) === id} style={{ background: getCharacterSkin(appearance.character, id).fur }} onClick={() => props.onKnownAgents(setSlotAppearance(props.knownAgents, agent, slot, { skin: id }))} />)}</span>
                 {saved && <button className="remove-agent-slot" aria-label={t.removeAgentSlot.replace("{name}", name)} title={t.removeAgentSlot.replace("{name}", name)} onClick={() => props.onKnownAgents(removeSlotAppearance(props.knownAgents, agent.key, slot))}>×</button>}
               </div>;
             })}
