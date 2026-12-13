@@ -39,14 +39,17 @@ import json, sys
 event = json.load(sys.stdin)
 if not isinstance(event, dict):
     raise ValueError("Expected an object")
+if not isinstance(event.get("reason"), str) and isinstance(event.get("payload"), dict):
+    event["reason"] = event["payload"].get("reason")
 json.dump({key: event.get(key) if isinstance(event.get(key), str) else None
-           for key in ("type", "thread-id", "cwd")}, sys.stdout)
+           for key in ("type", "thread-id", "cwd", "reason")}, sys.stdout)
 ') || exit 0
 elif command -v node >/dev/null 2>&1; then
     PAYLOAD=$(printf '%s' "$NOTIFICATION" | node -e '
 const event = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
 if (!event || typeof event !== "object" || Array.isArray(event)) process.exit(1);
-const metadata = Object.fromEntries(["type", "thread-id", "cwd"].map(key =>
+if (typeof event.reason !== "string") event.reason = event.payload?.reason;
+const metadata = Object.fromEntries(["type", "thread-id", "cwd", "reason"].map(key =>
     [key, typeof event[key] === "string" ? event[key] : null]));
 process.stdout.write(JSON.stringify(metadata));
 ') || exit 0

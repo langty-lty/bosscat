@@ -74,12 +74,30 @@ pub fn claude_event(v: &Value) -> Result<IncomingEvent, String> {
     })
 }
 
+pub(crate) fn codex_aborted_state(reason: Option<&str>) -> &'static str {
+    if reason.is_some_and(|reason| {
+        matches!(
+            reason.trim().to_ascii_lowercase().as_str(),
+            "interrupted" | "cancelled" | "canceled" | "user_interrupted" | "aborted_by_user"
+        )
+    }) {
+        "idle"
+    } else {
+        "error"
+    }
+}
+
 pub fn codex_event(v: &Value) -> Result<IncomingEvent, String> {
     let kind = v["type"].as_str().ok_or("Missing type")?;
     let state = match kind {
         "agent-turn-complete" | "task_complete" => "done",
         "turn-started" | "task_started" => "thinking",
-        "turn_aborted" | "error" => "error",
+        "turn_aborted" => codex_aborted_state(
+            v["reason"]
+                .as_str()
+                .or_else(|| v["payload"]["reason"].as_str()),
+        ),
+        "error" => "error",
         "approval-requested" => "waiting",
         _ => return Err("Unsupported Codex notification".into()),
     };
@@ -397,6 +415,54 @@ mod tests {
         let event = codex_event(&json!({ "type": "agent-turn-complete", "thread-id": "b", "last-assistant-message": "SECRET" })).unwrap();
         assert_eq!(event.state, "done");
         assert!(!format!("{event:?}").contains("SECRET"));
+    }
+
+    #[test]
+    fn codex_aborted_hook_distinguishes_cancellation_from_errors() {
+        let path =
+            std::env::temp_dir().join(format!("bosscat-codex-aborted-hook-{}.json", now_ms()));
+        let hub = Arc::new(Mutex::new(SessionHub::new(path.clone())));
+        let notify: Notify = Arc::new(|| {});
+        let mut error_count = 0;
+        for (index, (metadata, state)) in [
+            (json!({ "reason": "interrupted" }), "idle"),
+            (json!({ "reason": "  CANCELLED  " }), "idle"),
+            (json!({ "reason": "canceled" }), "idle"),
+            (json!({ "reason": "user_interrupted" }), "idle"),
+            (json!({ "reason": "aborted_by_user" }), "idle"),
+            (json!({ "payload": { "reason": " InTeRrUpTeD " } }), "idle"),
+            (json!({ "payload": { "reason": "cancelled" } }), "idle"),
+            (json!({}), "error"),
+            (json!({ "reason": "failed" }), "error"),
+            (json!({ "payload": { "reason": "timeout" } }), "error"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let id = format!("aborted-{index}");
+            let mut body = metadata;
+            body["type"] = "turn_aborted".into();
+            body["thread-id"] = id.clone().into();
+            let (status, _) = route(
+                "POST",
+                "/hooks/codex",
+                body.to_string().as_bytes(),
+                &hub,
+                0,
+                &notify,
+            );
+            assert_eq!(status, 200);
+            let hub = hub.lock().unwrap();
+            assert_eq!(hub.list().iter().find(|s| s.id == id).unwrap().state, state);
+            error_count += u64::from(state == "error");
+            assert_eq!(hub.stats.error_count, error_count);
+        }
+        let event = codex_event(&json!({
+            "type": "error", "thread-id": "real-error", "reason": "interrupted"
+        }))
+        .unwrap();
+        assert_eq!(event.state, "error");
+        let _ = std::fs::remove_file(path);
     }
 
     #[test]

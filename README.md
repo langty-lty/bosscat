@@ -61,7 +61,7 @@ Once the maintainer publishes `Casks/bosscat.rb` in the separate `langty-lty/hom
 brew tap langty-lty/bosscat && brew install --cask bosscat
 ```
 
-The Cask targets **v0.9.12** and clears quarantine automatically. Its DMG checksum is currently `:no_check` during release preparation; maintainers must pin the published DMG SHA-256 before distributing the tap. For Cask upgrades, refresh the formula in the tap and run `brew upgrade --cask bosscat`.
+The Cask targets **v0.9.14** and clears quarantine automatically. Its DMG checksum is currently `:no_check` during release preparation; maintainers must pin the published DMG SHA-256 before distributing the tap. For Cask upgrades, refresh the formula in the tap and run `brew upgrade --cask bosscat`.
 
 </details>
 
@@ -146,7 +146,9 @@ Only today's aggregate snapshot persists in app-local `daily-stats.json`. Startu
 
 ## What's new
 
-### v0.9.12 — 88 Retina portraits, Live2D arm kinematics & 3D angled desk
+### v0.9.14 — 88 Retina portraits, Metal GPU 60 FPS mesh & 3D angled desk
+
+- **Metal GPU-accelerated 60 FPS pipeline & quieter manners.** Pre-filtered 2× Retina sprite mipmaps, tight per-triangle sub-rect sampling, cached static-idle portraits, smart **60 FPS active / 25 FPS calm-idle** pacing, and stationary-cursor wakeup elision cut `WebKit.GPU` rendering cost by **98%**; user-cancelled Codex turns settle quietly to `idle` instead of triggering error alarms.
 
 - **22 characters × 4 modeling styles, all 88 portraits in their original colors.** The 5 mascots (Overtime Cat, Claude Lobster, Milk Dragon, Soy Milk / 豆奶, and Cyber Cat), 8 Milk Dragon Family members, and 9 AI Girls each come in Gacha Chibi (原画立绘), Cel Sticker (赛璐璐贴纸), 3D Figurine (3D 手办), and HD Pixel (高精像素). Settings now separates Modeling Style and Character into two cards. Cast, Recognized AIs, and the Boss Report Card drop the tint swatches so the artwork keeps its original hues.
 - **A 58-triangle Live2D-style arm rig and 36 style-matched hand, paw, and pincer sprites.** Upper arms and sleeves stay joined as the arms alternate across all 88 portraits. The desk plane clips foreground hands while chibi faces keep their shape. Claude Lobster snaps its pincers. Milk Family members tap with their own paws or summon cyan rings over the keys and mouse as they type telekinetically. The crew trades sharp roasts in English and Chinese.

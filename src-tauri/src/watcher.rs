@@ -1,6 +1,6 @@
 use crate::{
     presence,
-    server::{coding_tool, Notify, SharedHub},
+    server::{codex_aborted_state, coding_tool, Notify, SharedHub},
     state::{now_ms, project_name, IncomingEvent, Source},
 };
 use serde_json::Value;
@@ -83,7 +83,8 @@ pub fn parse_codex_line(v: &Value) -> Option<IncomingEvent> {
                 "thinking"
             }
             ("event_msg", "task_complete") => "done",
-            (_, "turn_aborted" | "error") => "error",
+            (_, "turn_aborted") => codex_aborted_state(payload["reason"].as_str()),
+            (_, "error") => "error",
             _ => return None,
         }
     }
@@ -1094,6 +1095,45 @@ mod tests {
             assert_eq!(event.state, state);
         }
     }
+
+    #[test]
+    fn codex_aborted_turns_distinguish_cancellation_from_errors() {
+        let path = std::env::temp_dir().join(format!("bosscat-codex-aborted-{}.json", now_ms()));
+        let mut hub = crate::state::SessionHub::new(path.clone());
+        let mut error_count = 0;
+        for (index, (reason, state)) in [
+            (Some("interrupted"), "idle"),
+            (Some("  InTeRrUpTeD  "), "idle"),
+            (Some("cancelled"), "idle"),
+            (Some(" CANCELED "), "idle"),
+            (Some("user_interrupted"), "idle"),
+            (Some("aborted_by_user"), "idle"),
+            (None, "error"),
+            (Some(""), "error"),
+            (Some("failed"), "error"),
+            (Some("error"), "error"),
+            (Some("timeout"), "error"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut line = serde_json::json!({
+                "type": "event_msg",
+                "payload": { "type": "turn_aborted" }
+            });
+            if let Some(reason) = reason {
+                line["payload"]["reason"] = reason.into();
+            }
+            let mut event = parse_codex_line(&line).unwrap();
+            assert_eq!(event.state, state, "reason: {reason:?}");
+            event.id = format!("aborted-{index}");
+            hub.update(event, Source::Watcher, 1000).unwrap();
+            error_count += u64::from(state == "error");
+            assert_eq!(hub.stats.error_count, error_count);
+        }
+        let _ = fs::remove_file(path);
+    }
+
     #[test]
     fn stale_logs_are_not_revived_and_estimated_activity_settles() {
         assert!(recent_log(1000, 120_999));

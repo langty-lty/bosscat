@@ -50,7 +50,7 @@ def check_post(expected):
     assert path == "/hooks/codex", path
     assert content_type == "application/json", content_type
     assert body == expected, body
-    assert set(body) == {"type", "thread-id", "cwd"}, body
+    assert set(body) == {"type", "thread-id", "cwd", "reason"}, body
     assert "PRIVATE" not in json.dumps(body), body
 
 
@@ -58,6 +58,7 @@ metadata = {
     "type": "agent-turn-complete",
     "thread-id": "test-thread",
     "cwd": '/tmp/项目 with spaces/"quoted"',
+    "reason": None,
 }
 event = {
     **metadata,
@@ -81,6 +82,19 @@ try:
     run("--port", port, json.dumps({**event, "cwd": {"secret": "PRIVATE"}}))
     check_post({**metadata, "cwd": None})
 
+    def check_reasons(env=None):
+        for fields, reason in [
+            ({"type": "turn_aborted", "reason": "interrupted"}, "interrupted"),
+            ({"type": "turn_aborted", "payload": {"reason": "cancelled", "text": "PRIVATE"}}, "cancelled"),
+            ({"type": "turn_aborted", "reason": "failed", "payload": {"reason": "interrupted"}}, "failed"),
+            ({"type": "turn_aborted", "reason": {"text": "PRIVATE"}}, None),
+            ({"type": "turn_aborted", "payload": {"reason": {"text": "PRIVATE"}}}, None),
+        ]:
+            run("--port", port, json.dumps({**event, **fields}), env=env)
+            check_post({**metadata, "type": "turn_aborted", "reason": reason})
+
+    check_reasons()
+
     # Remove python3 from PATH so the actual Node fallback handles the request.
     node = shutil.which("node")
     curl = shutil.which("curl")
@@ -91,6 +105,7 @@ try:
             env = {**os.environ, "PATH": path}
             run("--port", port, notification, env=env)
             check_post(metadata)
+            check_reasons(env)
             run("--port", port, "invalid JSON", env=env)
             node_checked = True
 
@@ -127,5 +142,5 @@ finally:
     worker.join(timeout=2)
 
 fallback = "Python + Node fallback" if node_checked else "Python (Node unavailable)"
-print(f"Codex shell notify: privacy, port flags, invalid input, offline and timeout checks passed ({fallback}).")
+print(f"Codex shell notify: cancellation reasons, privacy, port flags, invalid input, offline and timeout checks passed ({fallback}).")
 PY

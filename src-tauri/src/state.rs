@@ -497,7 +497,8 @@ impl SessionHub {
                 self.dirty |= seconds > 0;
             }
             t.accounted_at = t.accounted_at.max(now);
-            if (active(&s.state) && now.saturating_sub(s.updated_at) >= 35_000)
+            if ((active(&s.state) || s.state == "error")
+                && now.saturating_sub(s.updated_at) >= 35_000)
                 || (s.state == "done" && now.saturating_sub(t.state_since) >= 12_000)
             {
                 t.state_since = if s.state == "done" {
@@ -875,6 +876,106 @@ mod tests {
             "last idle session yields to the default resting pet"
         );
         let _ = fs::remove_file(path);
+    }
+
+    #[test]
+    fn errors_cool_after_35_seconds_from_the_latest_event_then_hide_when_idle() {
+        let path = std::env::temp_dir().join(format!("bosscat-error-cooldown-{}.json", now_ms()));
+        let mut hub = SessionHub::new(path.clone());
+        let error = || IncomingEvent {
+            id: "error".into(),
+            provider: "codex".into(),
+            state: "error".into(),
+            intensity: Some(0.9),
+            detail: Some("Tool failed".into()),
+            tool_name: Some("shell".into()),
+            ..Default::default()
+        };
+        hub.update(error(), Source::Hook, 1000).unwrap();
+        hub.tick(35_999);
+        assert_eq!(hub.list()[0].state, "error");
+        hub.update(error(), Source::Hook, 35_999).unwrap();
+        hub.tick(36_000);
+        assert_eq!(
+            hub.list()[0].state,
+            "error",
+            "a new error renews the cooldown"
+        );
+        hub.tick(70_998);
+        assert_eq!(hub.list()[0].state, "error");
+        hub.tick(70_999);
+        let cooled = &hub.list()[0];
+        assert_eq!(cooled.state, "idle");
+        assert_eq!(cooled.intensity, 0.0);
+        assert_eq!(cooled.detail, None);
+        assert_eq!(cooled.tool_name, None);
+        assert_eq!(cooled.updated_at, 35_999);
+        assert_eq!(hub.sessions["error"].state_since, 70_999);
+        assert_eq!(hub.stats.error_count, 1);
+        assert_eq!(hub.stats.total_active_seconds, 0);
+        hub.tick(160_999);
+        assert_eq!(hub.list().len(), 1);
+        hub.tick(161_000);
+        assert!(hub.list().is_empty());
+        assert!(
+            hub.sessions.contains_key("error"),
+            "recent counters are retained"
+        );
+        let _ = fs::remove_file(path);
+    }
+
+    #[test]
+    fn delayed_error_cooldown_preserves_idle_deadlines_and_open_app_presence() {
+        for (label, open, waiting, idle_limit) in [
+            ("alone", false, false, 90_000),
+            ("beside-waiting", false, true, 45_000),
+            ("open", true, false, 90_000),
+        ] {
+            let path = std::env::temp_dir()
+                .join(format!("bosscat-error-cooldown-{label}-{}.json", now_ms()));
+            let mut hub = SessionHub::new(path.clone());
+            hub.update(
+                IncomingEvent {
+                    id: "error".into(),
+                    provider: "codex".into(),
+                    state: "error".into(),
+                    ..Default::default()
+                },
+                Source::Hook,
+                1000,
+            )
+            .unwrap();
+            if open {
+                hub.sync_presence(open_codex(), 2000);
+            }
+            if waiting {
+                hub.update(
+                    IncomingEvent {
+                        id: "waiting".into(),
+                        provider: "claude".into(),
+                        state: "waiting".into(),
+                        ..Default::default()
+                    },
+                    Source::Hook,
+                    2000,
+                )
+                .unwrap();
+            }
+            // A delayed tick starts the idle timeout at the original cooldown deadline.
+            let idle_deadline = 36_000 + idle_limit;
+            hub.tick(idle_deadline);
+            assert_eq!(hub.sessions["error"].session.state, "idle");
+            assert_eq!(hub.sessions["error"].state_since, 36_000);
+            assert!(hub.list().iter().any(|s| s.id == "error"));
+            hub.tick(idle_deadline + 1);
+            assert_eq!(hub.list().iter().any(|s| s.id == "error"), open);
+            if open {
+                assert_eq!(hub.list()[0].state, "idle");
+                hub.sync_presence(Vec::new(), idle_deadline + 2);
+                assert!(hub.list().is_empty());
+            }
+            let _ = fs::remove_file(path);
+        }
     }
 
     #[test]
