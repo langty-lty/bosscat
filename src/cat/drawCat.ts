@@ -1,5 +1,5 @@
-import { armStrokePhase, computePortraitRig, drawArticulatedPortraitMesh, keyTravel } from "./portraitMesh";
-import { deskHandPose, drawCharacterHand, hasRoundPaws, visibleHandSides } from "./characterHands";
+import { armStrokePhase, computePortraitRig, drawArticulatedPortraitMesh, inwardArmTuck, keyTravel } from "./portraitMesh";
+import { deskHandPose, drawCharacterHand, characterHandRig, visibleHandSides } from "./characterHands";
 import { drawDeskOrnaments, type DeskDecorState } from "./deskDecor";
 import { translations, waitingText, type Language } from "../i18n";
 import type { AgentSession, CharacterId, ModelStyleId } from "../types/agent";
@@ -188,7 +188,7 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
 
     // Tuck the artwork's waist cut deep behind the desk, clipping any low side tips.
     ctx.save(); ctx.beginPath(); ctx.roundRect(0, 0, CAT_WIDTH, 182, 0); ctx.clip();
-    const articulated = image && t > 0 && (state !== "idle" || petted);
+    const articulated = image && t > 0 && (state !== "idle" || petted || inwardArmTuck(character) > 0);
     ctx.translate(146, portraitAnchorY(character));
     if (image) {
       const scale = Math.min(190 / image.naturalWidth, 184 / image.naturalHeight);
@@ -196,7 +196,7 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
       ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
       if (palette !== "none") ctx.filter = palette;
       if (articulated) {
-        const rig = computePortraitRig(petted ? "done" : state, t, intensity, bounce, petted);
+        const rig = computePortraitRig(petted ? "done" : state, t, intensity, bounce, petted, character);
         bodySwayX = rig.torsoDx;
         drawArticulatedPortraitMesh(ctx, image, drawW, drawH, rig, character);
       } else ctx.drawImage(image, Math.round(-drawW / 2), -drawH, drawW, drawH);
@@ -242,8 +242,10 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
     x: 100, y: 181, width: 92, height: 18.5, gold: decor?.goldKeyboard, intensity,
   });
   const mouseX = 201 + (state === "tool" ? Math.sin(phase * 0.5) * 1.2 : 0);
-  const hands = visibleHandSides(character, modelStyle).map(side => ({
-    side, pose: deskHandPose(side, petted ? "done" : state, t, phase, intensity, bounce, mouseX, bodySwayX, hasRoundPaws(character)),
+  const sides = visibleHandSides(character, modelStyle);
+  const handsFree = !isCustomCharacterId(character) && sides.length === 0;
+  const hands = sides.map(side => ({
+    side, pose: deskHandPose(side, petted ? "done" : state, t, phase, intensity, bounce, mouseX, bodySwayX, character, modelStyle),
   }));
   function drawHands(overLaptop: boolean) {
     for (const { side, pose } of hands) {
@@ -251,15 +253,19 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
     }
   }
   // Keep impact light on the keys, beneath the fingers.
+  const impactSpan = handsFree ? 24 : characterHandRig(character, modelStyle).halfSpan;
   if (typing || state === "tool") for (const side of [-1, 1] as const) {
     if (state === "tool" && side === 1) continue;
     const strike = Math.sin(phase + (side === 1 ? Math.PI : 0));
-    if (strike <= 0.2) continue;
-    const x = side === -1 ? 120 + keyTravel(t, true) : 172 + keyTravel(t, false);
+    if (strike <= (handsFree ? 0.15 : 0.2)) continue;
+    const x = 146 + side * impactSpan + keyTravel(t, side === -1);
     ctx.save(); ctx.shadowColor = workstationAccent; ctx.shadowBlur = 2;
-    ctx.beginPath(); ctx.ellipse(x, 190, 9 + strike * 4, 2 + strike * 1.5, 0, 0, Math.PI * 2);
+    ctx.beginPath(); ctx.ellipse(x, handsFree ? 189.5 : 190, 9 + strike * 4, 2 + strike * 1.5, 0, 0, Math.PI * 2);
     ctx.strokeStyle = `${workstationAccent}88`; ctx.lineWidth = 1; ctx.stroke();
-    ellipse(x + 1, 187 - strike * 2, 1, 1, workstationAccent);
+    if (handsFree) {
+      ellipse(x, 189.5, 2.6, 1.5, "#ffffff");
+      text("✦", x, 185 - strike * 4, workstationAccent, 7);
+    } else ellipse(x + 1, 187 - strike * 2, 1, 1, workstationAccent);
     ctx.restore();
   }
 
@@ -271,6 +277,15 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
   rect(mouseX - 0.8, mouseY - 3.7, 1.6, 3, 0.8, theme.mouse.wheel);
   rect(mouseX - 0.45, mouseY - 3.2, 0.9, 1.7, 0.4, theme.mouse.light);
   for (let i = 0; i < 3; i++) line([[mouseX - 3 + i * 2, mouseY + 4], [mouseX - 1 + i * 2, mouseY + 4]], theme.keyboard.underglow[i], 0.8);
+  if (handsFree && state === "tool") {
+    ctx.save(); ctx.shadowColor = workstationAccent; ctx.shadowBlur = 3;
+    ctx.strokeStyle = `${workstationAccent}aa`; ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.ellipse(mouseX, mouseY - 0.5, 7.2 + Math.sin(phase) * 0.9, 6.4 + Math.cos(phase) * 0.7, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    text("✦", mouseX + Math.cos(t * 7) * 8, mouseY - 5 + Math.sin(t * 7) * 3, workstationAccent, 7);
+    ctx.restore();
+  }
   drawHands(false);
 
   if (decor) drawDeskOrnaments(ctx, decor, t, accent, true);

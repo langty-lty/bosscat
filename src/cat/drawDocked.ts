@@ -1,5 +1,5 @@
 import { drawDeskOrnaments, drawSideDeskOrnaments, type DeskDecorState } from "./deskDecor";
-import type { AgentSession, CharacterId, DockMode, ModelStyleId } from "../types/agent";
+import { isCustomCharacterId, type AgentSession, type CharacterId, type DockMode, type ModelStyleId } from "../types/agent";
 import { drawCharacterHand, visibleHandSides } from "./characterHands";
 import { waitingText, type Language } from "../i18n";
 import type { CatSkin } from "./skins";
@@ -47,7 +47,10 @@ export function drawDocked(ctx: CanvasRenderingContext2D, dock: DockMode, sessio
   round(railStart, side ? 93 : 5, side ? 216 : 256, 2, theme.id === "cyber-neon" ? accent : theme.desk.trim);
   ctx.restore();
 
-  const peek = side && state === "waiting" ? 5 : state === "coding" ? 3 + Math.sin(t * 13) * 2 : 0;
+  const hands = visibleHandSides(character, modelStyle);
+  const handsFreeTyping = typing && !isCustomCharacterId(character) && hands.length === 0;
+  const hop = handsFreeTyping ? Math.abs(Math.sin(t * 15)) * 2.5 : 0;
+  const peek = (side && state === "waiting" ? 5 : state === "coding" ? 3 + Math.sin(t * 13) * 2 : 0) + hop;
   ctx.save(); ctx.translate(128, side ? -22 - peek : -10 + peek); ctx.scale(0.66, 0.66); ctx.translate(-150, 0);
   // Crop the sprite above the keyboard rail; custom portraits retain their body renderer.
   ctx.beginPath(); ctx.roundRect(60, 12, 200, 145, [18, 18, 35, 35]); ctx.clip();
@@ -68,7 +71,17 @@ export function drawDocked(ctx: CanvasRenderingContext2D, dock: DockMode, sessio
       label(state === "tool" ? "⌕" : "✦", 83 + i * 22, inward(119 + travel), accent, 7 + i % 3);
     }
   }
-  for (const hand of visibleHandSides(character, modelStyle)) {
+  if (handsFreeTyping) {
+    ctx.save(); ctx.shadowColor = accent; ctx.shadowBlur = 3;
+    ctx.strokeStyle = accent; ctx.lineWidth = 0.8;
+    for (const s of [-1, 1]) {
+      if (-s * Math.sin(t * 15) <= 0.15) continue;
+      oval(128 + s * (side ? 44 : 24), side ? 83 : 104, 5, 2, `${accent}66`);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  for (const hand of hands) {
     const tap = typing ? Math.sin(t * 17 + hand * Math.PI / 2) * 3.2 : Math.sin(t * 2);
     const x = 128 + hand * (side ? 64 : 30) + (typing ? Math.cos(t * 5 + hand) * 1.8 : 0);
     const y = (side ? 84 : 103) + tap;
