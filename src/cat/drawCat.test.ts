@@ -1,3 +1,4 @@
+import { clearHandSpriteCache, handSpriteUrl, setHandSpriteForTest } from "./characterHands";
 import * as deskDecor from "./deskDecor";
 import * as deskThemes from "./deskThemes";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,7 +11,7 @@ import { clearModelSpriteCache, modelSpriteUrl, paletteFilterForSkin, setModelSp
 import { getCharacterSkin } from "./characters";
 
 beforeEach(() => vi.stubGlobal("Path2D", class { constructor(public path: string) { expect(path).not.toMatch(/NaN|undefined|Infinity/); } }));
-afterEach(() => { clearModelSpriteCache(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => { clearHandSpriteCache(); clearModelSpriteCache(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 function flipContext() {
   type Matrix = [number, number, number, number, number, number];
@@ -91,7 +92,7 @@ describe("readable horizontal reflection", () => {
     const { session } = createCat("head", "codex", "idle");
     const animation: CatAnimation = { particles: [], state: "idle", enteredAt: 0, lastSpawn: 0 };
     const normal = flipContext(); drawCat(normal.ctx, session, getSkin("tuxedo"), 0, animation, true);
-    expect(normal.transforms).not.toContainEqual([-1, 1]);
+    expect(normal.rects.find(rect => rect.x === 104 && rect.y === 124)!.matrix).toEqual([1, 0, 0, 1, 0, 0]);
     const head = flipContext(); drawCat(head.ctx, session, getSkin("tuxedo"), 0, animation, true, "en", "cyber-cat", true, 0, undefined, true);
     expect(head.transforms).toContainEqual([-1, 1]); expect(head.stack).toHaveLength(0);
   });
@@ -200,14 +201,14 @@ describe("crafted workstation integration", () => {
       const frame = flipContext();
       const skin = getCharacterSkin(character, "sakura");
       drawCat(frame.ctx, session, skin, 2.4, { particles: [], state, enteredAt: 0, lastSpawn: 0 }, false, "en", character, false, 0, undefined, true, decor, deskTheme, true, style);
-      expect(keyboard).toHaveBeenLastCalledWith(expect.anything(), theme, state, 2.4, { gold: true, intensity: 0.8 });
+      expect(keyboard).toHaveBeenLastCalledWith(expect.anything(), theme, state, 2.4, { x: 84, y: 181.5, width: 122, height: 22, gold: true, intensity: 0.8 });
       expect(emblem).toHaveBeenLastCalledWith(expect.anything(), "claude", state, 2.4, deskTheme === "cyber-neon" ? expect.any(String) : theme.laptop.emblem, true);
       expect(ornaments).toHaveBeenLastCalledWith(expect.anything(), decor, 2.4, expect.any(String), true);
       expect(frame.fills.some((fill) => fill.color === (theme.useSkinDesk ? skin.desk : theme.desk.surface))).toBe(true);
       expect(frame.fills.some((fill) => fill.color === theme.mat.fill)).toBe(true);
       const laptop = frame.rects.find((rect) => rect.color === theme.laptop.face)!;
-      expect(laptop.matrix[0]).toBe(-1); expect(laptop.matrix[5]).toBe(167.5);
-      expect(laptop.matrix[4]).toBeCloseTo(CAT_WIDTH - 186 - (state === "error" ? Math.sin(2.4 * 35) * 1.3 : 0));
+      expect(laptop.matrix[0]).toBe(-1); expect(laptop.matrix[5]).toBe(199);
+      expect(laptop.matrix[4]).toBeCloseTo(CAT_WIDTH - 180 - (state === "error" ? Math.sin(2.4 * 35) * 1.3 : 0));
       expect(frame.rects.some((rect) => rect.color === theme.mouse.shell)).toBe(true);
       expect(frame.rects.some((rect) => rect.color === theme.mug.body)).toBe(true);
       for (const fill of frame.fills.filter((fill) => [theme.laptop.face, theme.mouse.shell, theme.mug.body, theme.mat.fill].includes(fill.color))) {
@@ -242,8 +243,8 @@ describe("crafted workstation integration", () => {
       if (state === "tool" && side === 1) { expect(impacts).toHaveLength(0); continue; }
       expect(impacts).toHaveLength(1);
       const impact = impacts[0];
-      const x = state === "tool" ? 114 : side === -1 ? 114 + Math.sin(time * 7) * 4.2 : 146 + Math.sin(time * 9) * 1.2;
-      expect(impact.oval).toEqual({ x, y: 202, rx: 13, ry: 3.5 });
+      const x = side === -1 ? 114 + Math.sin(time * 7) * 6 : 158 + Math.cos(time * 9) * 6;
+      expect(impact.oval).toEqual({ x, y: 191, rx: 13, ry: 3.5 });
       expect(impact.matrix).toEqual([1, 0, 0, 1, 0, 0]);
       expect(impact.width).toBe(1);
       const keycaps = frame.rects.filter((rect) => rect.color === theme.keyboard.keyShade);
@@ -251,10 +252,10 @@ describe("crafted workstation integration", () => {
       expect(impact.order).toBeGreaterThan(Math.max(...keycaps.map((cap) => cap.order)));
       const laptop = frame.rects.find((rect) => rect.color === theme.laptop.face)!;
       const keyboardCase = frame.rects.find(rect => rect.color === theme.keyboard.case)!;
-      expect(laptop.order).toBeLessThan(keyboardCase.order);
-      expect(laptop.order).toBeLessThan(Math.min(...keycaps.map(cap => cap.order)));
+      expect(laptop.order).toBeGreaterThan(keyboardCase.order);
+      expect(laptop.order).toBeGreaterThan(Math.max(...keycaps.map(cap => cap.order)));
       const spark = frame.ellipses.find((ellipse) => ellipse.rx === 1 && ellipse.ry === 1 && ellipse.color === theme.laptop.emblem)!;
-      expect(spark).toMatchObject({ x: x + 1, y: 191 });
+      expect(spark).toMatchObject({ x: x + 1, y: 185 });
       expect(spark.order).toBeGreaterThan(impact.order);
       expect(frame.stack).toHaveLength(0);
     }
@@ -282,16 +283,24 @@ describe("crafted workstation integration", () => {
   });
   it.each(CHARACTER_IDS)("keeps %s free of chest sticks and renders only the missing hands in every state", (character) => {
     setModelSpriteForTest(modelSpriteUrl("gacha-chibi", character), { complete: true, naturalWidth: 576, naturalHeight: 544 } as HTMLImageElement);
+    const hand = { complete: true, naturalWidth: 192 } as HTMLImageElement;
+    setHandSpriteForTest(handSpriteUrl("gacha-chibi", character), hand);
     for (const state of AGENT_STATES) {
       const { session } = createCat("painted-arms", "codex", state, 0.8, character);
       const frame = flipContext();
       drawCat(frame.ctx, session, getCharacterSkin(character, "tuxedo"), 0.35, { particles: [], state, enteredAt: 0, lastSpawn: 0 }, false, "en", character);
       expect(frame.images.length).toBeGreaterThan(0);
       expect(frame.strokes.filter((stroke) => stroke.width >= 9 && stroke.points.length === 2 && [121, 171].includes(stroke.points[0][0]))).toHaveLength(0);
-      const palms = frame.strokes.filter(s => [1.15, 1.2].includes(s.width) && s.points[0]?.[1] === 180);
+      const palms = frame.images.filter(image => image.args[0] === hand);
       const count = character === "sigma-nai" || character === "xiao-nai-wa" ? 0 : character === "overtime-cat" ? 1 : 2;
-      expect(palms).toHaveLength(Math.max(0, count - 1));
-      expect(frame.strokes.filter(s => [1.15, 1.2].includes(s.width) && s.points[0]?.[1] === 179.8)).toHaveLength(Math.min(1, count));
+      expect(new Set(palms.map(image => image.matrix[4])).size).toBe(count);
+      if (count && state !== "idle") {
+        const torso = frame.images[6];
+        const dx = torso.args[5] + torso.args[7] / 2;
+        const home = state === "coding" ? 113 + Math.sin(0.35 * 7) * 4.5 :
+          state === "error" ? 102 : state === "tool" ? 112 : state === "done" ? 113 : 113;
+        expect(palms[0].matrix[4]).toBeCloseTo(home + dx * 0.35 + torso.matrix[4] - 146);
+      }
       expect(frame.rects.filter((rect) => rect.width === 18 && rect.height === 7 && rect.color === "#fffaf3")).toHaveLength(0);
       expect(frame.stack).toHaveLength(0);
     }
@@ -348,16 +357,22 @@ describe("crafted workstation integration", () => {
       drawCat(frame.ctx, session, getCharacterSkin(character, "tuxedo"), time, { particles: [], state, enteredAt: 0, lastSpawn: 0 }, false, "en", character, false, 0, undefined, false, decor, theme.id);
       const mouse = frame.rects.find((rect) => rect.color === theme.mouse.shell)!;
       const housing = frame.rects.find((rect) => rect.color === theme.keyboard.case)!;
+      expect(housing).toMatchObject({ x: 84, y: 181.5, width: 122, height: 22 });
+      expect(mouse.x + mouse.width / 2).toBeCloseTo(218.5 + (state === "tool" ? Math.sin(time * 21) * 1.5 : 0));
+      expect(mouse.y + 6).toBe(208.5);
       expect(disjoint(mouse, housing)).toBe(true);
       // Include the full outer silhouette and +/-1.5px travel, rather than just its top face.
       const footprint = { x: 212, y: 202.5, width: 13, height: 13 };
-      const lid = frame.rects.find(r => r.x === -31 && r.color === theme.laptop.shell)!;
-      const lip = frame.rects.find(r => r.x === -33 && r.color === theme.laptop.base)!;
-      expect([lid.matrix[4] + lid.x, lid.matrix[4] + lid.x + lid.width, lid.matrix[5] + lid.y, lid.height]).toEqual([155, 217, 147.5, 38]);
-      expect([lip.matrix[4] + lip.x, lip.matrix[4] + lip.x + lip.width, lip.matrix[5] + lip.y, lip.height]).toEqual([153, 219, 186, 2.5]);
+      const lid = frame.rects.find(r => r.x === -29 && r.color === theme.laptop.shell)!;
+      const lip = frame.rects.find(r => r.x === -31 && r.color === theme.laptop.base)!;
+      expect([lid.matrix[4] + lid.x, lid.matrix[4] + lid.x + lid.width, lid.matrix[5] + lid.y, lid.height]).toEqual([151, 209, 184, 29]);
+      expect([lip.matrix[4] + lip.x, lip.matrix[4] + lip.x + lip.width, lip.matrix[5] + lip.y, lip.height]).toEqual([149, 211, 213, 2.4]);
       expect(lip.matrix[4] + lip.x + lip.width).toBeLessThan(232 - 9);
+      expect(lip.matrix[5] + lip.y).toBeGreaterThan(housing.y + housing.height);
+      expect(lid.matrix[5] + lid.y).toBeGreaterThan(180);
+      const laptop = { x: 149, y: 184, width: 62, height: 31.4 };
+      expect(disjoint(footprint, laptop)).toBe(true);
       const obstacles = [
-        { x: 153, y: 147.5, width: 66, height: 41 }, // laptop and base lip
         { x: 30, y: 139, width: 48, height: 61 }, // lamp, including the overtime lamp
         { x: 40, y: 148, width: 37, height: 40 }, // dual monitor
         { x: 223, y: 179, width: 20, height: 23.5 }, // lucky cat (rounded corners checked below)
@@ -367,13 +382,18 @@ describe("crafted workstation integration", () => {
         { x: 219, y: 169, width: 38, height: 33 }, // Qwen fan
         { x: 219, y: 183, width: 37, height: 19 }, // ERNIE scroll
       ];
-      for (const obstacle of obstacles.filter((_, i) => i !== 3)) expect(disjoint(footprint, obstacle)).toBe(true);
+      for (const obstacle of obstacles) {
+        expect(disjoint(laptop, obstacle)).toBe(true);
+        expect(disjoint(housing, obstacle)).toBe(true);
+        expect(disjoint(footprint, obstacle)).toBe(true);
+      }
       // Lucky cat's only shape below y=201 is its 9x2 elliptical base centered on (232,201).
       const baseLeftAtMouseTop = 232 - 9 * Math.sqrt(1 - ((footprint.y - 201) / 2) ** 2);
       expect(footprint.x + footprint.width).toBeLessThan(baseLeftAtMouseTop);
       const mug = frame.rects.find((rect) => rect.color === theme.mug.body)!;
       const [a, , , d, tx, ty] = mug.matrix;
-      expect(disjoint(footprint, { x: mug.x * a + tx, y: mug.y * d + ty, width: mug.width * a + 12, height: mug.height * d })).toBe(true);
+      const cup = { x: mug.x * a + tx, y: mug.y * d + ty, width: mug.width * a + 12, height: mug.height * d };
+      for (const item of [laptop, footprint, housing]) expect(disjoint(item, cup)).toBe(true);
       expect(mouse.x + mouse.width).toBeLessThan(225); expect(mouse.y + mouse.height).toBeLessThan(216);
     }
   });
@@ -606,25 +626,29 @@ describe("four-style Retina portraits", () => {
   });
 });
 
-it.each(AGENT_STATES)("layers both GLM hands under their cuffs and masks the laptop during %s", (state) => {
+it.each(AGENT_STATES)("layers painted hands around the foreground laptop during %s", (state) => {
   const { session } = createCat("glm", "codex", state, 1, "glm-girl");
   const frame = flipContext(), theme = deskThemes.getDeskTheme("retro-cream");
-  drawCat(frame.ctx, session, getCharacterSkin("glm-girl", "tuxedo"), Math.PI / 10.8,
+  const image = { complete: true, naturalWidth: 192 } as HTMLImageElement;
+  setHandSpriteForTest(handSpriteUrl("live2d-cel", "glm-girl"), image);
+  drawCat(frame.ctx, session, getCharacterSkin("glm-girl", "tuxedo"), Math.PI / 84,
     { particles: [], state, enteredAt: 0, lastSpawn: 0 }, false, "en", "glm-girl", false, 0, undefined, false, undefined, theme.id, false, "live2d-cel");
-  const hands = frame.fills.filter(e => e.color === "#ffe9df");
-  const cuffs = frame.strokes.filter(s => s.color === "#e7e9f3" && s.width === 1.6);
-  expect(cuffs).toHaveLength(2);
-  expect(frame.strokes.some(s => s.color === "#ffffff" && s.width === 2.8)).toBe(false);
-  expect(frame.strokes.filter(s => s.color === "#845a66" && s.width === 1)).toHaveLength(2);
-  expect(frame.strokes.filter(s => s.color === "#1c2338" && s.width === 1.15)).toHaveLength(2);
-  expect(hands).toHaveLength(2);
+  const hands = frame.images.filter(entry => entry.args[0] === image);
+  const laptop = frame.rects.find(r => r.color === theme.laptop.face)!;
+  const mouse = frame.rects.find(r => r.color === theme.mouse.shell)!;
+  const keys = frame.rects.filter(r => r.color === theme.keyboard.keyShade);
+  expect(hands).toHaveLength(state === "coding" ? 4 : 2);
+  expect(laptop.order).toBeGreaterThan(mouse.order);
   for (const hand of hands) {
-    for (const color of [theme.laptop.face, theme.mouse.shell, theme.keyboard.keyShade]) {
-      expect(hand.order).toBeGreaterThan(frame.rects.find(r => r.color === color)!.order);
+    const [a, b, c, d, x] = hand.matrix;
+    const right = a * d - b * c < 0;
+    expect(right).toBe(x > 130);
+    expect(hand.order).toBeGreaterThan(Math.max(...keys.map(key => key.order)));
+    expect(hand.order).toBeGreaterThan(mouse.order);
+    expect(hand.order).toBeLessThan(laptop.order);
+    if (right && state === "tool") {
+      expect(x).toBeCloseTo(mouse.x + 3.3);
     }
-    expect(cuffs[hands.indexOf(hand)].order).toBeGreaterThan(hand.order);
   }
-  const rightX = cuffs[1].points[0][0] + 5.6;
-  expect(rightX > 215).toBe(state === "tool" || state === "waiting");
-  if (state === "tool") expect(rightX).toBeCloseTo(frame.rects.find(r => r.color === theme.mouse.shell)!.x + 4.8);
+  expect(frame.stack).toHaveLength(0);
 });

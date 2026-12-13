@@ -1,7 +1,8 @@
+import { clearHandSpriteCache, handSpriteUrl, setHandSpriteForTest } from "./characterHands";
 import { computeDeskDecor } from "./deskDecor";
 import * as deskThemes from "./deskThemes";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AGENT_STATES, AI_GIRL_CHARACTER_IDS, CHARACTER_IDS, MILK_FAMILY_CHARACTER_IDS, MODEL_STYLE_IDS, DOCK_MODES } from "../types/agent";
+import { AGENT_STATES, AI_GIRL_CHARACTER_IDS, CHARACTER_IDS, MODEL_STYLE_IDS, DOCK_MODES } from "../types/agent";
 import { createCat } from "../demo/scenarios";
 import { deskCanvasSize } from "../preferences";
 import { getCharacterSkin } from "./characters";
@@ -18,12 +19,10 @@ function recordingContext() {
   let path = { x: 0, y: 0, width: 0, height: 0, matrix, clipped };
   const fills: (typeof path & { color: string })[] = [];
   const strokes: { color: string; width: number }[] = [];
-  const palms: { rx: number; y: number; color: string }[] = [];
-  let curves: number[][] = [];
   const ellipses: { x: number; y: number; rx: number; ry: number; color: string }[] = [];
   let oval: { x: number; y: number; rx: number; ry: number } | undefined;
   const texts: { value: string; x: number; y: number; maxWidth?: number; matrix: Matrix }[] = [];
-  const images: { args: any[]; smoothing: boolean; matrix: Matrix }[] = [];
+  const images: { args: any[]; smoothing: boolean; quality: string; matrix: Matrix }[] = [];
   const scales: [number, number][] = [];
   const props: Record<string, any> = {};
   const ctx = new Proxy(props, { get: (target, key: string) => {
@@ -36,62 +35,27 @@ function recordingContext() {
       const [a, b, c, d, e, f] = matrix; const cos = Math.cos(angle); const sin = Math.sin(angle);
       matrix = [a * cos + c * sin, b * cos + d * sin, c * cos - a * sin, d * cos - b * sin, e, f];
     };
-    if (key === "beginPath") return () => { oval = undefined; curves = []; };
-    if (key === "bezierCurveTo") return (...args: number[]) => curves.push(args);
+    if (key === "beginPath") return () => { oval = undefined; };
     if (key === "ellipse") return (x: number, y: number, rx: number, ry: number) => { oval = { x, y, rx, ry }; };
     if (key === "roundRect") return (x: number, y: number, width: number, height: number) => { path = { x, y, width, height, matrix: [...matrix], clipped }; };
     if (key === "fill") return () => {
-      if (curves.length === 4 && typeof props.fillStyle === "string") {
-        palms.push({ rx: curves[1][4] - curves[0][4], y: curves[0][5], color: props.fillStyle });
-      }
       fills.push({ ...path, color: props.fillStyle });
       if (oval) ellipses.push({ ...oval, color: props.fillStyle });
     };
     if (key === "stroke") return () => strokes.push({ color: props.strokeStyle, width: props.lineWidth });
     if (key === "clip") return () => { clipped = true; };
-    if (key === "drawImage") return (...args: any[]) => images.push({ args, smoothing: target.imageSmoothingEnabled, matrix: [...matrix] });
+    if (key === "drawImage") return (...args: any[]) => images.push({ args, smoothing: target.imageSmoothingEnabled, quality: target.imageSmoothingQuality, matrix: [...matrix] });
     if (key === "fillText") return (value: string, x: number, y: number, maxWidth?: number) => texts.push({ value, x, y, maxWidth, matrix: [...matrix] });
     if (key === "createLinearGradient" || key === "createRadialGradient") return (...args: number[]) => ({ args, addColorStop: gradientStop });
     return () => {};
   } }) as CanvasRenderingContext2D;
-  return { ctx, fills, strokes, texts, scales, images, ellipses, palms };
+  return { ctx, fills, strokes, texts, scales, images, ellipses };
 }
 
 beforeEach(() => vi.stubGlobal("Path2D", class { constructor(path: string) { expect(path).not.toMatch(/NaN|undefined|Infinity/); } }));
-afterEach(() => { clearModelSpriteCache(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => { clearHandSpriteCache(); clearModelSpriteCache(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe("all-character edge poses", () => {
-  it.each(AI_GIRL_CHARACTER_IDS.flatMap((character) => (["top", "left", "right"] as const).map((dock) => ({ character, dock }))))("gives $character compact rounded hands without blocky frills when docked $dock", ({ character, dock }) => {
-    const { session } = createCat("compact-hands", "codex", "coding", 0.8, character);
-    const skin = getCharacterSkin(character, "tuxedo");
-    const frame = recordingContext();
-    drawDocked(frame.ctx, dock, session, skin, 2.4, { particles: [], state: "coding", enteredAt: 0, lastSpawn: 0 }, false, "en", character);
-    const bareForearms = ["gpt-girl", "whale", "qwen-girl", "gemini-girl"].includes(character);
-    expect(frame.strokes.filter(s => s.width === 1.05 && s.color === "#845a66")).toHaveLength(bareForearms ? 4 : 2);
-    expect(frame.fills.filter((fill) => fill.x === -12 && fill.y === -12 && fill.width === 24 && fill.height === 12 && fill.color === "#fffaf3")).toHaveLength(0);
-    expect(frame.ellipses.filter((ellipse) => ellipse.rx === 3 && ellipse.ry === 3 && ellipse.color === "#fffaf3")).toHaveLength(0);
-  });
-  it.each((["milk-dragon", "doubao"] as const).flatMap((character) => (["top", "left", "right"] as const).map((dock) => ({ character, dock }))))("keeps $character paws in its light character palette when docked $dock", ({ character, dock }) => {
-    for (const palette of SKIN_IDS) {
-      const { session } = createCat("light-paws", "codex", "coding", 0.8, character);
-      const skin = getCharacterSkin(character, palette);
-      const frame = recordingContext();
-      drawDocked(frame.ctx, dock, session, skin, 2.4, { particles: [], state: "coding", enteredAt: 0, lastSpawn: 0 }, false, "en", character);
-      const paws = frame.palms.filter((ellipse) => ellipse.y > 75 && ellipse.rx === 12 && typeof ellipse.color === "string");
-      expect(paws).toHaveLength(2);
-      expect(paws.map((paw) => paw.color)).toEqual(Array(2).fill(character === "doubao" ? "#fff6ea" : skin.fur));
-      expect(paws.every((paw) => paw.color !== "#65503c")).toBe(true);
-    }
-  });
-  it.each(MILK_FAMILY_CHARACTER_IDS.flatMap((character) => (["top", "left", "right"] as const).map((dock) => ({ character, dock }))))("gives $character smooth dough paws without claw lines when docked $dock", ({ character, dock }) => {
-    const { ctx, ellipses, palms } = recordingContext();
-    const { session } = createCat("dough", "codex", "coding", 0.8, character);
-    const skin = getCharacterSkin(character, "tuxedo");
-    drawDocked(ctx, dock, session, skin, 2.4, { particles: [], state: "coding", enteredAt: 0, lastSpawn: 0 }, false, "en", character);
-    const count = character === "sigma-nai" || character === "xiao-nai-wa" ? 0 : 2;
-    expect(palms.filter(e => e.rx === 11.5 && e.color === skin.fur)).toHaveLength(count);
-    expect(ellipses.filter(e => e.rx === 3.8 && e.ry === 1.8 && e.color === skin.muzzle)).toHaveLength(count);
-  });
   it.each(DOCK_MODES)("mirrors %s only when the pose can keep facing inward", (dock) => {
     const normal = recordingContext(), flipped = recordingContext();
     const { session, character } = createCat("flip", "codex", "tool");
@@ -100,7 +64,7 @@ describe("all-character edge poses", () => {
     drawDocked(flipped.ctx, dock, session, getCharacterSkin(character, "tuxedo"), 2.4, animation, false, "en", character, 0, undefined, true);
     if (dock === "left" || dock === "right") {
       expect(flipped.fills).toEqual(normal.fills);
-      expect(flipped.scales).not.toContainEqual([-1, 1]);
+      expect(flipped.scales).toEqual(normal.scales);
     } else {
       expect(flipped.scales).toContainEqual([-1, 1]);
       const original = normal.fills.find((fill) => fill.width === (dock === "top" ? 116 : 124))!;
@@ -302,22 +266,24 @@ it.each(MODEL_STYLE_IDS.flatMap((style) => DOCK_MODES.map((dock) => ({ style, do
   expect(frame.texts.some(({ value }) => value === "Needs your approval!")).toBe(true);
 });
 
-it.each(MODEL_STYLE_IDS)("shares %s hand rendering on compact keyboards", (style) => {
-  for (const character of ["overtime-cat", "glm-girl", "sigma-nai", "xiao-nai-wa", "custom:portrait"] as const) {
+it.each(MODEL_STYLE_IDS)("renders compact %s hands on all three edge keyboards", style => {
+  for (const character of CHARACTER_IDS) for (const dock of ["top", "left", "right"] as const) {
     const frame = recordingContext();
+    const image = { complete: true, naturalWidth: 192 } as HTMLImageElement;
+    setHandSpriteForTest(handSpriteUrl(style, character), image);
     const { session } = createCat("edge", "codex", "idle", 0, character);
-    const blocks = vi.fn();
-    frame.ctx.fillRect = blocks;
-    drawDocked(frame.ctx, "top", session, getCharacterSkin(character, "tuxedo"), 0,
+    drawDocked(frame.ctx, dock, session, getCharacterSkin(character, "tuxedo"), 0,
       { particles: [], state: "idle", enteredAt: 0, lastSpawn: 0 }, false, "en", character, 0, undefined, false, undefined, "retro-cream", false, style);
-    const count = character === "glm-girl" ? 2 : character === "overtime-cat" ? (style === "gacha-chibi" ? 1 : 2) : 0;
-    if (style === "hd-pixel") expect(blocks.mock.calls.filter(([, y, w, h]) => y === 104 && w === (character === "glm-girl" ? 16 : 20) && h === 2)).toHaveLength(count);
-    else if (style === "live2d-cel") {
-      expect(frame.strokes.filter(s => s.color === "#ffffff" && s.width === 2.8)).toHaveLength(0);
-      expect(frame.strokes.filter(s => s.color === (character === "glm-girl" ? "#845a66" : "#1c2336") && s.width === (character === "glm-girl" ? 1.2 : 1.45))).toHaveLength(count);
-    }
-    else if (style === "figurine-3d") expect(frame.ellipses.filter(e => e.color === "#090e1c45")).toHaveLength(count);
-    else if (character === "glm-girl") expect(frame.strokes.filter(s => s.color === "#845a66" && s.width === 1.05)).toHaveLength(count);
-    else expect(frame.palms.filter(e => e.y === 103 && [9.5, 12].includes(e.rx) && typeof e.color === "string")).toHaveLength(count);
+    const hands = frame.images.filter(entry => entry.args[0] === image);
+    const count = ["sigma-nai", "xiao-nai-wa"].includes(character) ? 0 : character === "overtime-cat" && style === "gacha-chibi" ? 1 : 2;
+    expect(hands).toHaveLength(count);
+    const size = AI_GIRL_CHARACTER_IDS.some(id => id === character) ? 20 : 21;
+    hands.forEach(({ args, matrix, smoothing, quality }, index) => {
+      expect(args.slice(1)).toEqual([-size * 0.5, -size * 0.78, size, size]);
+      expect(smoothing).toBe(true);
+      expect(quality).toBe("high");
+      const [a, b, c, d] = matrix;
+      expect(a * d - b * c).toBeCloseTo(index === 0 ? 1 : -1);
+    });
   }
 });
