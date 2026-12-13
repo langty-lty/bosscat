@@ -1,4 +1,5 @@
-import { deskHandPose, drawCharacterHand, visibleHandSides } from "./characterHands";
+import { armStrokePhase, computePortraitRig, drawArticulatedPortraitMesh } from "./portraitMesh";
+import { deskHandPose, drawCharacterHand, hasRoundPaws, visibleHandSides } from "./characterHands";
 import { drawDeskOrnaments, type DeskDecorState } from "./deskDecor";
 import { translations, waitingText, type Language } from "../i18n";
 import type { AgentSession, CharacterId, ModelStyleId } from "../types/agent";
@@ -122,7 +123,7 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
   const workstationAccent = theme.id === "cyber-neon" ? accent : theme.laptop.emblem;
   const typing = state === "coding";
   const danger = state === "waiting" || state === "error";
-  const phase = t * (13 + intensity * 29);
+  const phase = armStrokePhase(t, intensity);
   const petted = pettedUntil > Date.now();
   const bounce = (headOnly ? 0 : state === "done" ? -Math.abs(Math.sin(t * 5.4)) * 13 : state === "waiting" ? -Math.abs(Math.sin(t * 6)) * 7 : Math.sin(t * 2) * (character === "overtime-cat" && state === "idle" ? 4 : 1.5)) - (petted ? 2 + Math.abs(Math.sin(t * 8)) * 4 : 0);
   const shake = headOnly ? 0 : state === "error" ? Math.sin(t * 35) * 1.3 : 0;
@@ -195,49 +196,9 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
       ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
       if (palette !== "none") ctx.filter = palette;
       if (articulated) {
-        // Taper the motion from head to waist, overlapping bands to avoid seams.
-        const SLICES = 12;
-        const offsetFor = (i: number): [number, number] => {
-          const w = Math.pow(1 - i / (SLICES - 1), 1.3);
-          let dx: number, dy: number;
-          if (typing) {
-            dx = (Math.sin(t * 2.4) * 2.8 + Math.sin(phase) * (1.5 + intensity * 1.3)) * w;
-            dy = Math.abs(Math.sin(phase * 0.5)) * (3.2 + intensity * 2.6) * w;
-          } else if (state === "tool") {
-            dx = (3.4 + Math.sin(t * 3.2) * 2.4) * w;
-            dy = (1.8 + Math.sin(t * 6.4) * 1.4) * w;
-          } else if (state === "thinking") {
-            dx = Math.sin(t * 1.8) * 5.6 * w;
-            dy = Math.abs(Math.sin(t * 1.8)) * 2.0 * w;
-          } else if (state === "waiting") {
-            dx = Math.sin(t * 6) * 3.8 * w;
-            dy = bounce * w;
-          } else if (state === "error") {
-            dx = Math.sin(t * 28 + i * 0.45) * 3.0 * w;
-            dy = Math.abs(Math.sin(t * 14)) * 2.4 * w;
-          } else {
-            dx = Math.sin(t * 4.5) * 4.2 * w;
-            dy = bounce * w;
-          }
-          return [dx, dy];
-        };
-        for (let i = 0; i < SLICES; i++) {
-          const sy0 = Math.floor((i * image.naturalHeight) / SLICES);
-          const sy1 = Math.ceil(((i + 1) * image.naturalHeight) / SLICES);
-          const sh = Math.max(1, sy1 - sy0);
-          const [dx, dy] = offsetFor(i);
-          if (i === SLICES / 2 && state !== "idle") bodySwayX = dx;
-          const y0 = -drawH + (sy0 / image.naturalHeight) * drawH + dy;
-          // Follow the next moving edge, except at the fixed waist.
-          let dh = Math.max(1, -y0);
-          if (i < SLICES - 1) {
-            const nextSy0 = Math.floor(((i + 1) * image.naturalHeight) / SLICES);
-            const [, dyNext] = offsetFor(i + 1);
-            const yNext = -drawH + (nextSy0 / image.naturalHeight) * drawH + dyNext;
-            dh = Math.max(1, yNext - y0 + 0.85);
-          }
-          ctx.drawImage(image, 0, sy0, image.naturalWidth, sh, -drawW / 2 + dx, y0, drawW, dh);
-        }
+        const rig = computePortraitRig(petted ? "done" : state, t, intensity, bounce, petted);
+        bodySwayX = rig.torsoDx;
+        drawArticulatedPortraitMesh(ctx, image, drawW, drawH, rig);
       } else ctx.drawImage(image, Math.round(-drawW / 2), -drawH, drawW, drawH);
     } else rect(-62, -152, 124, 152, 26, `${skin.fur}24`, `${workstationAccent}55`);
     ctx.restore();
@@ -282,7 +243,7 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
   });
   const mouseX = 218.5 + (state === "tool" ? Math.sin(phase * 0.5) * 1.5 : 0);
   const hands = visibleHandSides(character, modelStyle).map(side => ({
-    side, pose: deskHandPose(side, state, t, phase, intensity, bounce, mouseX, bodySwayX),
+    side, pose: deskHandPose(side, petted ? "done" : state, t, phase, intensity, bounce, mouseX, bodySwayX, hasRoundPaws(character)),
   }));
   function drawHands(overLaptop: boolean) {
     for (const { side, pose } of hands) {
@@ -294,7 +255,7 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
     if (state === "tool" && side === 1) continue;
     const strike = Math.sin(phase + (side === 1 ? Math.PI : 0));
     if (strike <= 0.2) continue;
-    const x = side === -1 ? 114 + Math.sin(t * 7) * 6 : 158 + Math.cos(t * 9) * 6;
+    const x = side === -1 ? 119 + Math.sin(t * 4.6) * 4.5 : 150 + Math.cos(t * 5.3) * 4.5;
     ctx.save(); ctx.shadowColor = workstationAccent; ctx.shadowBlur = 2;
     ctx.beginPath(); ctx.ellipse(x, 191, 9 + strike * 4, 2 + strike * 1.5, 0, 0, Math.PI * 2);
     ctx.strokeStyle = `${workstationAccent}88`; ctx.lineWidth = 1; ctx.stroke();
@@ -313,15 +274,15 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
   drawHands(false);
 
   // The viewer sees the lid from behind, occluding the far keys and typing fingers.
-  ctx.save(); ctx.translate(180, 199);
-  ellipse(0, 16, 30, 2.4, "#090e1c40");
-  rect(-31, 14, 62, 2.4, 1.2, theme.laptop.base);
-  rect(-23, 12, 46, 3, 1.5, theme.laptop.hinge);
-  rect(-29, -15, 58, 29, 4.8, theme.laptop.shell);
-  line([[-25, -14.6], [25, -14.6]], theme.desk.highlight, 0.9);
-  rect(-27.5, -13.5, 55, 26, 3.6, theme.laptop.face);
-  ctx.beginPath(); ctx.roundRect(-28.5, -14.5, 57, 28, 4.3); ctx.strokeStyle = theme.laptop.rim; ctx.lineWidth = 1; ctx.stroke();
-  line([[-25, 12.5], [25, 12.5]], theme.laptop.shell, 1);
+  ctx.save(); ctx.translate(182, 199);
+  ellipse(0, 16, 28, 2.4, "#090e1c40");
+  rect(-29, 14, 58, 2.4, 1.2, theme.laptop.base);
+  rect(-21, 12, 42, 3, 1.5, theme.laptop.hinge);
+  rect(-27, -15, 54, 29, 4.8, theme.laptop.shell);
+  line([[-23, -14.6], [23, -14.6]], theme.desk.highlight, 0.9);
+  rect(-25.5, -13.5, 51, 26, 3.6, theme.laptop.face);
+  ctx.beginPath(); ctx.roundRect(-26.5, -14.5, 53, 28, 4.3); ctx.strokeStyle = theme.laptop.rim; ctx.lineWidth = 1; ctx.stroke();
+  line([[-23, 12.5], [23, 12.5]], theme.laptop.shell, 1);
   ctx.save(); ctx.scale(0.86, 0.86);
   drawLaptopEmblem(ctx, session.provider, state, t, workstationAccent, stalled);
   ctx.restore(); ctx.restore();

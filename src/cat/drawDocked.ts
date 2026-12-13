@@ -51,7 +51,7 @@ export function drawDocked(ctx: CanvasRenderingContext2D, dock: DockMode, sessio
   ctx.save(); ctx.translate(128, side ? -22 - peek : -10 + peek); ctx.scale(0.66, 0.66); ctx.translate(-150, 0);
   // Crop the sprite above the keyboard rail; custom portraits retain their body renderer.
   ctx.beginPath(); ctx.roundRect(60, 12, 200, 145, [18, 18, 35, 35]); ctx.clip();
-  ctx.translate(150, 100); ctx.rotate(state === "thinking" ? Math.sin(t * 1.2) * 0.035 : 0); ctx.translate(-150, -100);
+  ctx.translate(150, 100); ctx.rotate(typing ? Math.sin(t * 17) * 0.022 : state === "thinking" ? Math.sin(t * 1.2) * 0.035 : 0); ctx.translate(-150, -100);
   drawCat(ctx, session, skin, t, animation, reducedMotion, language, character, true, pettedUntil, undefined, false, undefined, deskTheme, stalled, modelStyle);
   ctx.restore();
 
@@ -69,8 +69,8 @@ export function drawDocked(ctx: CanvasRenderingContext2D, dock: DockMode, sessio
     }
   }
   for (const hand of visibleHandSides(character, modelStyle)) {
-    const tap = typing ? Math.sin(t * 39 + hand * 2) * 3 : Math.sin(t * 2);
-    const x = 128 + hand * (side ? 64 : 30);
+    const tap = typing ? Math.sin(t * 17 + hand * Math.PI / 2) * 3.2 : Math.sin(t * 2);
+    const x = 128 + hand * (side ? 64 : 30) + (typing ? Math.cos(t * 5 + hand) * 1.8 : 0);
     const y = (side ? 84 : 103) + tap;
     drawCharacterHand(ctx, character, skin, modelStyle, theme.id === "cyber-neon" ? accent : theme.laptop.emblem, hand, { x, y }, true);
   }

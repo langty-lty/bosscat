@@ -1,4 +1,5 @@
-import { clearHandSpriteCache, handSpriteUrl, setHandSpriteForTest } from "./characterHands";
+import { armStrokePhase, computePortraitRig, PORTRAIT_MESH_TRIANGLES } from "./portraitMesh";
+import { clearHandSpriteCache, hasRoundPaws, handSpriteUrl, setHandSpriteForTest } from "./characterHands";
 import * as deskDecor from "./deskDecor";
 import * as deskThemes from "./deskThemes";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -40,6 +41,10 @@ function flipContext() {
         const saved = stack.pop()!; matrix = saved.matrix; clip = saved.clip;
         Object.keys(target).forEach((name) => delete target[name]); Object.assign(target, saved.props);
       };
+      if (key === "transform") return (a: number, b: number, c: number, d: number, e: number, f: number) => {
+        const [A, B, C, D, E, F] = matrix;
+        matrix = [A*a+C*b, B*a+D*b, A*c+C*d, B*c+D*d, A*e+C*f+E, B*e+D*f+F];
+      };
       if (key === "translate") return (x: number, y: number) => { const [a, b, c, d, e, f] = matrix; matrix = [a, b, c, d, e + a * x + c * y, f + b * x + d * y]; };
       if (key === "scale") return (x: number, y: number) => { transforms.push([x, y]); matrix = [matrix[0] * x, matrix[1] * x, matrix[2] * y, matrix[3] * y, matrix[4], matrix[5]]; };
       if (key === "rotate") return (angle: number) => { const [a, b, c, d, e, f] = matrix; const cos = Math.cos(angle), sin = Math.sin(angle); matrix = [a * cos + c * sin, b * cos + d * sin, c * cos - a * sin, d * cos - b * sin, e, f]; };
@@ -50,7 +55,7 @@ function flipContext() {
       if (key === "stroke") return () => strokes.push({ points: points.map((point) => [...point]), oval, color: target.strokeStyle, width: target.lineWidth, cap: target.lineCap, matrix: [...matrix], order: order++ });
       if (key === "roundRect") return (x: number, y: number, width: number, height: number) => { rectangle = { x, y, width, height }; };
       if (key === "ellipse") return (x: number, y: number, rx: number, ry: number) => { oval = { x, y, rx, ry }; };
-      if (key === "clip") return () => { clip = rectangle && { ...rectangle }; };
+      if (key === "clip") return () => { if (rectangle) clip = { ...rectangle }; };
       if (key === "fill") return () => {
         geometry.push([...matrix]);
         const fill = { color: target.fillStyle, alpha: target.globalAlpha ?? 1, matrix: [...matrix] as Matrix, filter: target.filter, clip, order: order++ };
@@ -208,7 +213,7 @@ describe("crafted workstation integration", () => {
       expect(frame.fills.some((fill) => fill.color === theme.mat.fill)).toBe(true);
       const laptop = frame.rects.find((rect) => rect.color === theme.laptop.face)!;
       expect(laptop.matrix[0]).toBe(-1); expect(laptop.matrix[5]).toBe(199);
-      expect(laptop.matrix[4]).toBeCloseTo(CAT_WIDTH - 180 - (state === "error" ? Math.sin(2.4 * 35) * 1.3 : 0));
+      expect(laptop.matrix[4]).toBeCloseTo(CAT_WIDTH - 182 - (state === "error" ? Math.sin(2.4 * 35) * 1.3 : 0));
       expect(frame.rects.some((rect) => rect.color === theme.mouse.shell)).toBe(true);
       expect(frame.rects.some((rect) => rect.color === theme.mug.body)).toBe(true);
       for (const fill of frame.fills.filter((fill) => [theme.laptop.face, theme.mouse.shell, theme.mug.body, theme.mat.fill].includes(fill.color))) {
@@ -233,7 +238,7 @@ describe("crafted workstation integration", () => {
   });
   it.each([...CHARACTER_IDS, "custom:theme" as const])("flashes alternating key impacts for %s directly over the keycaps", (character) => {
     const theme = deskThemes.getDeskTheme("sakura-desk");
-    const intensity = 0.8, rate = 13 + intensity * 29;
+    const intensity = 0.8, rate = armStrokePhase(1, intensity);
     for (const state of ["coding", "tool"] as const) for (const [phase, side] of [[Math.PI / 2, -1], [3 * Math.PI / 2, 1]]) {
       const time = phase / rate;
       const { session } = createCat("keystrokes", "codex", state, intensity, character);
@@ -243,7 +248,7 @@ describe("crafted workstation integration", () => {
       if (state === "tool" && side === 1) { expect(impacts).toHaveLength(0); continue; }
       expect(impacts).toHaveLength(1);
       const impact = impacts[0];
-      const x = side === -1 ? 114 + Math.sin(time * 7) * 6 : 158 + Math.cos(time * 9) * 6;
+      const x = side === -1 ? 119 + Math.sin(time * 4.6) * 4.5 : 150 + Math.cos(time * 5.3) * 4.5;
       expect(impact.oval).toEqual({ x, y: 191, rx: 13, ry: 3.5 });
       expect(impact.matrix).toEqual([1, 0, 0, 1, 0, 0]);
       expect(impact.width).toBe(1);
@@ -295,11 +300,12 @@ describe("crafted workstation integration", () => {
       const count = character === "sigma-nai" || character === "xiao-nai-wa" ? 0 : character === "overtime-cat" ? 1 : 2;
       expect(new Set(palms.map(image => image.matrix[4])).size).toBe(count);
       if (count && state !== "idle") {
-        const torso = frame.images[6];
-        const dx = torso.args[5] + torso.args[7] / 2;
-        const home = state === "coding" ? 113 + Math.sin(0.35 * 7) * 4.5 :
-          state === "error" ? 102 : state === "tool" ? 112 : state === "done" ? 113 : 113;
-        expect(palms[0].matrix[4]).toBeCloseTo(home + dx * 0.35 + torso.matrix[4] - 146);
+        const rig = computePortraitRig(state, 0.35, 0.8, 0, false);
+        const round = hasRoundPaws(character);
+        const home = state === "error" ? 105 : state === "tool" ? (round ? 113 : 118) : (round ? 114 : 119);
+        const shake = state === "error" ? Math.sin(0.35 * 35) * 1.3 : 0;
+        expect(palms[0].matrix[4]).toBeCloseTo(home + rig.leftArm.travelX + rig.torsoDx * 0.35 + shake);
+        if (state === "coding") expect(palms[0].matrix[5]).toBeCloseTo(194.2 + rig.leftArm.strike * 4.18);
       }
       expect(frame.rects.filter((rect) => rect.width === 18 && rect.height === 7 && rect.color === "#fffaf3")).toHaveLength(0);
       expect(frame.stack).toHaveLength(0);
@@ -351,26 +357,26 @@ describe("crafted workstation integration", () => {
     const theme = deskThemes.getDeskTheme("retro-cream");
     const decor = deskDecor.computeDeskDecor({ hour: 23, totalTokens: 50_000_000 });
     const disjoint = (a: { x: number; y: number; width: number; height: number }, b: typeof a) => a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
-    for (const state of ["coding", "tool", "done"] as const) for (const time of [0, Math.PI / 42, Math.PI / 14]) {
+    for (const state of ["coding", "tool", "done"] as const) for (const time of [0, Math.PI / 19, 3 * Math.PI / 19]) {
       const { session } = createCat("layout", "codex", state, 1, character);
       const frame = flipContext();
       drawCat(frame.ctx, session, getCharacterSkin(character, "tuxedo"), time, { particles: [], state, enteredAt: 0, lastSpawn: 0 }, false, "en", character, false, 0, undefined, false, decor, theme.id);
       const mouse = frame.rects.find((rect) => rect.color === theme.mouse.shell)!;
       const housing = frame.rects.find((rect) => rect.color === theme.keyboard.case)!;
       expect(housing).toMatchObject({ x: 84, y: 181.5, width: 122, height: 22 });
-      expect(mouse.x + mouse.width / 2).toBeCloseTo(218.5 + (state === "tool" ? Math.sin(time * 21) * 1.5 : 0));
+      expect(mouse.x + mouse.width / 2).toBeCloseTo(218.5 + (state === "tool" ? Math.sin(time * 9.5) * 1.5 : 0));
       expect(mouse.y + 6).toBe(208.5);
       expect(disjoint(mouse, housing)).toBe(true);
       // Include the full outer silhouette and +/-1.5px travel, rather than just its top face.
       const footprint = { x: 212, y: 202.5, width: 13, height: 13 };
-      const lid = frame.rects.find(r => r.x === -29 && r.color === theme.laptop.shell)!;
-      const lip = frame.rects.find(r => r.x === -31 && r.color === theme.laptop.base)!;
-      expect([lid.matrix[4] + lid.x, lid.matrix[4] + lid.x + lid.width, lid.matrix[5] + lid.y, lid.height]).toEqual([151, 209, 184, 29]);
-      expect([lip.matrix[4] + lip.x, lip.matrix[4] + lip.x + lip.width, lip.matrix[5] + lip.y, lip.height]).toEqual([149, 211, 213, 2.4]);
+      const lid = frame.rects.find(r => r.x === -27 && r.color === theme.laptop.shell)!;
+      const lip = frame.rects.find(r => r.x === -29 && r.color === theme.laptop.base)!;
+      expect([lid.matrix[4] + lid.x, lid.matrix[4] + lid.x + lid.width, lid.matrix[5] + lid.y, lid.height]).toEqual([155, 209, 184, 29]);
+      expect([lip.matrix[4] + lip.x, lip.matrix[4] + lip.x + lip.width, lip.matrix[5] + lip.y, lip.height]).toEqual([153, 211, 213, 2.4]);
       expect(lip.matrix[4] + lip.x + lip.width).toBeLessThan(232 - 9);
       expect(lip.matrix[5] + lip.y).toBeGreaterThan(housing.y + housing.height);
       expect(lid.matrix[5] + lid.y).toBeGreaterThan(180);
-      const laptop = { x: 149, y: 184, width: 62, height: 31.4 };
+      const laptop = { x: 153, y: 184, width: 58, height: 31.4 };
       expect(disjoint(footprint, laptop)).toBe(true);
       const obstacles = [
         { x: 30, y: 139, width: 48, height: 61 }, // lamp, including the overtime lamp
@@ -460,29 +466,27 @@ describe("four-style Retina portraits", () => {
         drawCat(frame.ctx, session, getCharacterSkin(character, "tuxedo"), t, { particles: [], state, enteredAt: 0, lastSpawn: 0 }, false, "en", character, false, pettedUntil, undefined, false, undefined, "cyber-neon", false, style);
         return frame;
       });
-      for (const { images } of frames) {
-        expect(images).toHaveLength(12);
-        for (let i = 0; i < 11; i++) {
-          const { args } = images[i];
-          expect(args[6] + args[8]).toBeGreaterThanOrEqual(images[i + 1].args[6] + 0.5);
-        }
-      }
-      const bottom = frames[0].images[11], laterBottom = frames[1].images[11];
       const anchor = new Map([["milk-dragon", 214], ["nai-cha", 211], ["qwen-girl", 209], ["doubao", 207]]).get(character) ?? 204;
       expect(portraitAnchorY(character)).toBe(anchor);
-      expect(bottom.matrix).toEqual([1, 0, 0, 1, 146, anchor]);
-      expect(bottom.args).toEqual(laterBottom.args);
-      const [, , , , , dx, dy, width, height] = bottom.args;
-      expect(dx + width / 2).toBe(0);
-      expect(dy + height).toBeCloseTo(0);
-      expect(bottom.matrix[5] + dy).toBeGreaterThan(180);
-      expect(bottom.matrix[5] + dy + height).toBeCloseTo(anchor);
-      expect(bottom.clip).toEqual({ x: 0, y: 0, width: CAT_WIDTH, height: 182 });
-      expect(frames[0].images[0].args).not.toEqual(frames[1].images[0].args);
+      for (const { images } of frames) {
+        expect(images).toHaveLength(PORTRAIT_MESH_TRIANGLES);
+        // Each lower triangle maps the two bottom corners of its cell.
+        for (let col = 0; col < 5; col++) {
+          const bottom = images[33 + col * 2];
+          const [, b, , d, , f] = bottom.matrix;
+          for (const u of [0, 0.28, 0.43, 0.57, 0.72, 1].slice(col, col + 2)) {
+            const y = b * u * image.naturalWidth + d * image.naturalHeight + f;
+            expect(y).toBeGreaterThan(182);
+            if (col === 2) expect(y).toBeCloseTo(anchor);
+          }
+          expect(bottom.clip).toEqual({ x: 0, y: 0, width: CAT_WIDTH, height: 182 });
+        }
+      }
+      expect(frames[0].images[0].matrix).not.toEqual(frames[1].images[0].matrix);
       expect(frames[0].stack).toHaveLength(0);
     }
   });
-  it.each(["coding", "tool", "thinking", "waiting", "error", "done", "pet"] as const)("articulates %s across the full portrait with a stable waist and overlapping source bands", (action) => {
+  it.each(["coding", "tool", "thinking", "waiting", "error", "done", "pet"] as const)("articulates %s across the full portrait with a rigid head and invertible body triangles", (action) => {
     vi.spyOn(Date, "now").mockReturnValue(1000);
     const state = action === "pet" ? "idle" : action;
     setModelSpriteForTest(modelSpriteUrl("gacha-chibi", "overtime-cat"), image);
@@ -493,29 +497,23 @@ describe("four-style Retina portraits", () => {
       expect(frame.stack).toHaveLength(0);
       return frame.images;
     };
-    const slices = draw(0.35);
-    expect(slices).toHaveLength(12);
-    const top = slices[0].args, waist = slices[11].args;
-    expect(top[2]).toBe(0); expect(waist[2] + waist[4]).toBe(image.naturalHeight);
-    expect(top[5]).not.toBe(waist[5]); expect(waist[5]).toBe(-95);
-    expect(waist[5]).toBe(draw(0.7)[11].args[5]);
-    for (const [i, slice] of slices.entries()) {
-      const [, sx, sy, sw, sh, dx, dy, dw, dh] = slice.args;
-      expect([sx, sy, sw, sh, dx, dy, dw, dh].every(Number.isFinite)).toBe(true);
-      expect([sx, sw, dw]).toEqual([0, image.naturalWidth, 190]);
-      expect(Number.isInteger(sy) && Number.isInteger(sh)).toBe(true);
-      expect(sh).toBeGreaterThan(0);
-      expect(slice.matrix.slice(0, 4)).toEqual([1, 0, 0, 1]);
-      expect(slice.matrix[5]).toBe(204);
-      if (i < 11) expect(dy + dh - slices[i + 1].args[6]).toBeCloseTo(0.85);
-      else expect(slice.matrix[5] + (dy + dh)).toBe(204);
-      if (i > 0) {
-        const previous = slices[i - 1].args;
-        expect(sy).toBeLessThanOrEqual(previous[2] + previous[4]);
-      }
+    const triangles = draw(0.35);
+    expect(triangles).toHaveLength(PORTRAIT_MESH_TRIANGLES);
+    triangles[0].matrix.forEach((n, i) => expect(n).toBeCloseTo(triangles[1].matrix[i], 10));
+    for (const { matrix, args } of triangles) {
+      const [a, b, c, d] = matrix;
+      expect(args).toEqual([image, 0, 0]);
+      expect(matrix.every(Number.isFinite)).toBe(true);
+      expect(a * d - b * c).toBeGreaterThan(0);
     }
-    expect(waist[6] + waist[8]).toBeCloseTo(0);
-    expect(waist[6]).toBeCloseTo(draw(0.7)[11].args[6]);
+    if (action === "coding") {
+      const sleeveY = (col: number, u: number) => {
+        const [, b, , d, , f] = triangles[23 + 2 * col].matrix;
+        return b * u * image.naturalWidth + d * 0.88 * image.naturalHeight + f;
+      };
+      const chest = sleeveY(2, 0.43);
+      expect((sleeveY(1, 0.28) - chest) * (sleeveY(4, 0.72) - chest)).toBeLessThan(0);
+    }
     const frozen = draw(0);
     expect(frozen).toHaveLength(1); expect(frozen[0].args.slice(1)).toEqual([-95, -179, 190, 179]);
   });
@@ -526,7 +524,7 @@ describe("four-style Retina portraits", () => {
       const { session } = createCat("sprite", "codex", state, 0.8, character);
       const frame = flipContext();
       drawCat(frame.ctx, session, skin, 2.4, { particles: [], state, enteredAt: 0, lastSpawn: 0 }, false, "en", character, false, 0, "Hello", true, undefined, "sakura-desk", true, style);
-      expect(frame.images).toHaveLength(state === "idle" ? 1 : 12);
+      expect(frame.images).toHaveLength(state === "idle" ? 1 : PORTRAIT_MESH_TRIANGLES);
       const drawn = frame.images[0];
       expect(drawn.args[0]).toBe(image);
       if (state === "idle") expect(drawn.args.slice(1)).toEqual([-95, -179, 190, 179]);
@@ -534,7 +532,8 @@ describe("four-style Retina portraits", () => {
         expect(slice.clip).toEqual({ x: 0, y: 0, width: CAT_WIDTH, height: 182 });
         expect(slice.smoothing).toBe(true); expect(slice.quality).toBe("high");
         expect(slice.filter).toBe(paletteFilterForSkin(character, skin));
-        expect(slice.matrix.slice(0, 4)).toEqual([-1, -0, 0, 1]);
+        const [a, b, c, d] = slice.matrix;
+        expect(a * d - b * c).toBeLessThan(0);
       }
       const chair = frame.rects.find((rect) => rect.x === 104 && rect.y === 124)!;
       expect(chair).toMatchObject({ width: 92, height: 82, color: "#151a30" });
@@ -574,13 +573,15 @@ describe("four-style Retina portraits", () => {
       const frame = flipContext(); frame.ctx.scale(ratio, ratio);
       drawCat(frame.ctx, session, getSkin("tuxedo"), time, { particles: [], state: "idle", enteredAt: 0, lastSpawn: 0 }, false, "en", "overtime-cat", false, pettedUntil, undefined, false, undefined, "cyber-neon", false, style);
       const [drawn] = frame.images;
-      expect(frame.images).toHaveLength(pettedUntil ? 12 : 1);
-      expect(drawn.matrix.slice(0, 4)).toEqual([ratio, 0, 0, ratio]);
-      expect(drawn.matrix[4]).toBeCloseTo(146 * ratio);
-      const offset = drawn.matrix[5] / ratio;
-      expect(offset * 2).toBeCloseTo(Math.round(offset * 2));
-      expect(offset).toBe(204);
-      if (!pettedUntil) expect(drawn.args.slice(1)).toEqual([-95, -179, 190, 179]);
+      expect(frame.images).toHaveLength(pettedUntil ? PORTRAIT_MESH_TRIANGLES : 1);
+      if (pettedUntil) {
+        const [a, b, c, d] = drawn.matrix;
+        expect(Math.hypot(a, b) * image.naturalWidth).toBeCloseTo(190 * ratio);
+        expect(Math.hypot(c, d) * image.naturalHeight).toBeCloseTo(179 * ratio);
+      } else {
+        expect(drawn.matrix).toEqual([ratio, 0, 0, ratio, 146 * ratio, 204 * ratio]);
+        expect(drawn.args.slice(1)).toEqual([-95, -179, 190, 179]);
+      }
       expect(drawn.smoothing).toBe(true); expect(drawn.quality).toBe("high");
       expect(frame.stack).toHaveLength(0);
     }
@@ -617,7 +618,7 @@ describe("four-style Retina portraits", () => {
       expect(frozen.images[0].args).toEqual(laterFrozen.images[0].args);
       const first = draw(2, false).images[0], later = draw(20, false).images[0];
       if (state === "idle") { expect(first.matrix).toEqual(later.matrix); expect(first.args).toEqual(later.args); }
-      else expect(first.args).not.toEqual(later.args);
+      else expect(first.matrix).not.toEqual(later.matrix);
     }
     const { session } = createCat("whale-thinking", "codex", "thinking", 0.8, "whale");
     const frame = flipContext();

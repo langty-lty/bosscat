@@ -1,3 +1,4 @@
+import { keyTravel } from "./portraitMesh";
 import { isCustomCharacterId, isMilkFamilyCharacter, type AgentState, type BuiltInCharacterId, type CharacterId, type ModelStyleId } from "../types/agent";
 import { isAnimeGirl } from "./animeGirls";
 import { paletteFilterForSkin } from "./modelSprites";
@@ -62,27 +63,38 @@ export function visibleHandSides(character: CharacterId, style: ModelStyleId): r
   return character === "overtime-cat" && style === "gacha-chibi" ? [-1] : [-1, 1];
 }
 
-export function deskHandPose(side: Side, state: AgentState, t: number, phase: number, intensity: number, bounce: number, mouseX: number, bodySwayX = 0) {
+export function hasRoundPaws(character: CharacterId) {
+  return isMilkFamilyCharacter(character) || character === "milk-dragon" || character === "doubao";
+}
+
+export function deskHandPose(side: Side, state: AgentState, t: number, phase: number, intensity: number, bounce: number, mouseX: number, bodySwayX = 0, chubby = false) {
   const left = side === -1;
-  const strike = Math.sin(phase + (left ? 0 : Math.PI));
+  const strike = -side * Math.sin(phase);
   const sway = bodySwayX * 0.35;
-  const home = { x: (left ? 113 : 146) + sway, y: 195, angle: side * 0.16, squash: 0, overLaptop: false, trail: false };
+  const x = (left ? (chubby ? 114 : 119) : (chubby ? 147 : 150)) + sway;
+  const angle = chubby ? side * 0.16 : left ? -0.24 : 0.44;
+  const home = { x, y: 195, angle, squash: 0, overLaptop: false, trail: false };
   switch (state) {
     case "idle": return { ...home, y: 195 + Math.sin(t * 2) * 0.6 };
     case "coding": return {
-      x: (left ? 113 + Math.sin(t * 7) * 4.5 : 146 + Math.cos(t * 9) * 4.5) + sway,
-      y: 194 + strike * (2.4 + intensity * 2.2),
-      angle: side * (0.16 - strike * 0.08), squash: Math.max(0, strike) * 0.06,
-      overLaptop: false, trail: Math.abs(strike) > 0.45,
+      x: x + keyTravel(t, left), y: 194.2 + strike * (2.5 + intensity * 2.1),
+      angle: angle - side * strike * (chubby ? 0.06 : 0.11), squash: Math.max(0, strike) * 0.06,
+      overLaptop: false, trail: Math.abs(strike) > 0.48,
     };
-    case "tool": return left ? { ...home, x: 112 + sway, y: 194.5 + strike * 1.2 }
-      : { ...home, x: mouseX - 1.5, y: 205.5, angle: -0.92, overLaptop: false };
+    case "tool": return left
+      ? { ...home, x: (chubby ? 113 : 118) + sway, y: 194.5 + strike * 1.4, angle: angle - side * strike * 0.05 }
+      : { ...home, x: mouseX - 1.5, y: 205.5, angle: -0.92 };
     case "thinking": return left ? home
-      : { ...home, x: 145 + sway, y: 194 - Math.abs(Math.sin(t * 3.6)) * 3.2, angle: 0.22 };
-    case "waiting": return left ? { ...home, y: 194.5 - Math.abs(Math.sin(t * 6)) * 2 }
-      : { ...home, y: 191.5 + Math.sin(t * 9) * 2, angle: 0.2 };
-    case "error": return { ...home, x: (left ? 102 : 144) + sway, y: 195 - side * Math.sin(t * 30) * 1.8, angle: side * 0.12, squash: 0.04 };
-    case "done": return { ...home, x: (left ? 113 : 146) + sway, y: 192 + Math.max(-13, bounce) * 0.28, angle: side * 0.2 };
+      : { ...home, x: (chubby ? 146 : 149) + sway, y: 193.5 - Math.abs(Math.sin(t * 3.6)) * 3.4, angle: chubby ? 0.2 : 0.48 };
+    case "waiting": {
+      const pump = -side * Math.sin(t * 6);
+      return { ...home, y: 193.2 + pump * 2.4, angle: angle - side * pump * 0.09 };
+    }
+    case "error": return { ...home, x: (left ? 105 : 147) + sway, y: 195 - side * Math.sin(t * 28) * 1.8, angle: angle * 0.75, squash: 0.04 };
+    case "done": {
+      const cheer = Math.abs(left ? Math.sin(t * 9) : Math.cos(t * 9));
+      return { ...home, y: 192.5 + Math.max(-13, bounce) * 0.25 - cheer * 2.2, angle: angle + side * cheer * 0.08 };
+    }
   }
 }
 
@@ -102,7 +114,7 @@ export function drawCharacterHand(ctx: CanvasRenderingContext2D, character: Char
   if (pose.squash) ctx.scale(1 + pose.squash, 1 - pose.squash);
   if (image) {
     const human = character === "whale" || isAnimeGirl(character);
-    const chubbyNub = !compact && (isMilkFamilyCharacter(character) || character === "milk-dragon" || character === "doubao");
+    const chubbyNub = !compact && hasRoundPaws(character);
     const w = chubbyNub ? 21 : compact ? (human ? 20 : 21) : (human ? 27 : 28);
     const h = chubbyNub ? 15.5 : w;
     // Anchor the painted fingertip at the key, letting the feathered cuff overlap the sleeve.

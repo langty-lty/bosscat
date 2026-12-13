@@ -1,3 +1,4 @@
+import { armStrokePhase, computePortraitRig } from "./portraitMesh";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AGENT_STATES, CHARACTER_IDS, MODEL_STYLE_IDS, type BuiltInCharacterId } from "../types/agent";
 import { getCharacterSkin } from "./characters";
@@ -100,8 +101,8 @@ describe("painted forearms", () => {
 
   it("alternates strikes and draws a faint ghost above the sharp hand", () => {
     const poses = ([-1, 1] as const).map(side => deskHandPose(side, "coding", 0, Math.PI / 2, 1, 0, 218));
-    expect(poses[0]).toMatchObject({ x: 113, y: 198.6, squash: 0.06, trail: true });
-    expect(poses[1]).toMatchObject({ x: 150.5, y: 189.4, squash: 0, trail: true });
+    expect(poses[0]).toMatchObject({ x: 119, y: expect.closeTo(198.8), squash: 0.06, trail: true });
+    expect(poses[1]).toMatchObject({ x: 153.4, y: expect.closeTo(189.6), squash: 0, trail: true });
     const ctx = recordingContext();
     const image = { complete: true, naturalWidth: 192 } as HTMLImageElement;
     setHandSpriteForTest(handSpriteUrl("live2d-cel", "glm-girl"), image);
@@ -131,3 +132,18 @@ function recordingContext() {
   const ctx = mock as typeof mock & CanvasRenderingContext2D;
   return ctx;
 }
+
+it.each([false, true])("follows both sleeves through key travel and wrist rotation (round=%s)", round => {
+  for (const t of [0.1, 0.25, 0.4]) {
+    const rig = computePortraitRig("coding", t, 1, 0, false);
+    for (const side of [-1, 1] as const) {
+      const limb = side === -1 ? rig.leftArm : rig.rightArm;
+      const pose = deskHandPose(side, "coding", t, armStrokePhase(t, 1), 1, 0, 218, rig.torsoDx, round);
+      const home = side === -1 ? (round ? 114 : 119) : (round ? 147 : 150);
+      expect(pose.x).toBeCloseTo(home + rig.torsoDx * 0.35 + limb.travelX);
+      expect(pose.y).toBeCloseTo(194.2 + limb.strike * 4.6);
+      const base = round ? side * 0.16 : side === -1 ? -0.24 : 0.44;
+      expect(pose.angle).toBeCloseTo(base - side * limb.strike * (round ? 0.06 : 0.11));
+    }
+  }
+});

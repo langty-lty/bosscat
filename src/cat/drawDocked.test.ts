@@ -1,3 +1,4 @@
+import { PORTRAIT_MESH_TRIANGLES } from "./portraitMesh";
 import { clearHandSpriteCache, handSpriteUrl, setHandSpriteForTest } from "./characterHands";
 import { computeDeskDecor } from "./deskDecor";
 import * as deskThemes from "./deskThemes";
@@ -249,11 +250,11 @@ it.each(MODEL_STYLE_IDS.flatMap((style) => DOCK_MODES.map((dock) => ({ style, do
   const frame = recordingContext();
   drawDocked(frame.ctx, dock, session, getCharacterSkin("whale", "sakura"), 2, { particles: [], lastSpawn: 0, state: "waiting", enteredAt: 0 }, false, "en", "whale", 0, undefined, true, undefined, "retro-cream", true, style);
   const compact = ["top", "left", "right"].includes(dock);
-  expect(frame.images).toHaveLength(compact ? 1 : 12);
+  expect(frame.images).toHaveLength(compact ? 1 : PORTRAIT_MESH_TRIANGLES);
   for (const call of frame.images) {
     expect(call.args[0]).toBe(image);
     expect(call.smoothing).toBe(true);
-    expect(call.args.length).toBe(9);
+    expect(call.args.length).toBe(compact ? 9 : 3);
   }
   if (compact) {
     expect(frame.images[0].args.slice(1, 5)).toEqual([0, 0, 576, 337]);
@@ -285,5 +286,23 @@ it.each(MODEL_STYLE_IDS)("renders compact %s hands on all three edge keyboards",
       const [a, b, c, d] = matrix;
       expect(a * d - b * c).toBeCloseTo(index === 0 ? 1 : -1);
     });
+  }
+});
+
+it.each(["coding", "tool"] as const)("rocks the compact portrait and alternates both %s hands", state => {
+  const portrait = { complete: true, naturalWidth: 576, naturalHeight: 544 } as HTMLImageElement;
+  const hand = { complete: true, naturalWidth: 192 } as HTMLImageElement;
+  setModelSpriteForTest(modelSpriteUrl("gacha-chibi", "whale"), portrait);
+  setHandSpriteForTest(handSpriteUrl("gacha-chibi", "whale"), hand);
+  const { session } = createCat("edge", "codex", state, 1, "whale");
+  for (const t of [0.1, 0.2]) {
+    const frame = recordingContext();
+    drawDocked(frame.ctx, "top", session, getCharacterSkin("whale", "tuxedo"), t,
+      { particles: [], state, enteredAt: 0, lastSpawn: 0 }, false, "en", "whale");
+    const [head, left, right] = frame.images;
+    expect(Math.atan2(head.matrix[1], head.matrix[0])).toBeCloseTo(Math.sin(t * 17) * 0.022);
+    expect(left.matrix[4]).toBeCloseTo(98 + Math.cos(t * 5 - 1) * 1.8);
+    expect(left.matrix[5]).toBeCloseTo(103 - Math.cos(t * 17) * 3.2);
+    expect(left.matrix[5] + right.matrix[5]).toBeCloseTo(206);
   }
 });
