@@ -219,9 +219,10 @@ export function buildPortraitMesh(drawW: number, drawH: number, rig: PortraitRig
   return rows;
 }
 
-function drawTexturedTriangle(ctx: CanvasRenderingContext2D, image: HTMLImageElement, p: Vertex, q: Vertex, r: Vertex) {
+function drawTexturedTriangle(ctx: CanvasRenderingContext2D, image: HTMLImageElement | HTMLCanvasElement, p: Vertex, q: Vertex, r: Vertex) {
   // Solve the two source edge vectors for the canvas transform, then align their origin.
-  const w = image.naturalWidth, h = image.naturalHeight;
+  const w = "naturalWidth" in image && image.naturalWidth ? image.naturalWidth : image.width;
+  const h = "naturalHeight" in image && image.naturalHeight ? image.naturalHeight : image.height;
   const u1 = (q.u - p.u) * w, v1 = (q.v - p.v) * h;
   const u2 = (r.u - p.u) * w, v2 = (r.v - p.v) * h;
   const det = u1 * v2 - u2 * v1;
@@ -241,11 +242,16 @@ function drawTexturedTriangle(ctx: CanvasRenderingContext2D, image: HTMLImageEle
   ctx.closePath();
   ctx.clip();
   ctx.transform(a, b, c, d, p.x - a * p.u * w - c * p.v * h, p.y - b * p.u * w - d * p.v * h);
-  ctx.drawImage(image, 0, 0);
+  // Keep the affine origin unchanged and leave a filtering margin around the clip.
+  const sx = Math.max(0, Math.floor(Math.min(p.u, q.u, r.u) * w) - 2);
+  const sy = Math.max(0, Math.floor(Math.min(p.v, q.v, r.v) * h) - 2);
+  const sw = Math.min(w - sx, Math.ceil(Math.max(p.u, q.u, r.u) * w) + 2 - sx);
+  const sh = Math.min(h - sy, Math.ceil(Math.max(p.v, q.v, r.v) * h) + 2 - sy);
+  ctx.drawImage(image, sx, sy, sw, sh, sx, sy, sw, sh);
   ctx.restore();
 }
 
-export function drawArticulatedPortraitMesh(ctx: CanvasRenderingContext2D, image: HTMLImageElement, drawW: number, drawH: number, rig: PortraitRig, character: CharacterId = "gpt-girl") {
+export function drawArticulatedPortraitMesh(ctx: CanvasRenderingContext2D, image: HTMLImageElement | HTMLCanvasElement, drawW: number, drawH: number, rig: PortraitRig, character: CharacterId = "gpt-girl") {
   const rows = buildPortraitMesh(drawW, drawH, rig, character);
   function quad(row: number, left: number, right: number) {
     const top = rows[row], bottom = rows[row + 1];
@@ -257,4 +263,28 @@ export function drawArticulatedPortraitMesh(ctx: CanvasRenderingContext2D, image
   for (let r = 1; r < rows.length - 1; r++) {
     for (let c = 0; c < MESH_U.length - 1; c++) quad(r, c, c + 1);
   }
+}
+
+const idlePortraits = new WeakMap<HTMLImageElement, Map<string, HTMLCanvasElement>>();
+
+export function getBakedIdlePortrait(rawImage: HTMLImageElement, source: HTMLImageElement | HTMLCanvasElement,
+  style: ModelStyleId, character: BuiltInCharacterId, drawW: number, drawH: number) {
+  if (typeof HTMLImageElement === "undefined" || !(rawImage instanceof HTMLImageElement) || typeof document === "undefined") return;
+  const key = `${style}/${character}/${drawW}x${drawH}`;
+  const portraits = idlePortraits.get(rawImage) ?? new Map<string, HTMLCanvasElement>();
+  const cached = portraits.get(key);
+  if (cached) return cached;
+  const canvas = document.createElement("canvas");
+  canvas.width = drawW * 2; canvas.height = drawH * 2;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  ctx.translate(drawW, drawH * 2);
+  ctx.scale(2, 2);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "medium";
+  const rig = computePortraitRig("idle", 1, 0, 0, false, character, style);
+  drawArticulatedPortraitMesh(ctx, source, drawW, drawH, rig, character);
+  portraits.set(key, canvas);
+  idlePortraits.set(rawImage, portraits);
+  return canvas;
 }

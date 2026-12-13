@@ -576,7 +576,9 @@ describe("four-style Retina portraits", () => {
     triangles[0].matrix.forEach((n, i) => expect(n).toBeCloseTo(triangles[1].matrix[i], 10));
     for (const { matrix, args } of triangles) {
       const [a, b, c, d] = matrix;
-      expect(args).toEqual([image, 0, 0]);
+      expect(args).toHaveLength(9);
+      expect(args[0]).toBe(image);
+      expect(args.slice(1, 5)).toEqual(args.slice(5));
       expect(matrix.every(Number.isFinite)).toBe(true);
       expect(a * d - b * c).toBeGreaterThan(0);
     }
@@ -605,7 +607,7 @@ describe("four-style Retina portraits", () => {
       if (staticIdle) expect(drawn.args.slice(1)).toEqual([-95, -179, 190, 179]);
       for (const slice of frame.images) {
         expect(slice.clip).toEqual({ x: 0, y: 0, width: CAT_WIDTH, height: 182 });
-        expect(slice.smoothing).toBe(true); expect(slice.quality).toBe("high");
+        expect(slice.smoothing).toBe(true); expect(slice.quality).toBe("medium");
         expect(slice.filter).toBe(paletteFilterForSkin(character, skin));
         const [a, b, c, d] = slice.matrix;
         expect(a * d - b * c).toBeLessThan(0);
@@ -657,7 +659,7 @@ describe("four-style Retina portraits", () => {
         expect(drawn.matrix).toEqual([ratio, 0, 0, ratio, 146 * ratio, 204 * ratio]);
         expect(drawn.args.slice(1)).toEqual([-95, -179, 190, 179]);
       }
-      expect(drawn.smoothing).toBe(true); expect(drawn.quality).toBe("high");
+      expect(drawn.smoothing).toBe(true); expect(drawn.quality).toBe(time > 0 ? "medium" : "high");
       expect(frame.stack).toHaveLength(0);
     }
   });
@@ -738,4 +740,42 @@ it.each(AGENT_STATES)("layers painted hands around the foreground laptop during 
     }
   }
   expect(frame.stack).toHaveLength(0);
+});
+
+it("bakes tucked idle once and keeps animated and static rendering separate", () => {
+  class Portrait { complete = true; naturalWidth = 576; naturalHeight = 544; }
+  vi.stubGlobal("HTMLImageElement", Portrait);
+  const raw = new Portrait() as HTMLImageElement;
+  setModelSpriteForTest(modelSpriteUrl("gacha-chibi", "overtime-cat"), raw);
+  const mip = flipContext(), baked = flipContext();
+  const createElement = vi.fn().mockReturnValueOnce({ getContext: () => mip.ctx })
+    .mockReturnValueOnce({ getContext: () => baked.ctx });
+  vi.stubGlobal("document", { createElement });
+  const render = (time: number, pettedUntil = 0) => {
+    const frame = flipContext();
+    drawCat(frame.ctx, createCat("idle").session, getSkin("tuxedo"), time,
+      { particles: [], state: "idle", enteredAt: 0, lastSpawn: 0 }, false, "en", "overtime-cat", false, pettedUntil);
+    return frame.images;
+  };
+  const first = render(1);
+  expect(first).toHaveLength(1);
+  const canvas = first[0].args[0];
+  expect(canvas).toMatchObject({ width: 380, height: 358 });
+  expect(first[0].args.slice(1)).toEqual([-95, -179, 190, 179]);
+  expect(render(2)[0].args[0]).toBe(canvas);
+  expect(render(3, Date.now() + 1000)).toHaveLength(PORTRAIT_MESH_TRIANGLES);
+  expect(render(0)[0].args[0]).toBe(raw);
+  expect(createElement).toHaveBeenCalledTimes(2);
+  expect(mip.images).toHaveLength(1);
+  expect(baked.images).toHaveLength(PORTRAIT_MESH_TRIANGLES);
+  expect(baked.images.every(call => call.matrix.every(Number.isFinite))).toBe(true);
+});
+
+it.each(["coding", "tool"] as const)("avoids blurred shadows for %s effects and banter", state => {
+  const frame = flipContext();
+  const blur = vi.fn();
+  Object.defineProperty(frame.ctx, "shadowBlur", { set: blur });
+  drawCat(frame.ctx, createCat("effects", "codex", state).session, getSkin("tuxedo"), 1,
+    { particles: [], state, enteredAt: 0, lastSpawn: 0 }, false, "en", "nai-mao", false, 0, "Hi");
+  expect(blur).not.toHaveBeenCalled();
 });

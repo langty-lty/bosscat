@@ -1,3 +1,4 @@
+import * as catModule from "./drawCat";
 import * as decorModule from "./deskDecor";
 import * as deskThemes from "./deskThemes";
 import * as dockedModule from "./drawDocked";
@@ -284,6 +285,37 @@ describe("desk theme and stalled prop forwarding", () => {
     expect(raf).toHaveBeenCalledTimes(requests);
     paint(performance.now() + 32);
     expect(draw.mock.lastCall?.slice(-3)).toEqual(["retro-cream", true, "hd-pixel"]);
+    if (typeof cleanup === "function") cleanup();
+  });
+});
+
+describe("frame pacing", () => {
+  it.each([
+    { state: "idle", reduced: false, interval: 40, pet: false },
+    { state: "coding", reduced: false, interval: 15.5, pet: false },
+    { state: "idle", reduced: false, interval: 15.5, pet: true },
+    { state: "coding", reduced: true, interval: 120, pet: false },
+  ] as const)("paints $state immediately and then after $interval ms (pet=$pet)", ({ state, reduced, interval, pet }) => {
+    const draw = vi.spyOn(dockedModule, "drawDocked").mockImplementation(() => {});
+    const update = vi.spyOn(catModule, "updateParticles").mockImplementation(() => {});
+    const context = { setTransform: vi.fn(), clearRect: vi.fn() };
+    canvasRef.current = { getContext: () => context };
+    let paint: FrameRequestCallback = () => {};
+    vi.stubGlobal("window", { matchMedia: () => ({ matches: reduced }) });
+    vi.stubGlobal("document", { hidden: false });
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => { paint = callback; return 1; });
+    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+    vi.spyOn(performance, "now").mockReturnValue(0);
+    CatDeskCanvas({ ...createCat("pace", "codex", state), language: "en", onFocusSession: vi.fn(), pettedUntil: pet ? Date.now() + 1000 : 0 });
+    const cleanup = vi.mocked(useEffect).mock.calls[0][0]();
+    paint(1);
+    expect(draw).toHaveBeenCalledOnce();
+    paint(1 + 1000 / 120);
+    paint(1 + interval - 0.1);
+    expect(draw).toHaveBeenCalledOnce();
+    paint(1 + interval);
+    expect(draw).toHaveBeenCalledTimes(2);
+    expect(update.mock.lastCall?.[3]).toBeCloseTo(Math.min(interval / 1000, 0.05));
     if (typeof cleanup === "function") cleanup();
   });
 });

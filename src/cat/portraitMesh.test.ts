@@ -68,6 +68,15 @@ it.each(AGENT_STATES)("maps every %s triangle to its shared vertices and keeps a
     const left = i < 2 ? 0 : Math.floor((i - 2) / 2) % 7;
     const right = i < 2 ? 7 : left + 1;
     const vertices = [rows[row][left], rows[row + 1][right], i % 2 ? rows[row + 1][left] : rows[row][right]];
+    const [source, sx, sy, sw, sh, ...destination] = ctx.drawImage.mock.calls[i];
+    expect(source).toBe(image);
+    expect(destination).toEqual([sx, sy, sw, sh]);
+    if (row > 0) expect(sw).toBeLessThan(576);
+    expect(sh).toBeLessThan(544);
+    expect(sx).toBe(Math.max(0, Math.floor(Math.min(...vertices.map(p => p.u)) * 576) - 2));
+    expect(sy).toBe(Math.max(0, Math.floor(Math.min(...vertices.map(p => p.v)) * 544) - 2));
+    expect(sx + sw).toBe(Math.min(576, Math.ceil(Math.max(...vertices.map(p => p.u)) * 576) + 2));
+    expect(sy + sh).toBe(Math.min(544, Math.ceil(Math.max(...vertices.map(p => p.v)) * 544) + 2));
     for (const { x, y, u, v } of vertices) {
       expect(a * u * 576 + c * v * 544 + e).toBeCloseTo(x, 10);
       expect(b * u * 576 + d * v * 544 + f).toBeCloseTo(y, 10);

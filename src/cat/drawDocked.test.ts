@@ -254,7 +254,8 @@ it.each(MODEL_STYLE_IDS.flatMap((style) => DOCK_MODES.map((dock) => ({ style, do
   for (const call of frame.images) {
     expect(call.args[0]).toBe(image);
     expect(call.smoothing).toBe(true);
-    expect(call.args.length).toBe(compact ? 9 : 3);
+    expect(call.args).toHaveLength(9);
+    expect(call.quality).toBe("medium");
   }
   if (compact) {
     expect(frame.images[0].args.slice(1, 5)).toEqual([0, 0, 576, 337]);

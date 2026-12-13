@@ -102,9 +102,8 @@ export function drawMechanicalKeyboard(ctx: CanvasRenderingContext2D, theme: Des
   const gap = compact ? 2 : 1.25;
   const capHeight = compact ? 5.5 : 3.8;
   ctx.save();
-  ctx.shadowColor = "#080c2055"; ctx.shadowBlur = 4; ctx.shadowOffsetY = 2;
+  round(ctx, x, y + 1.6, width, height, 4, "#080c2044");
   round(ctx, x, y, width, height, 4, k.case);
-  ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
   ctx.strokeStyle = gold ? "#e8be6b" : k.rim; ctx.lineWidth = 1.5; ctx.stroke();
   round(ctx, x + 2, y + 2, width - 4, height - 4, 2.5, k.plate);
   // An inset aluminum chamfer and a soft light spill below the front edge.
@@ -114,7 +113,7 @@ export function drawMechanicalKeyboard(ctx: CanvasRenderingContext2D, theme: Des
   const segment = (width - 10) / 3;
   ctx.save(); ctx.globalAlpha = palette.id === "mac-minimal" ? 0.22 : 0.48;
   for (let i = 0; i < 3; i++) {
-    ctx.shadowColor = k.underglow[i]; ctx.shadowBlur = 4;
+    round(ctx, x + 4.5 + segment * i, stripY - 0.5, segment + 1.2, 2.4, 1.2, `${k.underglow[i]}44`);
     round(ctx, x + 5 + segment * i, stripY, segment + 0.2, 1.2, 0.6, k.underglow[i]);
   }
   ctx.restore();
@@ -178,7 +177,6 @@ export function drawLaptopEmblem(ctx: CanvasRenderingContext2D, provider: string
   halo.addColorStop(0, color); halo.addColorStop(1, "transparent");
   ctx.fillStyle = halo; ctx.fillRect(-17, -17, 34, 34); ctx.restore();
   ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 1.5;
-  ctx.shadowColor = color; ctx.shadowBlur = 2 + pulse * 4;
   switch (provider.toLowerCase()) {
     case "codex": case "chatgpt":
       for (let i = 0; i < 6; i++) {
@@ -204,7 +202,6 @@ export function drawLaptopEmblem(ctx: CanvasRenderingContext2D, provider: string
       ctx.beginPath(); ctx.moveTo(-7, -9); ctx.lineTo(9, 0); ctx.lineTo(2, 3); ctx.lineTo(-1, 10); ctx.closePath(); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(-7, -9); ctx.lineTo(2, 3); ctx.moveTo(-10, 2); ctx.lineTo(-13, 5); ctx.lineTo(-10, 8); ctx.stroke();
   }
-  ctx.shadowBlur = 0;
   if (state === "tool") {
     ctx.save(); ctx.globalAlpha = 0.32;
     round(ctx, -27, -15 + (t * 18) % 28, 57, 1, 0.5, color); ctx.restore();

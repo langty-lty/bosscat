@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { CHARACTER_IDS, MODEL_STYLE_IDS } from "../types/agent";
 import { getCharacterSkin } from "./characters";
 import { SKIN_IDS } from "./skins";
-import { clearModelSpriteCache, getLoadedModelSprite, modelSpriteUrl, paletteFilterForSkin, preloadModelSprites, setModelSpriteForTest } from "./modelSprites";
+import { clearModelSpriteCache, getLoadedModelSprite, getPreparedModelSprite, modelSpriteUrl, paletteFilterForSkin, preloadModelSprites, setModelSpriteForTest } from "./modelSprites";
 
 class SpriteImage extends EventTarget {
   static created: SpriteImage[] = [];
@@ -120,4 +120,24 @@ describe("sprite palette grading", () => {
     SKIN_IDS.forEach((id) => expect(paletteFilterForSkin(character, getCharacterSkin(character, id))).toBe("none"));
     expect(paletteFilterForSkin(character, { ...getCharacterSkin(character, "sakura"), fur: "unknown" })).toBe("none");
   });
+});
+
+it("prepares each Retina size once and falls back when canvas is unavailable", () => {
+  vi.stubGlobal("HTMLImageElement", SpriteImage);
+  const image = new SpriteImage(); image.load();
+  setModelSpriteForTest(modelSpriteUrl("gacha-chibi", "cyber-cat"), image as unknown as HTMLImageElement);
+  const ctx = { drawImage: vi.fn() };
+  const createElement = vi.fn(() => ({ getContext: () => ctx }));
+  vi.stubGlobal("document", { createElement });
+  const prepare = (w?: number, h?: number) => getPreparedModelSprite("gacha-chibi", "cyber-cat", w, h);
+  expect(prepare(600, 600)).toBe(image);
+  const canvas = prepare();
+  expect(canvas).toMatchObject({ width: 380, height: 358 });
+  expect(prepare(380.2, 358.1)).toBe(canvas);
+  expect(createElement).toHaveBeenCalledOnce();
+  expect(ctx).toMatchObject({ imageSmoothingEnabled: true, imageSmoothingQuality: "high" });
+  expect(ctx.drawImage).toHaveBeenCalledExactlyOnceWith(image, 0, 0, 380, 358);
+  expect(prepare(368, 276)).not.toBe(canvas);
+  vi.stubGlobal("document", { createElement: () => ({ getContext: () => null }) });
+  expect(prepare(100, 100)).toBe(image);
 });

@@ -148,6 +148,7 @@ fn update_cursor_sample(
     regions: &Mutex<Vec<InteractiveRegion>>,
     local: Option<(f64, f64)>,
     down: bool,
+    alt_down: bool,
     pointer: &mut PointerHold,
 ) {
     let Some(state) = window.try_state::<crate::AppState>() else {
@@ -184,7 +185,7 @@ fn update_cursor_sample(
     let (next_ignore, next_faded) = decide_cursor_and_fade(
         ghost,
         state.hover_fade.load(Ordering::Relaxed),
-        is_alt_modifier_down(),
+        alt_down,
         &regions,
         inside,
         control,
@@ -244,10 +245,8 @@ pub fn spawn(
     stop: Arc<AtomicBool>,
 ) -> JoinHandle<()> {
     thread::spawn(move || {
-        #[cfg(windows)]
-        windows::run(window, ghost_mode, regions, stop);
-        #[cfg(target_os = "macos")]
-        macos::run(window, ghost_mode, regions, stop);
+        #[cfg(any(windows, target_os = "macos"))]
+        run(window, ghost_mode, regions, stop);
         #[cfg(not(any(windows, target_os = "macos")))]
         {
             let _ = (window, ghost_mode, regions);
@@ -256,6 +255,137 @@ pub fn spawn(
             }
         }
     })
+}
+
+#[cfg(any(windows, target_os = "macos", test))]
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+struct SampleKey {
+    cursor: Option<(i32, i32)>,
+    down: bool,
+    alt_down: bool,
+    ghost: bool,
+    hover_fade: bool,
+    regions_hash: u64,
+}
+
+#[cfg(any(windows, target_os = "macos", test))]
+fn regions_hash(regions: &[InteractiveRegion], controls: &[InteractiveRegion]) -> u64 {
+    use std::hash::{DefaultHasher, Hasher};
+    let mut hash = DefaultHasher::new();
+    for group in [regions, controls] {
+        hash.write_usize(group.len());
+        for r in group {
+            for value in [r.x, r.y, r.width, r.height] {
+                hash.write_u64(value.to_bits());
+            }
+        }
+    }
+    hash.finish()
+}
+
+#[cfg(any(windows, target_os = "macos", test))]
+#[derive(Default)]
+struct SampleGate {
+    last: Option<SampleKey>,
+    ticks_since_dispatch: u8,
+}
+
+#[cfg(any(windows, target_os = "macos", test))]
+impl SampleGate {
+    fn should_dispatch(&mut self, sample: SampleKey) -> bool {
+        // Refresh window geometry and visibility every 15 idle polls (~240 ms).
+        self.ticks_since_dispatch += 1;
+        if self.last == Some(sample) && self.ticks_since_dispatch < 15 {
+            return false;
+        }
+        self.last = Some(sample);
+        self.ticks_since_dispatch = 0;
+        true
+    }
+}
+
+#[cfg(target_os = "macos")]
+use macos as platform;
+#[cfg(windows)]
+use windows as platform;
+
+#[cfg(any(windows, target_os = "macos"))]
+fn run(
+    window: WebviewWindow,
+    ghost_mode: Arc<AtomicBool>,
+    regions: Arc<Mutex<Vec<InteractiveRegion>>>,
+    stop: Arc<AtomicBool>,
+) {
+    #[derive(Default)]
+    struct Monitor {
+        pending: bool,
+        pointer: PointerHold,
+    }
+
+    let monitor = Arc::new(Mutex::new(Monitor::default()));
+    let mut gate = SampleGate::default();
+    while !stop.load(Ordering::Relaxed) {
+        thread::sleep(Duration::from_millis(16));
+        let Ok(mut current) = monitor.lock() else {
+            break;
+        };
+        if current.pending {
+            continue;
+        }
+        // The worker may start before app.manage registers the state.
+        let Some(state) = window.try_state::<crate::AppState>() else {
+            continue;
+        };
+        let cursor = platform::cursor_position();
+        let sample = SampleKey {
+            cursor: cursor.map(|(x, y)| (x.round() as i32, y.round() as i32)),
+            down: platform::button_down(),
+            alt_down: is_alt_modifier_down(),
+            ghost: ghost_mode.load(Ordering::Relaxed),
+            hover_fade: state.hover_fade.load(Ordering::Relaxed),
+            regions_hash: {
+                let (Ok(pet), Ok(controls)) = (regions.lock(), state.control_regions.lock()) else {
+                    break;
+                };
+                regions_hash(&pet, &controls)
+            },
+        };
+        if !gate.should_dispatch(sample) {
+            continue;
+        }
+        current.pending = true;
+        drop(current);
+        let (target, ghost_mode, regions, stop, monitor) = (
+            window.clone(),
+            ghost_mode.clone(),
+            regions.clone(),
+            stop.clone(),
+            monitor.clone(),
+        );
+        // Queue at most one sample; never block shutdown waiting for the UI thread.
+        if window
+            .run_on_main_thread(move || {
+                if let Ok(mut current) = monitor.lock() {
+                    if !stop.load(Ordering::Relaxed) {
+                        let local = cursor.and_then(|point| platform::local_cursor(&target, point));
+                        update_cursor_sample(
+                            &target,
+                            &ghost_mode,
+                            &regions,
+                            local,
+                            sample.down,
+                            sample.alt_down,
+                            &mut current.pointer,
+                        );
+                    }
+                    current.pending = false;
+                }
+            })
+            .is_err()
+        {
+            break;
+        }
+    }
 }
 
 #[cfg(windows)]
@@ -275,77 +405,26 @@ mod windows {
         pub(super) fn GetAsyncKeyState(vk: i32) -> i16;
     }
 
-    #[derive(Default)]
-    struct Monitor {
-        pending: bool,
-        pointer: PointerHold,
-    }
-
-    fn update(
-        window: &WebviewWindow,
-        ghost_mode: &AtomicBool,
-        regions: &Mutex<Vec<InteractiveRegion>>,
-        pointer: &mut PointerHold,
-    ) {
+    pub(super) fn cursor_position() -> Option<(f64, f64)> {
         let mut cursor = Point::default();
-        let local = (|| {
-            if unsafe { GetCursorPos(&mut cursor) } == 0 {
-                return None;
-            }
-            let origin = window.inner_position().ok()?;
-            let scale = window.scale_factor().ok()?;
-            if !scale.is_finite() || scale <= 0.0 {
-                return None;
-            }
-            Some((
-                (f64::from(cursor.x) - f64::from(origin.x)) / scale,
-                (f64::from(cursor.y) - f64::from(origin.y)) / scale,
-            ))
-        })();
-        let down = unsafe { GetAsyncKeyState(0x01) < 0 || GetAsyncKeyState(0x02) < 0 };
-        update_cursor_sample(window, ghost_mode, regions, local, down, pointer);
+        (unsafe { GetCursorPos(&mut cursor) } != 0)
+            .then_some((f64::from(cursor.x), f64::from(cursor.y)))
     }
 
-    pub fn run(
-        window: WebviewWindow,
-        ghost_mode: Arc<AtomicBool>,
-        regions: Arc<Mutex<Vec<InteractiveRegion>>>,
-        stop: Arc<AtomicBool>,
-    ) {
-        let monitor = Arc::new(Mutex::new(Monitor::default()));
-        while !stop.load(Ordering::Relaxed) {
-            thread::sleep(Duration::from_millis(16));
-            let Ok(mut current) = monitor.lock() else {
-                break;
-            };
-            if current.pending {
-                continue;
-            }
-            current.pending = true;
-            drop(current);
-            let (window, ghost_mode, regions, stop, monitor) = (
-                window.clone(),
-                ghost_mode.clone(),
-                regions.clone(),
-                stop.clone(),
-                monitor.clone(),
-            );
-            // Queue at most one sample; never block shutdown waiting for the UI thread.
-            let target = window.clone();
-            if window
-                .run_on_main_thread(move || {
-                    if let Ok(mut current) = monitor.lock() {
-                        if !stop.load(Ordering::Relaxed) {
-                            update(&target, &ghost_mode, &regions, &mut current.pointer);
-                        }
-                        current.pending = false;
-                    }
-                })
-                .is_err()
-            {
-                break;
-            }
+    pub(super) fn button_down() -> bool {
+        unsafe { GetAsyncKeyState(0x01) < 0 || GetAsyncKeyState(0x02) < 0 }
+    }
+
+    pub(super) fn local_cursor(window: &WebviewWindow, (x, y): (f64, f64)) -> Option<(f64, f64)> {
+        let origin = window.inner_position().ok()?;
+        let scale = window.scale_factor().ok()?;
+        if !scale.is_finite() || scale <= 0.0 {
+            return None;
         }
+        Some((
+            (x - f64::from(origin.x)) / scale,
+            (y - f64::from(origin.y)) / scale,
+        ))
     }
 }
 
@@ -357,7 +436,6 @@ mod macos {
     const COMBINED_SESSION_STATE: i32 = 0;
     const LEFT_MOUSE_BUTTON: u32 = 0;
     const RIGHT_MOUSE_BUTTON: u32 = 1;
-    const POLL_INTERVAL: Duration = Duration::from_millis(16);
 
     #[repr(C)]
     struct CGPoint {
@@ -383,82 +461,30 @@ mod macos {
         CGEventSourceButtonState(COMBINED_SESSION_STATE, LEFT_MOUSE_BUTTON)
     }
 
-    #[derive(Default)]
-    struct Monitor {
-        pending: bool,
-        pointer: PointerHold,
+    pub(super) fn cursor_position() -> Option<(f64, f64)> {
+        let event = unsafe { CGEventCreate(std::ptr::null()) };
+        if event.is_null() {
+            return None;
+        }
+        let cursor = unsafe {
+            let cursor = CGEventGetLocation(event);
+            CFRelease(event);
+            cursor
+        };
+        (cursor.x.is_finite() && cursor.y.is_finite()).then_some((cursor.x, cursor.y))
     }
 
-    fn update(
-        window: &WebviewWindow,
-        ghost_mode: &AtomicBool,
-        regions: &Mutex<Vec<InteractiveRegion>>,
-        pointer: &mut PointerHold,
-    ) {
-        let local = (|| {
-            // Read and release the owned event before fallible window operations.
-            let event = unsafe { CGEventCreate(std::ptr::null()) };
-            if event.is_null() {
-                return None;
-            }
-            let cursor = unsafe {
-                let cursor = CGEventGetLocation(event);
-                CFRelease(event);
-                cursor
-            };
-            let origin = window.outer_position().ok()?;
-            let scale = window.scale_factor().ok()?;
-            local_cursor_from_logical_point(cursor.x, cursor.y, origin.x, origin.y, scale)
-        })();
-        // Session button state survives focus changes. PointerHold latches the
-        // initial interactive press until release, even after leaving a region.
-        let down = unsafe {
+    pub(super) fn button_down() -> bool {
+        unsafe {
             CGEventSourceButtonState(COMBINED_SESSION_STATE, LEFT_MOUSE_BUTTON)
                 || CGEventSourceButtonState(COMBINED_SESSION_STATE, RIGHT_MOUSE_BUTTON)
-        };
-        update_cursor_sample(window, ghost_mode, regions, local, down, pointer);
+        }
     }
 
-    pub fn run(
-        window: WebviewWindow,
-        ghost_mode: Arc<AtomicBool>,
-        regions: Arc<Mutex<Vec<InteractiveRegion>>>,
-        stop: Arc<AtomicBool>,
-    ) {
-        let monitor = Arc::new(Mutex::new(Monitor::default()));
-        while !stop.load(Ordering::Relaxed) {
-            thread::sleep(POLL_INTERVAL);
-            let Ok(mut current) = monitor.lock() else {
-                break;
-            };
-            if current.pending {
-                continue;
-            }
-            current.pending = true;
-            drop(current);
-            let (window, ghost_mode, regions, stop, monitor) = (
-                window.clone(),
-                ghost_mode.clone(),
-                regions.clone(),
-                stop.clone(),
-                monitor.clone(),
-            );
-            // Keep one queued sample and let shutdown finish without waiting for the UI thread.
-            let target = window.clone();
-            if window
-                .run_on_main_thread(move || {
-                    if let Ok(mut current) = monitor.lock() {
-                        if !stop.load(Ordering::Relaxed) {
-                            update(&target, &ghost_mode, &regions, &mut current.pointer);
-                        }
-                        current.pending = false;
-                    }
-                })
-                .is_err()
-            {
-                break;
-            }
-        }
+    pub(super) fn local_cursor(window: &WebviewWindow, (x, y): (f64, f64)) -> Option<(f64, f64)> {
+        let origin = window.outer_position().ok()?;
+        let scale = window.scale_factor().ok()?;
+        local_cursor_from_logical_point(x, y, origin.x, origin.y, scale)
     }
 }
 
@@ -473,6 +499,91 @@ mod tests {
             width: 30.0,
             height: 40.0,
         }
+    }
+
+    #[test]
+    fn sample_gate_dispatches_first_then_every_fifteenth_idle_poll() {
+        let mut gate = SampleGate::default();
+        for tick in 0..=60 {
+            assert_eq!(gate.should_dispatch(SampleKey::default()), tick % 15 == 0);
+        }
+    }
+
+    #[test]
+    fn sample_gate_dispatches_each_transition_and_resets_heartbeat() {
+        let base = SampleKey {
+            cursor: Some((0, 0)),
+            ..Default::default()
+        };
+        let mut gate = SampleGate::default();
+        assert!(gate.should_dispatch(base));
+        for changed in [
+            SampleKey {
+                cursor: Some((-1, 0)),
+                ..base
+            },
+            SampleKey {
+                cursor: Some((0, 1)),
+                ..base
+            },
+            SampleKey {
+                cursor: None,
+                ..base
+            },
+            SampleKey { down: true, ..base },
+            SampleKey {
+                alt_down: true,
+                ..base
+            },
+            SampleKey {
+                ghost: true,
+                ..base
+            },
+            SampleKey {
+                hover_fade: true,
+                ..base
+            },
+            SampleKey {
+                regions_hash: 1,
+                ..base
+            },
+        ] {
+            for _ in 0..14 {
+                assert!(!gate.should_dispatch(base));
+            }
+            assert!(gate.should_dispatch(changed));
+            assert!(!gate.should_dispatch(changed));
+            assert!(gate.should_dispatch(base));
+        }
+    }
+
+    #[test]
+    fn sample_gate_distinguishes_pet_and_control_geometry() {
+        let mut gate = SampleGate::default();
+        let mut dispatch = |pet: &[InteractiveRegion], controls: &[InteractiveRegion]| {
+            gate.should_dispatch(SampleKey {
+                regions_hash: regions_hash(pet, controls),
+                ..Default::default()
+            })
+        };
+        assert!(dispatch(&[region()], &[]));
+        assert!(!dispatch(&[region()], &[]));
+        assert!(dispatch(&[], &[region()]));
+        assert!(dispatch(
+            &[],
+            &[InteractiveRegion {
+                x: 10.25,
+                ..region()
+            }]
+        ));
+        assert!(dispatch(&[region()], &[region()]));
+        assert!(dispatch(
+            &[InteractiveRegion {
+                width: 31.0,
+                ..region()
+            }],
+            &[region()]
+        ));
     }
 
     #[test]

@@ -1,4 +1,4 @@
-import { armStrokePhase, computePortraitRig, drawArticulatedPortraitMesh, inwardArmTuck, keyTravel } from "./portraitMesh";
+import { armStrokePhase, computePortraitRig, drawArticulatedPortraitMesh, getBakedIdlePortrait, inwardArmTuck, keyTravel } from "./portraitMesh";
 import { deskHandPose, drawCharacterHand, characterHandRig, visibleHandSides } from "./characterHands";
 import { drawDeskOrnaments, type DeskDecorState } from "./deskDecor";
 import { translations, waitingText, type Language } from "../i18n";
@@ -7,7 +7,7 @@ import { clampIntensity } from "../types/agent";
 import type { CatSkin } from "./skins";
 import { getProviderTheme } from "./skins";
 import { drawCustomCharacterBody, isCustomCharacterId } from "./customCharacters";
-import { getLoadedModelSprite, paletteFilterForSkin } from "./modelSprites";
+import { getLoadedModelSprite, getPreparedModelSprite, paletteFilterForSkin } from "./modelSprites";
 import { drawLaptopEmblem, drawMechanicalKeyboard, getDeskTheme, type DeskThemeId } from "./deskThemes";
 
 export function portraitAnchorY(character: CharacterId): number {
@@ -74,9 +74,11 @@ export function updateParticles(animation: CatAnimation, session: AgentSession, 
 }
 
 export function drawBanterBubble(ctx: CanvasRenderingContext2D, value: string, rect: { x: number; y: number; width: number; height: number }) {
-  ctx.save(); ctx.shadowColor = "#080c2030"; ctx.shadowBlur = 5; ctx.shadowOffsetY = 2;
+  ctx.save();
+  ctx.beginPath(); ctx.roundRect(rect.x, rect.y + 1.5, rect.width, rect.height, rect.height / 2);
+  ctx.fillStyle = "#080c2030"; ctx.fill();
   ctx.beginPath(); ctx.roundRect(rect.x, rect.y, rect.width, rect.height, rect.height / 2);
-  ctx.fillStyle = "#172036f5"; ctx.fill(); ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+  ctx.fillStyle = "#172036f5"; ctx.fill();
   ctx.strokeStyle = "#788bb7"; ctx.lineWidth = 1; ctx.stroke();
   ctx.fillStyle = "#f4f7ff"; ctx.font = `600 ${rect.width < 160 ? 10 : 11}px "Segoe UI", "Microsoft YaHei", sans-serif`;
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
@@ -169,19 +171,22 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
     }
     if (headOnly) { ctx.restore(); if (flip) ctx.restore(); return; }
   } else {
-    const image = getLoadedModelSprite(modelStyle, character);
+    const raw = getLoadedModelSprite(modelStyle, character);
+    const image = raw && t > 0 ? getPreparedModelSprite(modelStyle, character, headOnly ? 368 : 380, headOnly ? 276 : 358) : raw;
     const palette = paletteFilterForSkin(character, skin);
     if (headOnly) {
       ctx.save();
-      if (image) {
+      if (raw && image) {
         // All four styles are Retina masters, including the pixel-cluster portraits.
-        ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+        ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = t > 0 ? "medium" : "high";
         if (palette !== "none") ctx.filter = palette;
-        const cropH = Math.max(1, Math.round(image.naturalHeight * 0.62));
-        const scale = Math.min(184 / image.naturalWidth, 138 / cropH);
-        const w = image.naturalWidth * scale, h = cropH * scale;
+        const cropH = Math.max(1, Math.round(raw.naturalHeight * 0.62));
+        const scale = Math.min(184 / raw.naturalWidth, 138 / cropH);
+        const w = raw.naturalWidth * scale, h = cropH * scale;
         const dy = Math.round(bounce * 2) / 2;
-        ctx.drawImage(image, 0, 0, image.naturalWidth, cropH, Math.round(150 - w / 2), Math.round(154 + dy - h), Math.round(w), Math.round(h));
+        const sourceW = "naturalWidth" in image ? image.naturalWidth : image.width;
+        const sourceH = "naturalHeight" in image ? cropH : image.height * cropH / raw.naturalHeight;
+        ctx.drawImage(image, 0, 0, sourceW, sourceH, Math.round(150 - w / 2), Math.round(154 + dy - h), Math.round(w), Math.round(h));
       } else rect(96, 44 + bounce, 108, 102, 24, `${skin.fur}26`);
       ctx.restore(); ctx.restore(); if (flip) ctx.restore(); return;
     }
@@ -191,16 +196,18 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
     const articulated = image && t > 0 && (state !== "idle" || petted ||
       inwardArmTuck(character, modelStyle, -1) > 0 || inwardArmTuck(character, modelStyle, 1) > 0);
     ctx.translate(146, portraitAnchorY(character));
-    if (image) {
-      const scale = Math.min(190 / image.naturalWidth, 184 / image.naturalHeight);
-      const drawW = Math.round(image.naturalWidth * scale), drawH = Math.round(image.naturalHeight * scale);
-      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+    if (raw && image) {
+      const scale = Math.min(190 / raw.naturalWidth, 184 / raw.naturalHeight);
+      const drawW = Math.round(raw.naturalWidth * scale), drawH = Math.round(raw.naturalHeight * scale);
+      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = t > 0 ? "medium" : "high";
       if (palette !== "none") ctx.filter = palette;
-      if (articulated) {
+      const baked = articulated && state === "idle" && !petted
+        ? getBakedIdlePortrait(raw, image, modelStyle, character, drawW, drawH) : undefined;
+      if (articulated && !baked) {
         const rig = computePortraitRig(petted ? "done" : state, t, intensity, bounce, petted, character, modelStyle);
         bodySwayX = rig.torsoDx;
         drawArticulatedPortraitMesh(ctx, image, drawW, drawH, rig, character);
-      } else ctx.drawImage(image, Math.round(-drawW / 2), -drawH, drawW, drawH);
+      } else ctx.drawImage(baked ?? image, Math.round(-drawW / 2), -drawH, drawW, drawH);
     } else rect(-62, -152, 124, 152, 26, `${skin.fur}24`, `${workstationAccent}55`);
     ctx.restore();
     if (petted) {
@@ -255,7 +262,7 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
     ctx.roundRect(30, 179.8, 240, 42, 0);
     ctx.clip();
     for (const { side, pose } of hands) {
-      if (pose.overLaptop === overLaptop) drawCharacterHand(ctx, character, skin, modelStyle, workstationAccent, side, pose);
+      if (pose.overLaptop === overLaptop) drawCharacterHand(ctx, character, skin, modelStyle, workstationAccent, side, pose, false, t > 0);
     }
     ctx.restore();
   }
@@ -266,7 +273,7 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
     const strike = Math.sin(phase + (side === 1 ? Math.PI : 0));
     if (strike <= (handsFree ? 0.15 : 0.2)) continue;
     const x = 146 + side * impactSpan + keyTravel(t, side === -1);
-    ctx.save(); ctx.shadowColor = workstationAccent; ctx.shadowBlur = 2;
+    ctx.save();
     ctx.beginPath(); ctx.ellipse(x, handsFree ? 189.5 : 190, 9 + strike * 4, 2 + strike * 1.5, 0, 0, Math.PI * 2);
     ctx.strokeStyle = `${workstationAccent}88`; ctx.lineWidth = 1; ctx.stroke();
     if (handsFree) {
@@ -285,7 +292,7 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
   rect(mouseX - 0.45, mouseY - 3.2, 0.9, 1.7, 0.4, theme.mouse.light);
   for (let i = 0; i < 3; i++) line([[mouseX - 3 + i * 2, mouseY + 4], [mouseX - 1 + i * 2, mouseY + 4]], theme.keyboard.underglow[i], 0.8);
   if (handsFree && state === "tool") {
-    ctx.save(); ctx.shadowColor = workstationAccent; ctx.shadowBlur = 3;
+    ctx.save();
     ctx.strokeStyle = `${workstationAccent}aa`; ctx.lineWidth = 1.2;
     ctx.beginPath();
     ctx.ellipse(mouseX, mouseY - 0.5, 7.2 + Math.sin(phase) * 0.9, 6.4 + Math.cos(phase) * 0.7, 0, 0, Math.PI * 2);

@@ -125,6 +125,14 @@ describe("sculpted mechanical keyboards", () => {
       expect(frame.fills.some((paint) => paint.color === palette.keyboard.space && rect(paint)![2] > 20)).toBe(true);
       for (const paint of frame.fills) {
         const r = rect(paint); if (!r) continue;
+        if (paint.color === "#080c2044") {
+          expect(r).toEqual([x, y + 1.6, width, height, 4]);
+          continue;
+        }
+        if (palette.keyboard.underglow.some(color => paint.color === `${color}44`)) {
+          expect(r[1] + r[3]).toBeCloseTo(y + height + 0.4);
+          continue;
+        }
         expect(r[0]).toBeGreaterThanOrEqual(x); expect(r[1]).toBeGreaterThanOrEqual(y);
         expect(r[0] + r[2]).toBeLessThanOrEqual(x + width + 0.25); expect(r[1] + r[3]).toBeLessThanOrEqual(y + height);
       }
@@ -184,4 +192,11 @@ describe("vector provider emblems and lid states", () => {
       for (const command of frame.commands) for (const value of command.args) if (typeof value === "number") expect(Number.isFinite(value)).toBe(true);
     }
   });
+});
+
+it("draws the keyboard and laptop glow without software blur", () => {
+  const frame = recordingContext();
+  drawMechanicalKeyboard(frame.ctx, "cyber-neon", "coding", 1, { x: 10, y: 20, width: 120, height: 24 });
+  drawLaptopEmblem(frame.ctx, "codex", "coding", 1, "#63ddff", false);
+  expect([...frame.fills, ...frame.strokes].every(paint => paint.blur === 0)).toBe(true);
 });

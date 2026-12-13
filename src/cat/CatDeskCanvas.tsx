@@ -39,7 +39,11 @@ export function CatDeskCanvas({ modelStyle = "gacha-chibi", decor, deskTheme = "
     let lastPaint = 0;
     const paint = (now: number) => {
       frame = requestAnimationFrame(paint);
-      if (document.hidden || (media.matches && now - lastPaint < 120)) { previous = now; return; }
+      if (document.hidden) { previous = now; return; }
+      const calm = current.current.session.state === "idle" && !(current.current.pettedUntil > Date.now())
+        && !animation.particles.some(p => p.kind === "heart" || p.kind === "confetti");
+      const minInterval = media.matches ? 120 : calm ? 40 : 15.5;
+      if (lastPaint > 0 && now - lastPaint < minInterval) return;
       lastPaint = now;
       const dt = Math.min((now - previous) / 1000, 0.05); previous = now;
       const { session: active, skin: fur } = current.current;

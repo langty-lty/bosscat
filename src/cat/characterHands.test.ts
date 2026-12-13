@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AGENT_STATES, CHARACTER_IDS, MODEL_STYLE_IDS, type BuiltInCharacterId } from "../types/agent";
 import { getCharacterSkin } from "./characters";
 import {
-  HAND_ARCHETYPES, NO_KEYBOARD_HAND_IDS, characterHandRig, clearHandSpriteCache, deskHandPose, drawCharacterHand, getLoadedHandSprite,
+  HAND_ARCHETYPES, NO_KEYBOARD_HAND_IDS, characterHandRig, clearHandSpriteCache, deskHandPose, drawCharacterHand, getLoadedHandSprite, getPreparedHandSprite,
   handArchetypeForCharacter, handSpriteUrl, setHandSpriteForTest, visibleHandSides, type HandArchetype,
 } from "./characterHands";
 import { paletteFilterForSkin } from "./modelSprites";
@@ -76,7 +76,7 @@ describe("painted forearms", () => {
         drawCharacterHand(ctx, character, skin, style, "#fff", side, { x: 114, y: 193 });
         expect(ctx.filter).toBe(paletteFilterForSkin(character, skin));
         expect(ctx.imageSmoothingEnabled).toBe(true);
-        expect(ctx.imageSmoothingQuality).toBe("high");
+        expect(ctx.imageSmoothingQuality).toBe("medium");
         expect(ctx.drawImage.mock.calls[0][0]).toBe(image);
         expect(ctx.scale.mock.calls).toEqual(side === 1 ? [[-1, 1]] : []);
         expect(ctx.restore).toHaveBeenCalledOnce();
@@ -178,4 +178,18 @@ it.each(["gpt-girl", "overtime-cat", "lobster"] as const)("follows %s key travel
       expect(pose.angle).toBeCloseTo(base - side * limb.strike * 0.09 * spec.snapScale);
     }
   }
+});
+
+it("prepares the shared hand texture once at high quality", () => {
+  class Hand { complete = true; naturalWidth = 192; naturalHeight = 192; }
+  vi.stubGlobal("HTMLImageElement", Hand);
+  const image = new Hand() as HTMLImageElement;
+  setHandSpriteForTest(handSpriteUrl("gacha-chibi", "gpt-girl"), image);
+  const ctx = { drawImage: vi.fn() };
+  vi.stubGlobal("document", { createElement: () => ({ getContext: () => ctx }) });
+  const canvas = getPreparedHandSprite("gacha-chibi", "gpt-girl");
+  expect(canvas).toMatchObject({ width: 64, height: 64 });
+  expect(getPreparedHandSprite("gacha-chibi", "qwen-girl")).toBe(canvas);
+  expect(ctx).toMatchObject({ imageSmoothingEnabled: true, imageSmoothingQuality: "high" });
+  expect(ctx.drawImage).toHaveBeenCalledExactlyOnceWith(image, 0, 0, 64, 64);
 });

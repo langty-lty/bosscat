@@ -85,7 +85,7 @@ export function drawDocked(ctx: CanvasRenderingContext2D, dock: DockMode, sessio
     const tap = typing ? Math.sin(t * 17 + hand * Math.PI / 2) * 3.2 : Math.sin(t * 2);
     const x = 128 + hand * (side ? 64 : 30) + (typing ? Math.cos(t * 5 + hand) * 1.8 : 0);
     const y = (side ? 84 : 103) + tap;
-    drawCharacterHand(ctx, character, skin, modelStyle, theme.id === "cyber-neon" ? accent : theme.laptop.emblem, hand, { x, y }, true);
+    drawCharacterHand(ctx, character, skin, modelStyle, theme.id === "cyber-neon" ? accent : theme.laptop.emblem, hand, { x, y }, true, t > 0);
   }
   if (state === "waiting") {
     ctx.save(); ctx.translate(side ? (dock === "right" ? 58 : 172) : 195, side ? 30 : 84); ctx.rotate(Math.sin(t * 9) * 0.12);

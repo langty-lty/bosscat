@@ -1,6 +1,6 @@
 import { isCustomCharacterId, isMilkFamilyCharacter, type AgentState, type BuiltInCharacterId, type CharacterId, type ModelStyleId } from "../types/agent";
 import { isAnimeGirl } from "./animeGirls";
-import { paletteFilterForSkin } from "./modelSprites";
+import { paletteFilterForSkin, prepareSprite } from "./modelSprites";
 import type { CatSkin } from "./skins";
 
 export const HAND_ARCHETYPES = [
@@ -44,6 +44,11 @@ export function getLoadedHandSprite(style: ModelStyleId, character: BuiltInChara
     image = pending;
   }
   return image && loaded.has(image) && image.complete && image.naturalWidth > 0 ? image : null;
+}
+
+export function getPreparedHandSprite(style: ModelStyleId, character: BuiltInCharacterId, targetSize = 64) {
+  const image = getLoadedHandSprite(style, character);
+  return image && prepareSprite(image, targetSize, targetSize);
 }
 
 export function setHandSpriteForTest(url: string, image: HTMLImageElement | null): void {
@@ -147,14 +152,14 @@ export function deskHandPose(side: Side, state: AgentState, t: number, phase: nu
 
 type Pose = { x: number; y: number; angle?: number; squash?: number };
 export function drawCharacterHand(ctx: CanvasRenderingContext2D, character: CharacterId, skin: CatSkin,
-  style: ModelStyleId, _accent: string, side: Side, pose: Pose, compact = false) {
+  style: ModelStyleId, _accent: string, side: Side, pose: Pose, compact = false, live = true) {
   if (isCustomCharacterId(character)) return;
-  const image = getLoadedHandSprite(style, character);
+  const image = live ? getPreparedHandSprite(style, character) : getLoadedHandSprite(style, character);
   const filter = paletteFilterForSkin(character, skin);
   ctx.save();
   if (filter !== "none") ctx.filter = filter;
   ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = "high";
+  ctx.imageSmoothingQuality = live ? "medium" : "high";
   ctx.translate(pose.x, pose.y);
   ctx.rotate(pose.angle ?? side * 0.16);
   if (side === 1) ctx.scale(-1, 1);
