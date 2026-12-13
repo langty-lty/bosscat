@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
-import { AGENT_STATES } from "../types/agent";
-import { armStrokePhase, buildPortraitMesh, computePortraitRig, drawArticulatedPortraitMesh, PORTRAIT_MESH_TRIANGLES } from "./portraitMesh";
+import { AGENT_STATES, CHARACTER_IDS } from "../types/agent";
+import { armStrokePhase, buildPortraitMesh, computePortraitRig, drawArticulatedPortraitMesh, portraitMeshProfile, PORTRAIT_MESH_TRIANGLES } from "./portraitMesh";
 
 it("limits typing to 10–19 radians per second", () => {
   expect(armStrokePhase(2, -1)).toBe(20);
@@ -14,12 +14,17 @@ it("alternates both sleeves and shoulders while keeping the chest level", () => 
     expect(rig.leftArm.dy).toBe(-rig.rightArm.dy);
     expect(Math.abs(rig.leftArm.dy)).toBeGreaterThanOrEqual(4);
     const rows = buildPortraitMesh(190, 179, rig);
-    for (const row of rows.slice(2)) {
+    for (const row of rows.slice(3)) {
       expect(row[2].y).toBe(row[3].y);
       expect((row[1].y - row[2].y) * (row[4].y - row[3].y)).toBeLessThan(0);
     }
-    expect(rows[4][1].y - rows[4][2].y).toBeCloseTo(rig.leftArm.dy);
-    expect(rows[4][4].y - rows[4][3].y).toBeCloseTo(rig.rightArm.dy);
+    for (const [col, limb] of [[1, rig.leftArm], [4, rig.rightArm]] as const) {
+      const collar = rows[2][col];
+      const tilt = (collar.u - 0.5) * 190 * Math.sin(rig.headTilt) * 0.45;
+      expect(collar.y).toBeCloseTo((collar.v - 1) * 179 + tilt + rig.torsoDy * 0.72 + limb.shoulderDy * 0.16, 10);
+    }
+    expect(rows[4][1].y - rows[4][2].y).toBeCloseTo(rig.leftArm.dy + rig.leftArm.shoulderDy * 0.15);
+    expect(rows[4][4].y - rows[4][3].y).toBeCloseTo(rig.rightArm.dy + rig.rightArm.shoulderDy * 0.15);
   }
 });
 
@@ -82,5 +87,57 @@ it("clamps both sleeves below the desk at maximum jump and mirrors celebration w
     expect(Math.min(...waist.map(point => point.y))).toBe(-10);
     expect(waist[2].y).toBe(0);
     expect(waist[3].y).toBe(0);
+  }
+});
+
+const roundBodies = ["nai-cha", "nai-dan", "nai-dou", "nai-mao", "nai-gou", "nai-wa"] as const;
+
+it.each(CHARACTER_IDS)("preserves the full rigid rectangle for %s in every state", character => {
+  const chin = character === "xiao-nai-wa" ? 0.45 : character === "sigma-nai" ? 0.57
+    : roundBodies.some(id => character === id) ? 0.76
+    : ["cyber-cat", "lobster", "doubao"].includes(character) ? 0.72 : 0.67;
+  expect(portraitMeshProfile(character).vStops[1]).toBe(chin);
+  for (const state of AGENT_STATES) for (const time of [0.12, 0.76, 2.4]) {
+    const rig = computePortraitRig(state, time, 1, -13, false);
+    const [top, bottom] = buildPortraitMesh(190, 179, rig, character);
+    const a = top[0], b = top[5], c = bottom[5], d = bottom[0];
+    expect([a.v, b.v, c.v, d.v]).toEqual([0, 0, chin, chin]);
+    expect(Math.hypot(b.x - a.x, b.y - a.y)).toBeCloseTo(190, 9);
+    expect(Math.hypot(c.x - d.x, c.y - d.y)).toBeCloseTo(190, 9);
+    expect(Math.hypot(d.x - a.x, d.y - a.y)).toBeCloseTo(chin * 179, 9);
+    expect(Math.hypot(c.x - b.x, c.y - b.y)).toBeCloseTo(chin * 179, 9);
+    expect((b.x - a.x) * (d.x - a.x) + (b.y - a.y) * (d.y - a.y)).toBeCloseTo(0, 9);
+  }
+});
+
+it.each(roundBodies)("excludes all arm motion from the one-piece %s portrait", character => {
+  const rig = { ...computePortraitRig("coding", Math.PI / 38, 1, 0, false), headTilt: 0 };
+  const rows = buildPortraitMesh(190, 179, rig, character);
+  for (const row of rows.slice(2)) for (const point of row) expect(point.y).toBe(row[0].y);
+  const { leftArm, rightArm } = computePortraitRig("idle", 0, 0, 0, false);
+  expect(rows).toEqual(buildPortraitMesh(190, 179, { ...rig, leftArm, rightArm }, character));
+  expect(rows[5].every(point => point.y === 0)).toBe(true);
+});
+
+it.each(CHARACTER_IDS.filter(id => !roundBodies.some(round => round === id)))("keeps %s sleeves in phase with alternating hands", character => {
+  for (const t of [Math.PI / 38, 3 * Math.PI / 38]) {
+    const rig = computePortraitRig("coding", t, 1, 0, false);
+    const rows = buildPortraitMesh(190, 179, rig, character);
+    for (const row of rows.slice(3, 5)) {
+      expect((row[1].y - row[2].y) * rig.leftArm.strike).toBeGreaterThan(0);
+      expect((row[4].y - row[3].y) * rig.rightArm.strike).toBeGreaterThan(0);
+    }
+  }
+});
+
+it("keeps the reading cadence independent of keystrokes at both arm peaks", () => {
+  for (const level of [0.5, 1]) for (let i = 0; i < 20; i++) {
+    const t = (i + 0.5) * Math.PI / armStrokePhase(1, level);
+    const rig = computePortraitRig("coding", t, level, 0, false);
+    expect(rig.headDx).toBeCloseTo(Math.sin(t * 2.2) * 2, 10);
+    expect(rig.headTilt).toBeCloseTo(Math.sin(t * 2.2) * 0.014, 10);
+    expect(rig.headDy).toBeCloseTo((Math.sin(t * 4.4) + 1) * (0.6 + level * 0.4), 10);
+    expect(Math.abs(rig.leftArm.dy)).toBeGreaterThan(4.4);
+    expect(Math.abs(rig.rightArm.dy)).toBeGreaterThan(4.4);
   }
 });

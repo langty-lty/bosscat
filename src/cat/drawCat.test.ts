@@ -1,4 +1,4 @@
-import { armStrokePhase, computePortraitRig, PORTRAIT_MESH_TRIANGLES } from "./portraitMesh";
+import { armStrokePhase, computePortraitRig, portraitMeshProfile, PORTRAIT_MESH_TRIANGLES } from "./portraitMesh";
 import { clearHandSpriteCache, handSpriteUrl, setHandSpriteForTest } from "./characterHands";
 import * as deskDecor from "./deskDecor";
 import * as deskThemes from "./deskThemes";
@@ -501,6 +501,18 @@ describe("four-style Retina portraits", () => {
       expect(frames[0].stack).toHaveLength(0);
     }
   });
+  it.each(CHARACTER_IDS)("rotates the rendered %s face around its own chin", character => {
+    setModelSpriteForTest(modelSpriteUrl("gacha-chibi", character), image);
+    const { session } = createCat("chin", "codex", "coding", 1, character);
+    const frame = flipContext();
+    const time = 0.7;
+    drawCat(frame.ctx, session, getSkin("tuxedo"), time, { particles: [], state: "coding", enteredAt: 0, lastSpawn: 0 }, false, "en", character);
+    const rig = computePortraitRig("coding", time, 1, 0, false);
+    const chin = portraitMeshProfile(character).vStops[1];
+    const [a, b, c, d, e, f] = frame.images[0].matrix;
+    expect(a * image.naturalWidth / 2 + c * image.naturalHeight * chin + e).toBeCloseTo(146 + rig.headDx, 9);
+    expect(b * image.naturalWidth / 2 + d * image.naturalHeight * chin + f).toBeCloseTo(portraitAnchorY(character) + (chin - 1) * 179 + rig.headDy, 9);
+  });
   it.each(["coding", "tool", "thinking", "waiting", "error", "done", "pet"] as const)("articulates %s across the full portrait with a rigid head and invertible body triangles", (action) => {
     vi.spyOn(Date, "now").mockReturnValue(1000);
     const state = action === "pet" ? "idle" : action;
@@ -524,7 +536,7 @@ describe("four-style Retina portraits", () => {
     if (action === "coding") {
       const sleeveY = (col: number, u: number) => {
         const [, b, , d, , f] = triangles[23 + 2 * col].matrix;
-        return b * u * image.naturalWidth + d * 0.88 * image.naturalHeight + f;
+        return b * u * image.naturalWidth + d * portraitMeshProfile("overtime-cat").vStops[4] * image.naturalHeight + f;
       };
       const chest = sleeveY(2, 0.43);
       expect((sleeveY(1, 0.28) - chest) * (sleeveY(4, 0.72) - chest)).toBeLessThan(0);

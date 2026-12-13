@@ -198,7 +198,7 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
       if (articulated) {
         const rig = computePortraitRig(petted ? "done" : state, t, intensity, bounce, petted);
         bodySwayX = rig.torsoDx;
-        drawArticulatedPortraitMesh(ctx, image, drawW, drawH, rig);
+        drawArticulatedPortraitMesh(ctx, image, drawW, drawH, rig, character);
       } else ctx.drawImage(image, Math.round(-drawW / 2), -drawH, drawW, drawH);
     } else rect(-62, -152, 124, 152, 26, `${skin.fur}24`, `${workstationAccent}55`);
     ctx.restore();
