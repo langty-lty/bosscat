@@ -86,30 +86,30 @@ describe("painted forearms", () => {
 
   it.each(AGENT_STATES)("tracks the torso except for the fixed mouse target during %s", state => {
     for (const side of [-1, 1] as const) for (const phase of [0, Math.PI / 2, Math.PI, 1.5 * Math.PI]) {
-      const pose = (dx: number) => deskHandPose(side, state, phase / 9, phase, 1, -19, 207, dx);
+      const pose = (dx: number) => deskHandPose(side, state, phase / 9, phase, 1, -19, 201, dx);
       const p = pose(0);
       const onMouse = side === 1 && state === "tool";
       expect(p.overLaptop).toBe(false);
       expect(pose(4).x - p.x).toBeCloseTo(onMouse ? 0 : 1.4);
-      if (onMouse) expect(p).toMatchObject({ x: 205.5, y: 195.5, angle: -0.78 });
+      if (onMouse) expect(p).toMatchObject({ x: 199.8, y: 188.5, angle: -0.72 });
       else {
         expect(p.y).toBeGreaterThan(181);
-        expect(p.y).toBeLessThan(200.5);
+        expect(p.y).toBeLessThan(199.5);
       }
     }
   });
 
   it.each([false, true])("mirrors resting wrists below the sleeves (round=%s)", round => {
     const angle = round ? 0.16 : 0.22;
-    const rest = (side: -1 | 1) => deskHandPose(side, "idle", 0, 0, 0, 0, 207, 0, round);
-    expect(rest(-1)).toMatchObject({ x: 120, y: 191.5, angle: -angle });
-    expect(rest(1)).toMatchObject({ x: 172, y: 191.5, angle });
+    const rest = (side: -1 | 1) => deskHandPose(side, "idle", 0, 0, 0, 0, 201, 0, round);
+    expect(rest(-1)).toMatchObject({ x: 120, y: 190.8, angle: -angle });
+    expect(rest(1)).toMatchObject({ x: 172, y: 190.8, angle });
   });
 
   it("alternates strikes and draws a faint ghost above the sharp hand", () => {
-    const poses = ([-1, 1] as const).map(side => deskHandPose(side, "coding", 0, Math.PI / 2, 1, 0, 207));
-    expect(poses[0]).toMatchObject({ x: 120, y: expect.closeTo(195.3), squash: 0.06, trail: true });
-    expect(poses[1]).toMatchObject({ x: 175.4, y: expect.closeTo(187.1), squash: 0, trail: true });
+    const poses = ([-1, 1] as const).map(side => deskHandPose(side, "coding", 0, Math.PI / 2, 1, 0, 201));
+    expect(poses[0]).toMatchObject({ x: 120, y: expect.closeTo(194.4), squash: 0.06, trail: true });
+    expect(poses[1]).toMatchObject({ x: 175.4, y: expect.closeTo(186.6), squash: 0, trail: true });
     const ctx = recordingContext();
     const image = { complete: true, naturalWidth: 192 } as HTMLImageElement;
     setHandSpriteForTest(handSpriteUrl("live2d-cel", "glm-girl"), image);
@@ -145,10 +145,10 @@ it.each([false, true])("follows both sleeves through key travel and wrist rotati
     const rig = computePortraitRig("coding", t, 1, 0, false);
     for (const side of [-1, 1] as const) {
       const limb = side === -1 ? rig.leftArm : rig.rightArm;
-      const pose = deskHandPose(side, "coding", t, armStrokePhase(t, 1), 1, 0, 207, rig.torsoDx, round);
+      const pose = deskHandPose(side, "coding", t, armStrokePhase(t, 1), 1, 0, 201, rig.torsoDx, round);
       const home = side === -1 ? 120 : 172;
       expect(pose.x).toBeCloseTo(home + rig.torsoDx * 0.35 + limb.travelX);
-      expect(pose.y).toBeCloseTo(191.2 + limb.strike * 4.1);
+      expect(pose.y).toBeCloseTo(190.5 + limb.strike * 3.9);
       const base = round ? side * 0.16 : side * 0.22;
       expect(pose.angle).toBeCloseTo(base - side * limb.strike * (round ? 0.06 : 0.11));
     }

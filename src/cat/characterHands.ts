@@ -74,17 +74,17 @@ export function deskHandPose(side: Side, state: AgentState, t: number, phase: nu
   const baseX = left ? 120 : 172;
   const x = baseX + sway;
   const angle = chubby ? side * 0.16 : side * 0.22;
-  const home = { x, y: 191.5, angle, squash: 0, overLaptop: false, trail: false };
+  const home = { x, y: 190.8, angle, squash: 0, overLaptop: false, trail: false };
   switch (state) {
-    case "idle": return { ...home, y: 191.5 + Math.sin(t * 2) * 0.6 };
+    case "idle": return { ...home, y: 190.8 + Math.sin(t * 2) * 0.6 };
     case "coding": return {
-      x: x + keyTravel(t, left), y: 191.2 + strike * (2.2 + intensity * 1.9),
+      x: x + keyTravel(t, left), y: 190.5 + strike * (2.1 + intensity * 1.8),
       angle: angle - side * strike * (chubby ? 0.06 : 0.11), squash: Math.max(0, strike) * 0.06,
       overLaptop: false, trail: Math.abs(strike) > 0.48,
     };
     case "tool": return left
-      ? { ...home, x: 119 + sway, y: 191.5 + strike * 1.4, angle: angle - side * strike * 0.05 }
-      : { ...home, x: mouseX - 1.5, y: 195.5, angle: -0.78 };
+      ? { ...home, x: 119 + sway, y: 190.8 + strike * 1.4, angle: angle - side * strike * 0.05 }
+      : { ...home, x: mouseX - 1.2, y: 188.5, angle: -0.72 };
     case "thinking": return left ? home
       : { ...home, x: 171 + sway, y: 190.5 - Math.abs(Math.sin(t * 3.6)) * 3.2, angle: chubby ? 0.2 : 0.28 };
     case "waiting": {

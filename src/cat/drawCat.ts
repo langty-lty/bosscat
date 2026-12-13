@@ -138,7 +138,7 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
   }
   function shape(points: number[][], fill: string, stroke?: string) {
     ctx.beginPath(); points.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath();
-    ctx.fillStyle = fill; ctx.fill(); if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 2; ctx.stroke(); }
+    ctx.fillStyle = fill; ctx.fill(); if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1; ctx.stroke(); }
   }
   function rect(x: number, y: number, w: number, h: number, r: number, fill: string, stroke?: string) {
     ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fillStyle = fill; ctx.fill();
@@ -230,18 +230,18 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
     ctx.beginPath(); ctx.moveTo(54 - i * 4, 187 + i * 7); ctx.bezierCurveTo(113, 184 + i * 7, 191, 192 + i * 6, 249 + i * 3, 188 + i * 7);
     ctx.strokeStyle = theme.desk.grain; ctx.lineWidth = 0.7; ctx.stroke();
   }
-  // Stitched, low contrast deskpad: keyboard, laptop foot, and mouse share its footprint.
-  ctx.beginPath(); ctx.moveTo(93, 181); ctx.lineTo(211, 181); ctx.quadraticCurveTo(216, 181, 217, 186);
-  ctx.lineTo(222, 214); ctx.quadraticCurveTo(222, 219.5, 217, 219.5); ctx.lineTo(89, 219.5);
-  ctx.quadraticCurveTo(84, 219.5, 84, 214); ctx.lineTo(88, 186); ctx.quadraticCurveTo(88, 181, 93, 181); ctx.closePath();
+  // The stitched pad ends behind the laptop deck.
+  ctx.beginPath(); ctx.moveTo(98, 181); ctx.lineTo(209, 181); ctx.quadraticCurveTo(213, 181, 213.5, 185);
+  ctx.lineTo(216, 200.5); ctx.quadraticCurveTo(216, 204.5, 212, 204.5); ctx.lineTo(95, 204.5);
+  ctx.quadraticCurveTo(91, 204.5, 91, 200.5); ctx.lineTo(93.5, 185); ctx.quadraticCurveTo(94, 181, 98, 181); ctx.closePath();
   ctx.fillStyle = theme.mat.fill; ctx.fill(); ctx.strokeStyle = theme.mat.edge; ctx.lineWidth = 1; ctx.stroke();
   ctx.save(); ctx.setLineDash([1, 2.3]); ctx.strokeStyle = theme.mat.stitch; ctx.lineWidth = 0.6;
-  ctx.beginPath(); ctx.moveTo(91, 183); ctx.lineTo(214, 183); ctx.lineTo(219, 217); ctx.lineTo(87, 217); ctx.closePath(); ctx.stroke(); ctx.restore();
+  ctx.beginPath(); ctx.moveTo(96, 182.8); ctx.lineTo(211, 182.8); ctx.lineTo(214, 202.5); ctx.lineTo(93, 202.5); ctx.closePath(); ctx.stroke(); ctx.restore();
   glow(146, 192, 42, 10, `${workstationAccent}28`);
   drawMechanicalKeyboard(ctx, theme, state, t, {
-    x: 94, y: 181, width: 104, height: 19.5, gold: decor?.goldKeyboard, intensity,
+    x: 100, y: 181, width: 92, height: 18.5, gold: decor?.goldKeyboard, intensity,
   });
-  const mouseX = 207 + (state === "tool" ? Math.sin(phase * 0.5) * 1.5 : 0);
+  const mouseX = 201 + (state === "tool" ? Math.sin(phase * 0.5) * 1.2 : 0);
   const hands = visibleHandSides(character, modelStyle).map(side => ({
     side, pose: deskHandPose(side, petted ? "done" : state, t, phase, intensity, bounce, mouseX, bodySwayX, hasRoundPaws(character)),
   }));
@@ -263,39 +263,44 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
     ctx.restore();
   }
 
-  const mouseY = 196.5;
-  ellipse(mouseX, mouseY + 4.5, 5.5, 1.8, "#10182735");
-  rect(mouseX - 5, mouseY - 5.5, 10, 12, 4.5, theme.mouse.shade);
-  rect(mouseX - 4.8, mouseY - 6, 9.6, 10.5, 4.5, theme.mouse.shell, theme.mouse.rim);
-  line([[mouseX, mouseY - 5.2], [mouseX, mouseY - 1.5]], theme.mouse.shade, 0.6);
-  rect(mouseX - 0.8, mouseY - 4.2, 1.6, 3, 0.8, theme.mouse.wheel);
-  rect(mouseX - 0.45, mouseY - 3.7, 0.9, 1.7, 0.4, theme.mouse.light);
-  for (let i = 0; i < 3; i++) line([[mouseX - 3 + i * 2, mouseY + 4.5], [mouseX - 1 + i * 2, mouseY + 4.5]], theme.keyboard.underglow[i], 0.8);
+  const mouseY = 189;
+  ellipse(mouseX, mouseY + 4.2, 5.2, 1.6, "#10182735");
+  rect(mouseX - 4.8, mouseY - 5, 9.6, 10.6, 4.4, theme.mouse.shade);
+  rect(mouseX - 4.6, mouseY - 5.5, 9.2, 9.6, 4.3, theme.mouse.shell, theme.mouse.rim);
+  line([[mouseX, mouseY - 4.7], [mouseX, mouseY - 1]], theme.mouse.shade, 0.6);
+  rect(mouseX - 0.8, mouseY - 3.7, 1.6, 3, 0.8, theme.mouse.wheel);
+  rect(mouseX - 0.45, mouseY - 3.2, 0.9, 1.7, 0.4, theme.mouse.light);
+  for (let i = 0; i < 3; i++) line([[mouseX - 3 + i * 2, mouseY + 4], [mouseX - 1 + i * 2, mouseY + 4]], theme.keyboard.underglow[i], 0.8);
   drawHands(false);
 
-  // The centered lid hides the nearest keys and the tips of deep strikes.
-  ctx.save(); ctx.translate(146, 206.5);
-  ellipse(0, 14.4, 31, 2.2, "#070b1840");
-  rect(-28, -12, 56, 24, 5, theme.laptop.shell, theme.laptop.rim);
-  rect(-26.5, -10.5, 53, 21, 4, theme.laptop.face);
-  line([[-23, -10.5], [23, -10.5]], theme.desk.highlight, 0.9);
-  rect(-24, 10.5, 48, 1.6, 0.8, theme.laptop.hinge);
-  rect(-30, 12, 60, 2.4, 1.2, theme.laptop.base, theme.laptop.rim);
-  rect(-6, 12.4, 12, 0.9, 0.45, theme.laptop.hinge);
-  // The emblem includes a corner badge extending 15px above its origin.
-  ctx.save(); ctx.translate(0, -0.5); ctx.scale(0.7, 0.7);
-  drawLaptopEmblem(ctx, session.provider, state, t, workstationAccent, stalled);
-  ctx.restore(); ctx.restore();
-  drawHands(true);
-
-  // Approval flags pivot from a small desk stand, in front of and clear of the laptop.
+  if (decor) drawDeskOrnaments(ctx, decor, t, accent, true);
   if (state === "waiting") {
-    ellipse(223, 186.5, 3.8, 2, theme.laptop.shell);
-    ctx.save(); ctx.translate(223, 186); ctx.rotate(Math.sin(t * 9) * 0.12);
+    ellipse(216, 185.5, 3.8, 2, theme.laptop.shell);
+    ctx.save(); ctx.translate(216, 185); ctx.rotate(Math.sin(t * 9) * 0.12);
     line([[0, 0], [0, -48]], "#ffe4e9", 2.6);
     shape([[1, -48], [33, -43], [27, -33], [33, -23], [1, -28]], "#ff657e");
     text("!", 16, -35, "#fff6f8", 15); ctx.restore();
   }
+
+  // The open deck extends back toward the character from the diagonal hinge.
+  glow(210, 199, 24, 7, `${workstationAccent}28`);
+  ctx.save(); ctx.translate(226, 214.5); ctx.rotate(-0.16);
+  ellipse(0, 0, 26, 2.8, "#070b1848"); ctx.restore();
+  shape([[200, 214.5], [245.5, 206.8], [251.5, 210.5], [205.5, 218.2]], theme.laptop.base, theme.laptop.rim);
+  shape([[203.5, 214.3], [244, 207.6], [247.5, 209.8], [206.5, 216.6]], theme.laptop.hinge);
+  line([[200.5, 215.2], [205.5, 218.4]], theme.desk.highlight, 0.8);
+
+  ctx.save(); ctx.translate(228.5, 203.8);
+  ctx.transform(0.96, -0.16, 0.05, 0.98, 0, 0);
+  rect(-24, -11, 48, 22, 4.5, theme.laptop.shell, theme.laptop.rim);
+  rect(-22.5, -9.6, 45, 19.2, 3.6, theme.laptop.face);
+  line([[-19.5, -9.6], [19.5, -9.6]], theme.desk.highlight, 0.85);
+  rect(-20.5, 9.6, 41, 1.4, 0.7, theme.laptop.hinge);
+  // The emblem and its status glyphs are paths, outside uprightCanvasText.
+  ctx.save(); ctx.translate(0, -0.4); ctx.scale(flip ? -0.64 : 0.64, 0.64);
+  drawLaptopEmblem(ctx, session.provider, state, t, workstationAccent, stalled);
+  ctx.restore(); ctx.restore();
+  drawHands(true);
 
   // Coffee always steams from its fixed place on the desktop, including victories.
   const cupX = 58;
@@ -358,8 +363,6 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
       rect(94, 173, 6, 2.5, 1.2, "#ffc46b"); ctx.restore();
     }
   }
-
-  if (decor) drawDeskOrnaments(ctx, decor, t, accent, true);
 
   if (state === "thinking") {
     for (let i = 0; i < 3; i++) ellipse(215 + i * 12, 62 - Math.sin(t * 4 - i) * 4, 3 + i, 3 + i, accent);

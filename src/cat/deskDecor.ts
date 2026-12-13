@@ -63,21 +63,21 @@ export function drawDeskOrnaments(ctx: CanvasRenderingContext2D, decor: DeskDeco
     ctx.restore();
   }
   if (decor.sprout) {
-    oval(252, 205, 10, 2, '#10182755');
-    ctx.beginPath(); ctx.moveTo(245, 194); ctx.lineTo(259, 194); ctx.lineTo(257, 204); ctx.lineTo(247, 204); ctx.closePath(); ctx.fillStyle = '#be785f'; ctx.fill();
-    round(244, 193, 16, 4, 1.5, '#e1a07b'); oval(252, 194, 6, 1.5, '#5c443c');
+    oval(248, 192, 9, 1.8, '#10182755');
+    ctx.beginPath(); ctx.moveTo(241, 181); ctx.lineTo(255, 181); ctx.lineTo(253, 191); ctx.lineTo(243, 191); ctx.closePath(); ctx.fillStyle = '#be785f'; ctx.fill();
+    round(240, 180, 16, 3.8, 1.5, '#e1a07b'); oval(248, 181, 5.8, 1.4, '#5c443c');
     const sway = Math.sin(t * 1.6) * 0.1;
-    ctx.save(); ctx.translate(252, 193); ctx.rotate(sway);
+    ctx.save(); ctx.translate(248, 180); ctx.rotate(sway);
     round(-1, -10, 2, 11, 1, '#64b68a');
     oval(-4, -9, 6, 3, '#83d6a0', 0.6); oval(4, -14, 6, 3, '#5fbd8c', -0.6); ctx.restore();
   }
   if (decor.luckyCat) {
-    oval(232, 201, 9, 2, '#10182755');
-    oval(232, 194, 7, 7, '#e8be6b');
-    ctx.beginPath(); ctx.moveTo(226, 185); ctx.lineTo(226, 179); ctx.lineTo(230, 182); ctx.lineTo(234, 182); ctx.lineTo(238, 179); ctx.lineTo(238, 185); ctx.closePath(); ctx.fillStyle = '#e8be6b'; ctx.fill();
-    oval(232, 185, 6, 5, '#f4d58a'); oval(230, 185, 0.7, 1, '#4a3b2a'); oval(234, 185, 0.7, 1, '#4a3b2a');
-    round(228, 189, 8, 2, 1, '#c87163'); oval(231, 195, 2, 3, '#fff0b3');
-    oval(240, 188 + Math.sin(t * 2.6) * 1.5, 2.5, 4, '#f4d58a', -0.3);
+    oval(230, 190, 8.5, 1.8, '#10182755');
+    oval(230, 183, 6.5, 6.5, '#e8be6b');
+    ctx.beginPath(); ctx.moveTo(224, 174); ctx.lineTo(224, 168); ctx.lineTo(228, 171); ctx.lineTo(232, 171); ctx.lineTo(236, 168); ctx.lineTo(236, 174); ctx.closePath(); ctx.fillStyle = '#e8be6b'; ctx.fill();
+    oval(230, 174, 5.8, 4.8, '#f4d58a'); oval(228, 174, 0.7, 1, '#4a3b2a'); oval(232, 174, 0.7, 1, '#4a3b2a');
+    round(226, 178, 8, 2, 1, '#c87163'); oval(229, 184, 2, 3, '#fff0b3');
+    oval(238, 177 + Math.sin(t * 2.6) * 1.5, 2.4, 3.8, '#f4d58a', -0.3);
   }
   ctx.restore();
 }

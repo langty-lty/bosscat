@@ -206,14 +206,15 @@ describe("crafted workstation integration", () => {
       const frame = flipContext();
       const skin = getCharacterSkin(character, "sakura");
       drawCat(frame.ctx, session, skin, 2.4, { particles: [], state, enteredAt: 0, lastSpawn: 0 }, false, "en", character, false, 0, undefined, true, decor, deskTheme, true, style);
-      expect(keyboard).toHaveBeenLastCalledWith(expect.anything(), theme, state, 2.4, { x: 94, y: 181, width: 104, height: 19.5, gold: true, intensity: 0.8 });
+      expect(keyboard).toHaveBeenLastCalledWith(expect.anything(), theme, state, 2.4, { x: 100, y: 181, width: 92, height: 18.5, gold: true, intensity: 0.8 });
       expect(emblem).toHaveBeenLastCalledWith(expect.anything(), "claude", state, 2.4, deskTheme === "cyber-neon" ? expect.any(String) : theme.laptop.emblem, true);
       expect(ornaments).toHaveBeenLastCalledWith(expect.anything(), decor, 2.4, expect.any(String), true);
       expect(frame.fills.some((fill) => fill.color === (theme.useSkinDesk ? skin.desk : theme.desk.surface))).toBe(true);
       expect(frame.fills.some((fill) => fill.color === theme.mat.fill)).toBe(true);
       const laptop = frame.rects.find((rect) => rect.color === theme.laptop.face)!;
-      expect(laptop.matrix[0]).toBe(-1); expect(laptop.matrix[5]).toBe(206.5);
-      expect(laptop.matrix[4]).toBeCloseTo(CAT_WIDTH - 146 - (state === "error" ? Math.sin(2.4 * 35) * 1.3 : 0));
+      expect(laptop.matrix.slice(0, 4)).toEqual([-0.96, -0.16, -0.05, 0.98]);
+      expect(laptop.matrix[5]).toBe(203.8);
+      expect(laptop.matrix[4]).toBeCloseTo(CAT_WIDTH - 228.5 - (state === "error" ? Math.sin(2.4 * 35) * 1.3 : 0));
       expect(frame.rects.some((rect) => rect.color === theme.mouse.shell)).toBe(true);
       expect(frame.rects.some((rect) => rect.color === theme.mug.body)).toBe(true);
       for (const fill of frame.fills.filter((fill) => [theme.laptop.face, theme.mouse.shell, theme.mug.body, theme.mat.fill].includes(fill.color))) {
@@ -222,6 +223,19 @@ describe("crafted workstation integration", () => {
       }
       expect(frame.texts.some((text) => text.value === "{·}")).toBe(false);
       expect(frame.stack).toHaveLength(0);
+    }
+  });
+  it.each([false, true])("keeps vector status badges readable on the angled lid with flip=%s", flip => {
+    for (const stalled of [false, true]) {
+      const { session } = createCat("badge", "codex", "error");
+      const frame = flipContext();
+      drawCat(frame.ctx, session, getSkin("tuxedo"), 0, { particles: [], state: "error", enteredAt: 0, lastSpawn: 0 },
+        false, "en", "cyber-cat", false, 0, undefined, flip, undefined, "retro-cream", stalled);
+      const badge = frame.rects.find(r => r.color === "#162034" && r.width === 10 && r.height === 10)!;
+      const [a, b, c, d] = badge.matrix;
+      expect(a).toBeCloseTo(0.96 * 0.64);
+      expect(b).toBeCloseTo((flip ? 0.16 : -0.16) * 0.64);
+      expect(a * d - b * c).toBeCloseTo(0.9488 * 0.64 ** 2);
     }
   });
   it("defaults legacy callers to cyber-neon, freezes new animations with reduced motion and omits accessories in head-only poses", () => {
@@ -304,31 +318,31 @@ describe("crafted workstation integration", () => {
         const home = state === "error" ? 114 : state === "tool" ? 119 : 120;
         const shake = state === "error" ? Math.sin(0.35 * 35) * 1.3 : 0;
         expect(palms[0].matrix[4]).toBeCloseTo(home + rig.leftArm.travelX + rig.torsoDx * 0.35 + shake);
-        if (state === "coding") expect(palms[0].matrix[5]).toBeCloseTo(191.2 + rig.leftArm.strike * 3.72);
+        if (state === "coding") expect(palms[0].matrix[5]).toBeCloseTo(190.5 + rig.leftArm.strike * 3.54);
       }
       expect(frame.rects.filter((rect) => rect.width === 18 && rect.height === 7 && rect.color === "#fffaf3")).toHaveLength(0);
       expect(frame.stack).toHaveLength(0);
     }
   });
-  it.each([false, true])("plants the waiting pennant on the desk after the laptop with flip=%s", (flip) => {
+  it.each([false, true])("plants the waiting pennant behind the laptop with flip=%s", (flip) => {
     const theme = deskThemes.getDeskTheme("retro-cream");
     for (const state of AGENT_STATES) for (const time of [Math.PI / 12, 0.7]) {
       const { session } = createCat("desk-flag", "codex", state, 0.8, "gpt-girl");
       const frame = flipContext();
       drawCat(frame.ctx, session, getCharacterSkin("gpt-girl", "tuxedo"), time, { particles: [], state, enteredAt: 0, lastSpawn: 0 }, false, "en", "gpt-girl", false, 0, undefined, flip, undefined, theme.id);
       const poles = frame.strokes.filter((stroke) => stroke.color === "#ffe4e9");
-      const bases = frame.ellipses.filter((ellipse) => ellipse.x === 223 && ellipse.y === 186.5 && ellipse.rx === 3.8 && ellipse.ry === 2);
+      const bases = frame.ellipses.filter((ellipse) => ellipse.x === 216 && ellipse.y === 185.5 && ellipse.rx === 3.8 && ellipse.ry === 2);
       expect(poles).toHaveLength(state === "waiting" ? 1 : 0);
       expect(bases).toHaveLength(state === "waiting" ? 1 : 0);
       if (state !== "waiting") continue;
       const [pole] = poles, [base] = bases;
       expect(pole).toMatchObject({ points: [[0, 0], [0, -48]], width: 2.6 });
-      expect(pole.matrix[4]).toBe(flip ? CAT_WIDTH - 223 : 223);
-      expect(pole.matrix[5]).toBe(186);
+      expect(pole.matrix[4]).toBe(flip ? CAT_WIDTH - 216 : 216);
+      expect(pole.matrix[5]).toBe(185);
       expect(base.color).toBe(theme.laptop.shell);
-      expect(base.x - base.rx).toBeGreaterThan(219);
+      expect(base.x - base.rx).toBeGreaterThan(207);
       const laptop = frame.rects.find((rect) => rect.color === theme.laptop.face)!;
-      expect(base.order).toBeGreaterThan(laptop.order);
+      expect(pole.order).toBeLessThan(laptop.order);
       expect(pole.order).toBeGreaterThan(base.order);
       const glyph = frame.texts.find((text) => text.value === "!" && text.color === "#fff6f8")!;
       expect(glyph.font).toContain("15px");
@@ -362,35 +376,39 @@ describe("crafted workstation integration", () => {
       drawCat(frame.ctx, session, getCharacterSkin(character, "tuxedo"), time, { particles: [], state, enteredAt: 0, lastSpawn: 0 }, false, "en", character, false, 0, undefined, false, decor, theme.id);
       const mouse = frame.rects.find((rect) => rect.color === theme.mouse.shell)!;
       const housing = frame.rects.find((rect) => rect.color === theme.keyboard.case)!;
-      expect(housing).toMatchObject({ x: 94, y: 181, width: 104, height: 19.5 });
-      expect(mouse.x + mouse.width / 2).toBeCloseTo(207 + (state === "tool" ? Math.sin(time * 9.5) * 1.5 : 0));
-      expect(mouse.y + 6).toBe(196.5);
-      expect(disjoint(mouse, housing)).toBe(true);
-      // Include the full outer silhouette and +/-1.5px travel, rather than just its top face.
-      const footprint = { x: 200.5, y: 190, width: 13, height: 13 };
-      const lid = frame.rects.find(r => r.x === -28 && r.color === theme.laptop.shell)!;
-      const lip = frame.rects.find(r => r.x === -30 && r.color === theme.laptop.base)!;
-      expect([lid.matrix[4] + lid.x, lid.matrix[4] + lid.x + lid.width, lid.matrix[5] + lid.y, lid.height]).toEqual([118, 174, 194.5, 24]);
-      expect([lip.matrix[4] + lip.x, lip.matrix[4] + lip.x + lip.width, lip.matrix[5] + lip.y, lip.height]).toEqual([116, 176, 218.5, 2.4]);
-      expect(lip.matrix[4] + lip.x + lip.width).toBeLessThan(232 - 9);
-      expect(lip.matrix[5] + lip.y).toBeGreaterThan(housing.y + housing.height);
-      expect(lid.matrix[5] + lid.y).toBeGreaterThan(180);
-      const laptop = { x: 116, y: 194.5, width: 60, height: 26.4 };
+      expect(housing).toMatchObject({ x: 100, y: 181, width: 92, height: 18.5 });
+      expect(mouse.x + mouse.width / 2).toBeCloseTo(201 + (state === "tool" ? Math.sin(time * 9.5) * 1.2 : 0));
+      expect(mouse).toMatchObject({ y: 183.5, width: 9.2, height: 9.6 });
+      const footprint = { x: 195, y: 183, width: 12, height: 12.2 };
+      const laptop = { x: 200, y: 189, width: 52.5, height: 30 };
       expect(disjoint(footprint, housing)).toBe(true);
-      expect(disjoint(footprint, laptop)).toBe(true);
+      expect(disjoint(housing, laptop)).toBe(true);
+      const deck = frame.strokes.find(stroke => stroke.points[0]?.[0] === 200 && stroke.points[0][1] === 214.5)!;
+      expect(deck).toMatchObject({ width: 1, points: [[200, 214.5], [245.5, 206.8], [251.5, 210.5], [205.5, 218.2]] });
+      expect(Math.min(...deck.points.map(([, y]) => y))).toBeGreaterThan(footprint.y + footprint.height);
+      const lid = frame.rects.find(r => r.color === theme.laptop.shell && r.x === -24)!;
+      expect(lid).toMatchObject({ y: -11, width: 48, height: 22, matrix: [0.96, -0.16, 0.05, 0.98, 228.5, 203.8] });
+      expect(deck.order).toBeLessThan(lid.order);
+      for (const x of [230, 248]) {
+        expect(frame.ellipses.find(e => e.x === x && e.ry === 1.8)!.order).toBeLessThan(deck.order);
+      }
+      // The lowest clearance is at the rightmost mouse edge, along the sloping lid.
+      const [xx, xy, yx, yy, originX, originY] = lid.matrix;
+      const localX = (footprint.x + footprint.width - originX - yx * lid.y) / xx;
+      const lidTop = originY + xy * localX + yy * lid.y;
+      expect(lidTop - 0.5).toBeGreaterThan(footprint.y + footprint.height);
       const obstacles = [
         { x: 30, y: 139, width: 48, height: 61 }, // lamp, including the overtime lamp
         { x: 40, y: 148, width: 37, height: 40 }, // dual monitor
-        { x: 223, y: 179, width: 20, height: 23.5 }, // lucky cat
-        { x: 219.2, y: 184.5, width: 7.6, height: 4 }, // pennant base
-        { x: 242, y: 175, width: 22, height: 32 }, // sprout
+        { x: 221, y: 168, width: 20, height: 24 }, // lucky cat
+        { x: 212.2, y: 183.5, width: 7.6, height: 4 }, // pennant base
+        { x: 237, y: 161, width: 22, height: 33 }, // sprout
         { x: 226, y: 144, width: 28, height: 53 }, // overtime cups
         { x: 227, y: 185, width: 27, height: 18 }, // Claude book
         { x: 219, y: 169, width: 38, height: 33 }, // Qwen fan
         { x: 219, y: 183, width: 37, height: 19 }, // ERNIE scroll
       ];
       for (const obstacle of obstacles) {
-        expect(disjoint(laptop, obstacle)).toBe(true);
         expect(disjoint(housing, obstacle)).toBe(true);
         expect(disjoint(footprint, obstacle)).toBe(true);
       }
@@ -398,7 +416,6 @@ describe("crafted workstation integration", () => {
       const [a, , , d, tx, ty] = mug.matrix;
       const cup = { x: mug.x * a + tx, y: mug.y * d + ty, width: mug.width * a + 12, height: mug.height * d };
       for (const item of [laptop, footprint, housing]) expect(disjoint(item, cup)).toBe(true);
-      expect(mouse.x + mouse.width).toBeLessThan(225); expect(mouse.y + mouse.height).toBeLessThan(216);
     }
   });
 });
@@ -641,7 +658,7 @@ it.each(AGENT_STATES)("layers painted hands around the foreground laptop during 
     const [leftHandX, rightHandX] = hands.map(hand => hand.matrix[4]);
     expect([leftHandX, rightHandX]).toEqual([120, 172]);
     expect(leftHandX + rightHandX).toBeCloseTo(292);
-    expect(laptop.matrix[4]).toBe((leftHandX + rightHandX) / 2);
+    expect(laptop.matrix[4]).toBe(228.5);
   }
   expect(laptop.order).toBeGreaterThan(mouse.order);
   for (const hand of hands) {
@@ -652,7 +669,12 @@ it.each(AGENT_STATES)("layers painted hands around the foreground laptop during 
     expect(hand.order).toBeGreaterThan(mouse.order);
     expect(hand.order).toBeLessThan(laptop.order);
     if (right && state === "tool") {
-      expect(x).toBeCloseTo(mouse.x + 3.3);
+      expect(x).toBeCloseTo(mouse.x + mouse.width / 2 - 1.2);
+      expect(hand.matrix[5]).toBe(188.5);
+    } else {
+      const [, left, top, width, height] = hand.args;
+      const rightEdge = x + Math.max(a * left, a * (left + width)) + Math.max(c * top, c * (top + height));
+      expect(rightEdge).toBeLessThan(200);
     }
   }
   expect(frame.stack).toHaveLength(0);

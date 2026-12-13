@@ -72,6 +72,13 @@ describe("crisp ornament drawing", () => {
     drawSideDeskOrnaments(night.ctx, { ...empty, nightShift: true }, 0, "#63ddff", dock);
     expect(night.colors).not.toContain("#1e293dcc");
   });
+  it("places the lucky cat and pot on the back-right shelf", () => {
+    const { ctx, calls } = recording();
+    drawDeskOrnaments(ctx, { ...empty, luckyCat: true, sprout: true }, 0, "#63ddff");
+    const ovals = calls.filter(call => call.method === "ellipse").map(call => call.args.slice(0, 4));
+    expect(ovals).toEqual(expect.arrayContaining([[230, 190, 8.5, 1.8], [230, 183, 6.5, 6.5], [248, 192, 9, 1.8]]));
+    expect(calls).toContainEqual({ method: "translate", args: [248, 180] });
+  });
   it("balances canvas state and draws all unlocked vector ornaments without glyphs", () => {
     const { ctx, calls, colors } = recording();
     drawDeskOrnaments(ctx, computeDeskDecor({ hour: 23, totalTokens: 50_000_000 }), 2.5, "#63ddff");
