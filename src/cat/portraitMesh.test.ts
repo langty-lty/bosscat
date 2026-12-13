@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { AGENT_STATES, CHARACTER_IDS } from "../types/agent";
+import { AGENT_STATES, CHARACTER_IDS, MODEL_STYLE_IDS } from "../types/agent";
 import { armStrokePhase, buildPortraitMesh, computePortraitRig, drawArticulatedPortraitMesh, portraitMeshProfile, PORTRAIT_MESH_TRIANGLES } from "./portraitMesh";
 
 it("limits typing to 10–19 radians per second", () => {
@@ -15,16 +15,16 @@ it("alternates both sleeves and shoulders while keeping the chest level", () => 
     expect(Math.abs(rig.leftArm.dy)).toBeGreaterThanOrEqual(4);
     const rows = buildPortraitMesh(190, 179, rig);
     for (const row of rows.slice(3)) {
-      expect(row[2].y).toBe(row[3].y);
-      expect((row[1].y - row[2].y) * (row[4].y - row[3].y)).toBeLessThan(0);
+      expect(row[3].y).toBe(row[4].y);
+      expect((row[2].y - row[3].y) * (row[5].y - row[4].y)).toBeLessThan(0);
     }
-    for (const [col, limb] of [[1, rig.leftArm], [4, rig.rightArm]] as const) {
+    for (const [col, limb] of [[2, rig.leftArm], [5, rig.rightArm]] as const) {
       const collar = rows[2][col];
       const tilt = (collar.u - 0.5) * 190 * Math.sin(rig.headTilt) * 0.45;
       expect(collar.y).toBeCloseTo((collar.v - 1) * 179 + tilt + rig.torsoDy * 0.72 + limb.shoulderDy * 0.16, 10);
     }
-    expect(rows[4][1].y - rows[4][2].y).toBeCloseTo(rig.leftArm.dy + rig.leftArm.shoulderDy * 0.15);
-    expect(rows[4][4].y - rows[4][3].y).toBeCloseTo(rig.rightArm.dy + rig.rightArm.shoulderDy * 0.15);
+    expect(rows[4][2].y - rows[4][3].y).toBeCloseTo(rig.leftArm.dy + rig.leftArm.shoulderDy * 0.15);
+    expect(rows[4][5].y - rows[4][4].y).toBeCloseTo(rig.rightArm.dy + rig.rightArm.shoulderDy * 0.15);
   }
 });
 
@@ -34,9 +34,9 @@ it("bends the right sleeve inward for keys and outward for the mouse", () => {
     const coding = computePortraitRig("coding", t, 1, 0, false);
     const tool = computePortraitRig("tool", t, 1, 0, false);
     const { leftArm, rightArm } = coding;
-    const leftBase = leftArm.dx - leftArm.travelX * 0.85 - leftArm.strike * 1.6;
-    const rightBase = rightArm.dx - rightArm.travelX * 0.85 + rightArm.strike * 1.6;
-    expect(leftBase).toBeCloseTo(2.4);
+    const leftBase = leftArm.dx - leftArm.travelX * 0.95 - leftArm.strike * 0.8;
+    const rightBase = rightArm.dx - rightArm.travelX * 0.95 + rightArm.strike * 0.8;
+    expect(leftBase).toBeCloseTo(6);
     expect(rightBase).toBeCloseTo(-leftBase);
     expect(leftArm.dy).toBe(-rightArm.dy);
     expect(tool.rightArm.dx).toBeGreaterThan(5);
@@ -49,8 +49,8 @@ it.each(AGENT_STATES)("maps every %s triangle to its shared vertices and keeps a
   const rows = buildPortraitMesh(190, 179, rig);
   const collar = rows[1];
   for (const point of collar) {
-    expect(point.x).toBeCloseTo(collar[0].x + point.u * (collar[5].x - collar[0].x), 10);
-    expect(point.y).toBeCloseTo(collar[0].y + point.u * (collar[5].y - collar[0].y), 10);
+    expect(point.x).toBeCloseTo(collar[0].x + point.u * (collar[7].x - collar[0].x), 10);
+    expect(point.y).toBeCloseTo(collar[0].y + point.u * (collar[7].y - collar[0].y), 10);
   }
   for (const point of rows[5]) expect(204 + point.y).toBeGreaterThan(182);
   const image = { naturalWidth: 576, naturalHeight: 544 } as HTMLImageElement;
@@ -59,14 +59,14 @@ it.each(AGENT_STATES)("maps every %s triangle to its shared vertices and keeps a
     moveTo: vi.fn(), lineTo: vi.fn(), transform: vi.fn(), drawImage: vi.fn(),
   };
   drawArticulatedPortraitMesh(ctx as unknown as CanvasRenderingContext2D, image, 190, 179, rig);
-  expect(PORTRAIT_MESH_TRIANGLES).toBe(42);
-  for (const fn of [ctx.clip, ctx.transform, ctx.drawImage, ctx.save, ctx.restore]) expect(fn).toHaveBeenCalledTimes(42);
+  expect(PORTRAIT_MESH_TRIANGLES).toBe(58);
+  for (const fn of [ctx.clip, ctx.transform, ctx.drawImage, ctx.save, ctx.restore]) expect(fn).toHaveBeenCalledTimes(58);
   for (const [i, matrix] of ctx.transform.mock.calls.entries()) {
     const [a, b, c, d, e, f] = matrix;
     expect(a * d - b * c).toBeGreaterThan(0);
-    const row = i < 2 ? 0 : 1 + Math.floor((i - 2) / 10);
-    const left = i < 2 ? 0 : Math.floor((i - 2) / 2) % 5;
-    const right = i < 2 ? 5 : left + 1;
+    const row = i < 2 ? 0 : 1 + Math.floor((i - 2) / 14);
+    const left = i < 2 ? 0 : Math.floor((i - 2) / 2) % 7;
+    const right = i < 2 ? 7 : left + 1;
     const vertices = [rows[row][left], rows[row + 1][right], i % 2 ? rows[row + 1][left] : rows[row][right]];
     for (const { x, y, u, v } of vertices) {
       expect(a * u * 576 + c * v * 544 + e).toBeCloseTo(x, 10);
@@ -85,23 +85,24 @@ it("clamps both sleeves below the desk at maximum jump and mirrors celebration w
     expect(computePortraitRig("idle", t, 1, -13, true)).toEqual(rig);
     const waist = buildPortraitMesh(190, 179, rig)[5];
     expect(Math.min(...waist.map(point => point.y))).toBe(-10);
-    expect(waist[2].y).toBe(0);
     expect(waist[3].y).toBe(0);
+    expect(waist[4].y).toBe(0);
   }
 });
 
-const roundBodies = ["nai-cha", "nai-dan", "nai-dou", "nai-mao", "nai-gou", "nai-wa"] as const;
+const roundBodies = ["nai-cha", "nai-dan", "nai-dou", "nai-wa"] as const;
 
 it.each(CHARACTER_IDS)("preserves the full rigid rectangle for %s in every state", character => {
   const chin = character === "xiao-nai-wa" ? 0.45 : character === "sigma-nai" ? 0.57
     : roundBodies.some(id => character === id) ? 0.76
+    : character === "nai-mao" || character === "nai-gou" ? 0.74
     : character === "milk-dragon" ? 0.75
     : ["cyber-cat", "lobster", "doubao"].includes(character) ? 0.72 : 0.67;
   expect(portraitMeshProfile(character).vStops[1]).toBe(chin);
   for (const state of AGENT_STATES) for (const time of [0.12, 0.76, 2.4]) {
     const rig = computePortraitRig(state, time, 1, -13, false, character);
     const [top, bottom] = buildPortraitMesh(190, 179, rig, character);
-    const a = top[0], b = top[5], c = bottom[5], d = bottom[0];
+    const a = top[0], b = top[7], c = bottom[7], d = bottom[0];
     expect([a.v, b.v, c.v, d.v]).toEqual([0, 0, chin, chin]);
     expect(Math.hypot(b.x - a.x, b.y - a.y)).toBeCloseTo(190, 9);
     expect(Math.hypot(c.x - d.x, c.y - d.y)).toBeCloseTo(190, 9);
@@ -122,11 +123,11 @@ it.each(roundBodies)("excludes all arm motion from the one-piece %s portrait", c
 
 it.each(CHARACTER_IDS.filter(id => !roundBodies.some(round => round === id)))("keeps %s sleeves in phase with alternating hands", character => {
   for (const t of [Math.PI / 38, 3 * Math.PI / 38]) {
-    const rig = computePortraitRig("coding", t, 1, 0, false);
+    const rig = computePortraitRig("coding", t, 1, 0, false, character);
     const rows = buildPortraitMesh(190, 179, rig, character);
     for (const row of rows.slice(3, 5)) {
-      expect((row[1].y - row[2].y) * rig.leftArm.strike).toBeGreaterThan(0);
-      expect((row[4].y - row[3].y) * rig.rightArm.strike).toBeGreaterThan(0);
+      expect((row[2].y - row[3].y) * rig.leftArm.strike).toBeGreaterThan(0);
+      expect((row[5].y - row[4].y) * rig.rightArm.strike).toBeGreaterThan(0);
     }
   }
 });
@@ -152,5 +153,32 @@ it.each(["nai-dan", "nai-dou", "nai-cha", "nai-wa"] as const)("rocks %s on alter
     expect(tool.headDy).toBeCloseTo(-2);
     expect(tool.headDx).toBeCloseTo(2.4 + Math.sin(t * 9.5) * 2.2);
     for (const pose of [rig, tool]) expect(buildPortraitMesh(190, 179, pose, character)[5].every(pt => pt.y === 0)).toBe(true);
+  }
+});
+
+it("keeps sleeve triangles facing forward through high lifts and deep inward swings", async () => {
+  const moduleName = "node:fs";
+  const fs: { readFileSync(path: string): { readUInt32BE(offset: number): number } } = await import(moduleName);
+  for (const character of CHARACTER_IDS) for (const style of MODEL_STYLE_IDS) {
+    const png = fs.readFileSync(`public/models/${style}/${character}.png`);
+    const w = png.readUInt32BE(16), h = png.readUInt32BE(20);
+    const scale = Math.min(190 / w, 184 / h);
+    for (const state of ["coding", "waiting", "done"] as const) {
+      let minArea = Infinity;
+      for (let frame = 1; frame <= 60; frame++) {
+        const t = frame / 30;
+        const bounce = state === "done" ? -13 * Math.abs(Math.sin(t * 5.4))
+          : state === "waiting" ? -7 * Math.abs(Math.sin(t * 6)) : 0;
+        const rig = computePortraitRig(state, t, 1, bounce, false, character, style);
+        const rows = buildPortraitMesh(Math.round(w * scale), Math.round(h * scale), rig, character);
+        for (let r = 1; r < rows.length - 1; r++) for (let c = 0; c < rows[r].length - 1; c++) {
+          const p = rows[r][c], q = rows[r][c + 1], a = rows[r + 1][c], b = rows[r + 1][c + 1];
+          minArea = Math.min(minArea,
+            (q.x - p.x) * (b.y - p.y) - (q.y - p.y) * (b.x - p.x),
+            (b.x - p.x) * (a.y - p.y) - (b.y - p.y) * (a.x - p.x));
+        }
+      }
+      expect(minArea, `${character} / ${style} / ${state}`).toBeGreaterThan(0);
+    }
   }
 });

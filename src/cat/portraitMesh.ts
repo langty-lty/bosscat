@@ -1,4 +1,7 @@
-import { clampIntensity, type AgentState, type CharacterId } from "../types/agent";
+import { clampIntensity, isCustomCharacterId, type AgentState, type BuiltInCharacterId, type CharacterId, type ModelStyleId } from "../types/agent";
+import { characterHandRig, keyTravel } from "./characterHands";
+
+export { keyTravel };
 
 export interface ArmLimbMotion {
   dx: number;
@@ -22,10 +25,6 @@ export function armStrokePhase(t: number, intensity: number): number {
   return t * (10 + clampIntensity(intensity) * 9);
 }
 
-export function keyTravel(t: number, left: boolean): number {
-  return (left ? Math.sin(t * 4.6) : Math.cos(t * 5.3)) * 3.4;
-}
-
 function arm(dx: number, dy: number, shoulderDy: number, strike = 0, travelX = 0): ArmLimbMotion {
   return { dx, dy, shoulderDy, strike, travelX };
 }
@@ -34,16 +33,42 @@ export function isBouncyArmlessCharacter(character: CharacterId): boolean {
   return character === "nai-dan" || character === "nai-dou" || character === "nai-cha" || character === "nai-wa";
 }
 
-export function inwardArmTuck(character: CharacterId): number {
-  if (character === "lobster") return 14;
-  if (character === "doubao") return 13;
-  if (character === "milk-dragon") return 9;
-  return 0;
+// Half-width from the portrait center to the painted arm at the desk edge.
+const PAINTED_SPANS: Partial<Record<BuiltInCharacterId, Record<ModelStyleId, number>>> = {
+  "overtime-cat": { "gacha-chibi": 45, "live2d-cel": 48, "figurine-3d": 50, "hd-pixel": 53 },
+  "lobster": { "gacha-chibi": 54, "live2d-cel": 55, "figurine-3d": 51, "hd-pixel": 56 },
+  "milk-dragon": { "gacha-chibi": 53, "live2d-cel": 54, "figurine-3d": 49, "hd-pixel": 53 },
+  "doubao": { "gacha-chibi": 53, "live2d-cel": 54, "figurine-3d": 53, "hd-pixel": 51 },
+  "cyber-cat": { "gacha-chibi": 43, "live2d-cel": 47, "figurine-3d": 43, "hd-pixel": 47 },
+  "whale": { "gacha-chibi": 40, "live2d-cel": 42, "figurine-3d": 35, "hd-pixel": 40 },
+  "gpt-girl": { "gacha-chibi": 33, "live2d-cel": 35, "figurine-3d": 48, "hd-pixel": 38 },
+  "claude-girl": { "gacha-chibi": 41, "live2d-cel": 41, "figurine-3d": 47, "hd-pixel": 42 },
+  "gemini-girl": { "gacha-chibi": 41, "live2d-cel": 41, "figurine-3d": 47, "hd-pixel": 41 },
+  "grok-girl": { "gacha-chibi": 36, "live2d-cel": 41, "figurine-3d": 44, "hd-pixel": 41 },
+  "glm-girl": { "gacha-chibi": 38, "live2d-cel": 36, "figurine-3d": 46, "hd-pixel": 38 },
+  "qwen-girl": { "gacha-chibi": 43, "live2d-cel": 44, "figurine-3d": 45, "hd-pixel": 42 },
+  "kimi-girl": { "gacha-chibi": 35, "live2d-cel": 35, "figurine-3d": 40, "hd-pixel": 35 },
+  "ernie-girl": { "gacha-chibi": 41, "live2d-cel": 40, "figurine-3d": 46, "hd-pixel": 41 },
+};
+
+export function paintedArmSpan(character: CharacterId, style: ModelStyleId = "gacha-chibi"): number {
+  return isCustomCharacterId(character) ? 0 : PAINTED_SPANS[character]?.[style] ?? 0;
 }
 
-export function computePortraitRig(state: AgentState, t: number, intensity: number, bounce: number, petted: boolean, character: CharacterId = "gpt-girl"): PortraitRig {
+function hasRaisedArm(character: CharacterId, style: ModelStyleId) {
+  return character === "overtime-cat" && style === "gacha-chibi";
+}
+
+export function inwardArmTuck(character: CharacterId, style: ModelStyleId = "gacha-chibi", side: -1 | 1 = -1): number {
+  const span = paintedArmSpan(character, style);
+  if (!span || (side === 1 && hasRaisedArm(character, style))) return 0;
+  return Math.max(0, span - characterHandRig(character, style).halfSpan);
+}
+
+export function computePortraitRig(state: AgentState, t: number, intensity: number, bounce: number, petted: boolean, character: CharacterId = "gpt-girl", style: ModelStyleId = "gacha-chibi"): PortraitRig {
   const lvl = clampIntensity(intensity);
-  const tuck = inwardArmTuck(character);
+  const tuckL = inwardArmTuck(character, style, -1);
+  const tuckR = inwardArmTuck(character, style, 1);
   const p = armStrokePhase(t, lvl);
   const strikeL = Math.sin(p), strikeR = -strikeL;
   if (isBouncyArmlessCharacter(character) && (state === "coding" || state === "tool")) {
@@ -66,18 +91,20 @@ export function computePortraitRig(state: AgentState, t: number, intensity: numb
       const headDy = (nod * 0.5 + 0.5) * (1.2 + lvl * 0.8);
       return {
         headDx, headDy, headTilt: sway * 0.014, torsoDx: headDx * 0.55, torsoDy: headDy * 0.55,
-        leftArm: arm(tuck + 2.4 + travelL * 0.85 + strikeL * 1.6, strikeL * ampY, strikeL * shrug, strikeL, travelL),
-        rightArm: arm(-tuck - 2.4 + travelR * 0.85 - strikeR * 1.6, strikeR * ampY, strikeR * shrug, strikeR, travelR),
+        leftArm: arm(tuckL + travelL * 0.95 + strikeL * 0.8, strikeL * ampY, strikeL * shrug, strikeL, travelL),
+        rightArm: arm(-tuckR + travelR * 0.95 - strikeR * 0.8, strikeR * ampY, strikeR * shrug, strikeR, travelR),
       };
     }
     case "tool": {
       const glide = Math.sin(p * 0.5);
+      const span = paintedArmSpan(character, style);
+      const mouseReachDx = span && !hasRaisedArm(character, style) ? 50 - span + glide * 1.4 : 7.6 + glide * 2.2;
       const sway = Math.sin(t * 2.2);
       const headDx = 2 + sway * 1.4, headDy = 1 + Math.abs(sway) * 0.8;
       return {
         headDx, headDy, headTilt: 0.015 + glide * 0.008, torsoDx: headDx * 0.55, torsoDy: headDy * 0.5,
-        leftArm: arm(tuck + 2.2 + strikeL, strikeL * 2.6, strikeL * 1.2, strikeL),
-        rightArm: arm((tuck ? -2 : 7.6) + glide * 2.2, 1.4 + Math.abs(glide) * 1.6, 0.8 + glide * 0.8, glide, glide * 1.5),
+        leftArm: arm(tuckL + 1.2 + strikeL * 0.8, strikeL * 2.4, strikeL * 1.1, strikeL),
+        rightArm: arm(mouseReachDx, 1.4 + Math.abs(glide) * 1.6, 0.8 + glide * 0.8, glide, glide * 1.5),
       };
     }
     case "thinking": {
@@ -85,16 +112,16 @@ export function computePortraitRig(state: AgentState, t: number, intensity: numb
       return {
         headDx: wave * 4.5, headDy: Math.abs(wave) * 1.8, headTilt: wave * 0.03,
         torsoDx: wave * 2.2, torsoDy: Math.abs(wave) * 0.9,
-        leftArm: arm(tuck + 2.2 + wave * 1.2, 0.8, wave * 0.8),
-        rightArm: arm(-tuck - 2.6 + wave * 1.2, -2.8 - tap * 3.6, -1.4 - tap * 1.5, -tap),
+        leftArm: arm(tuckL + 2.2 + wave * 1.2, 0.8, wave * 0.8),
+        rightArm: arm(-tuckR - 2.6 + wave * 1.2, -2.8 - tap * 3.6, -1.4 - tap * 1.5, -tap),
       };
     }
     case "waiting": {
       const pump = Math.sin(t * 6);
       return {
         headDx: pump * 3.2, headDy: bounce * 0.9, headTilt: pump * 0.018, torsoDx: pump * 1.6, torsoDy: bounce * 0.55,
-        leftArm: arm(tuck + 2.2 - pump * 1.6, bounce * 0.65 + pump * 3.2, bounce * 0.45 + pump * 1.6, pump),
-        rightArm: arm(-tuck - 2.2 - pump * 1.6, bounce * 0.65 - pump * 3.2, bounce * 0.45 - pump * 1.6, -pump),
+        leftArm: arm(tuckL + 2.2 - pump * 1.6, bounce * 0.65 + pump * 3.2, bounce * 0.45 + pump * 1.6, pump),
+        rightArm: arm(-tuckR - 2.2 - pump * 1.6, bounce * 0.65 - pump * 3.2, bounce * 0.45 - pump * 1.6, -pump),
       };
     }
     case "error": {
@@ -102,24 +129,24 @@ export function computePortraitRig(state: AgentState, t: number, intensity: numb
       return {
         headDx: jit * 2.6, headDy: 2 + Math.abs(Math.sin(t * 14)) * 1.8, headTilt: jit * 0.016,
         torsoDx: jit * 1.5, torsoDy: 1.4,
-        leftArm: arm(tuck - 2.2 + jit * 2.2, 2.2 + jitR * 2, 1.6 + jitR * 1.2, jitR),
-        rightArm: arm(-tuck + 2.2 - jit * 2.2, 2.2 - jitR * 2, 1.6 - jitR * 1.2, -jitR),
+        leftArm: arm(tuckL - 2.2 + jit * 2.2, 2.2 + jitR * 2, 1.6 + jitR * 1.2, jitR),
+        rightArm: arm(-tuckR + 2.2 - jit * 2.2, 2.2 - jitR * 2, 1.6 - jitR * 1.2, -jitR),
       };
     }
     case "done": {
       const sway = Math.sin(t * 4.5), cheer = Math.abs(Math.sin(t * 9)), other = Math.abs(Math.cos(t * 9));
       return {
         headDx: sway * 3.6, headDy: bounce * 0.92, headTilt: sway * 0.024, torsoDx: sway * 1.8, torsoDy: bounce * 0.55,
-        leftArm: arm(tuck - 2 - cheer * 2, bounce * 0.75 - cheer * 3.2, bounce * 0.5 - cheer * 1.6, -cheer),
-        rightArm: arm(-tuck + 2 + other * 2, bounce * 0.75 - other * 3.2, bounce * 0.5 - other * 1.6, -other),
+        leftArm: arm(tuckL - 2 - cheer * 2, bounce * 0.75 - cheer * 3.2, bounce * 0.5 - cheer * 1.6, -cheer),
+        rightArm: arm(-tuckR + 2 + other * 2, bounce * 0.75 - other * 3.2, bounce * 0.5 - other * 1.6, -other),
       };
     }
     case "idle":
-      return { headDx: 0, headDy: 0, headTilt: 0, torsoDx: 0, torsoDy: 0, leftArm: arm(tuck, 0, 0), rightArm: arm(-tuck, 0, 0) };
+      return { headDx: 0, headDy: 0, headTilt: 0, torsoDx: 0, torsoDy: 0, leftArm: arm(tuckL, 0, 0), rightArm: arm(-tuckR, 0, 0) };
   }
 }
 
-const MESH_U = [0, 0.28, 0.43, 0.57, 0.72, 1] as const;
+const MESH_U = [0, 0.14, 0.28, 0.43, 0.57, 0.72, 0.86, 1] as const;
 
 export interface PortraitMeshProfile {
   vStops: readonly [number, number, number, number, number, number];
@@ -133,8 +160,9 @@ export function portraitMeshProfile(character: CharacterId = "gpt-girl"): Portra
       return { vStops: [0, 0.45, 0.51, 0.64, 0.82, 1], armScale: 1 };
     case "sigma-nai":
       return { vStops: [0, 0.57, 0.63, 0.76, 0.90, 1], armScale: 1 };
-    case "nai-dan": case "nai-dou": case "nai-cha":
-    case "nai-mao": case "nai-gou": case "nai-wa":
+    case "nai-mao": case "nai-gou":
+      return { vStops: [0, 0.74, 0.79, 0.86, 0.93, 1], armScale: 1 };
+    case "nai-dan": case "nai-dou": case "nai-cha": case "nai-wa":
       return { vStops: [0, 0.76, 0.82, 0.88, 0.94, 1], armScale: 0 };
     case "milk-dragon":
       return { vStops: [0, 0.75, 0.79, 0.86, 0.93, 1], armScale: 1 };
@@ -145,8 +173,8 @@ export function portraitMeshProfile(character: CharacterId = "gpt-girl"): Portra
   }
 }
 
-const ARM_L_U = [0.95, 1, 0, 0, 0, 0];
-const ARM_R_U = [0, 0, 0, 0, 1, 0.95];
+const ARM_L_U = [0.25, 0.88, 1, 0, 0, 0, 0, 0];
+const ARM_R_U = [0, 0, 0, 0, 0, 1, 0.88, 0.25];
 const TORSO_W = [1, 1, 0.72, 0.36, 0.06, 0];
 const SHOULDER_V = [0, 0, 0.16, 0.55, 0.15, 0];
 const FOREARM_V = [0, 0, 0, 0.78, 1, 0.94];
@@ -159,7 +187,9 @@ export function buildPortraitMesh(drawW: number, drawH: number, rig: PortraitRig
   const profile = portraitMeshProfile(character);
   const cos = Math.cos(rig.headTilt), sin = Math.sin(rig.headTilt), pivotY = (profile.vStops[1] - 1) * drawH;
   const { leftArm, rightArm } = rig;
-  return profile.vStops.map((v, r) => {
+  const maxInwardDx = drawW * 0.128;
+  const leftDx = Math.min(leftArm.dx, maxInwardDx), rightDx = Math.max(rightArm.dx, -maxInwardDx);
+  const rows = profile.vStops.map((v, r) => {
     const y0 = (v - 1) * drawH;
     const lift = (limb: ArmLimbMotion) => limb.shoulderDy * SHOULDER_V[r] + limb.dy * FOREARM_V[r];
     return MESH_U.map((u, c) => {
@@ -169,12 +199,24 @@ export function buildPortraitMesh(drawW: number, drawH: number, rig: PortraitRig
         y: pivotY + rig.headDy + x0 * sin + (y0 - pivotY) * cos,
       };
       const l = ARM_L_U[c] * profile.armScale, right = ARM_R_U[c] * profile.armScale;
-      const x = x0 + rig.torsoDx * TORSO_W[r] + (l * leftArm.dx + right * rightArm.dx) * SWING_X_V[r];
+      const x = x0 + rig.torsoDx * TORSO_W[r] + (l * leftDx + right * rightDx) * SWING_X_V[r];
       const collarTilt = r === 2 ? x0 * sin * 0.45 : 0;
       const y = y0 + collarTilt + rig.torsoDy * TORSO_W[r] + l * lift(leftArm) + right * lift(rightArm);
       return { u, v, x, y: r === 5 ? Math.max(-10, Math.min(14, y)) : y };
     });
   });
+
+  // A large inward swing plus a raised elbow can pull the sleeve across
+  // the upper-to-chest diagonal. Keep one pixel of clearance on both sides.
+  for (const [armCol, chestCol] of [[2, 3], [5, 4]]) {
+    for (const r of [3, 4]) {
+      const upper = rows[r - 1][armCol], joint = rows[r][armCol], chest = rows[r][chestCol];
+      const fraction = (joint.x - upper.x) / (chest.x - upper.x);
+      const diagonalY = upper.y + fraction * (chest.y - upper.y);
+      joint.y = Math.max(joint.y, diagonalY + 1);
+    }
+  }
+  return rows;
 }
 
 function drawTexturedTriangle(ctx: CanvasRenderingContext2D, image: HTMLImageElement, p: Vertex, q: Vertex, r: Vertex) {

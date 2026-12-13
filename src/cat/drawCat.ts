@@ -188,7 +188,8 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
 
     // Tuck the artwork's waist cut deep behind the desk, clipping any low side tips.
     ctx.save(); ctx.beginPath(); ctx.roundRect(0, 0, CAT_WIDTH, 182, 0); ctx.clip();
-    const articulated = image && t > 0 && (state !== "idle" || petted || inwardArmTuck(character) > 0);
+    const articulated = image && t > 0 && (state !== "idle" || petted ||
+      inwardArmTuck(character, modelStyle, -1) > 0 || inwardArmTuck(character, modelStyle, 1) > 0);
     ctx.translate(146, portraitAnchorY(character));
     if (image) {
       const scale = Math.min(190 / image.naturalWidth, 184 / image.naturalHeight);
@@ -196,7 +197,7 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
       ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
       if (palette !== "none") ctx.filter = palette;
       if (articulated) {
-        const rig = computePortraitRig(petted ? "done" : state, t, intensity, bounce, petted, character);
+        const rig = computePortraitRig(petted ? "done" : state, t, intensity, bounce, petted, character, modelStyle);
         bodySwayX = rig.torsoDx;
         drawArticulatedPortraitMesh(ctx, image, drawW, drawH, rig, character);
       } else ctx.drawImage(image, Math.round(-drawW / 2), -drawH, drawW, drawH);
@@ -247,10 +248,16 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
   const hands = sides.map(side => ({
     side, pose: deskHandPose(side, petted ? "done" : state, t, phase, intensity, bounce, mouseX, bodySwayX, character, modelStyle),
   }));
-  function drawHands(overLaptop: boolean) {
+  function drawClippedHands(overLaptop: boolean) {
+    if (!hands.some(({ pose }) => pose.overLaptop === overLaptop)) return;
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(30, 179.8, 240, 42, 0);
+    ctx.clip();
     for (const { side, pose } of hands) {
       if (pose.overLaptop === overLaptop) drawCharacterHand(ctx, character, skin, modelStyle, workstationAccent, side, pose);
     }
+    ctx.restore();
   }
   // Keep impact light on the keys, beneath the fingers.
   const impactSpan = handsFree ? 24 : characterHandRig(character, modelStyle).halfSpan;
@@ -269,7 +276,7 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
     ctx.restore();
   }
 
-  const mouseY = 189;
+  const mouseY = 190;
   ellipse(mouseX, mouseY + 4.2, 5.2, 1.6, "#10182735");
   rect(mouseX - 4.8, mouseY - 5, 9.6, 10.6, 4.4, theme.mouse.shade);
   rect(mouseX - 4.6, mouseY - 5.5, 9.2, 9.6, 4.3, theme.mouse.shell, theme.mouse.rim);
@@ -286,7 +293,7 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
     text("✦", mouseX + Math.cos(t * 7) * 8, mouseY - 5 + Math.sin(t * 7) * 3, workstationAccent, 7);
     ctx.restore();
   }
-  drawHands(false);
+  drawClippedHands(false);
 
   if (decor) drawDeskOrnaments(ctx, decor, t, accent, true);
   if (state === "waiting") {
@@ -315,7 +322,7 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
   ctx.save(); ctx.translate(0, -0.4); ctx.scale(flip ? -0.64 : 0.64, 0.64);
   drawLaptopEmblem(ctx, session.provider, state, t, workstationAccent, stalled);
   ctx.restore(); ctx.restore();
-  drawHands(true);
+  drawClippedHands(true);
 
   // Coffee always steams from its fixed place on the desktop, including victories.
   const cupX = 58;

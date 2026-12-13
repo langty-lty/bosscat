@@ -3,16 +3,16 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AGENT_STATES, CHARACTER_IDS, MODEL_STYLE_IDS, type BuiltInCharacterId } from "../types/agent";
 import { getCharacterSkin } from "./characters";
 import {
-  HAND_ARCHETYPES, NO_KEYBOARD_HAND_IDS, characterHandRig, hasRoundPaws, clearHandSpriteCache, deskHandPose, drawCharacterHand, getLoadedHandSprite,
+  HAND_ARCHETYPES, NO_KEYBOARD_HAND_IDS, characterHandRig, clearHandSpriteCache, deskHandPose, drawCharacterHand, getLoadedHandSprite,
   handArchetypeForCharacter, handSpriteUrl, setHandSpriteForTest, visibleHandSides, type HandArchetype,
 } from "./characterHands";
 import { paletteFilterForSkin } from "./modelSprites";
 import { SKIN_IDS } from "./skins";
 
 const expected: Record<BuiltInCharacterId, HandArchetype> = {
-  "gpt-girl": "frill-white", "qwen-girl": "frill-white", "ernie-girl": "frill-white",
+  "gpt-girl": "frill-white", "qwen-girl": "frill-white", "ernie-girl": "poet-cream",
   "claude-girl": "poet-cream", "glm-girl": "blazer-dark", "grok-girl": "blazer-dark",
-  "gemini-girl": "blazer-dark", "kimi-girl": "blazer-dark", whale: "maid-blue",
+  "gemini-girl": "poet-cream", "kimi-girl": "blazer-dark", whale: "maid-blue",
   "overtime-cat": "cat-ginger", "cyber-cat": "cat-cyber", doubao: "mochi-white", lobster: "lobster-claw",
   "milk-dragon": "dough-yellow", "nai-wa": "dough-yellow", "nai-dan": "dough-yellow",
   "nai-dou": "dough-yellow", "xiao-nai-wa": "dough-yellow", "nai-mao": "dough-yellow",
@@ -91,7 +91,7 @@ describe("painted forearms", () => {
       const onMouse = side === 1 && state === "tool";
       expect(p.overLaptop).toBe(false);
       expect(pose(4).x - p.x).toBeCloseTo(onMouse ? 0 : 1.4);
-      if (onMouse) expect(p).toMatchObject({ x: 199.8, y: 188.5, angle: -0.72 });
+      if (onMouse) expect(p).toMatchObject({ x: 200.1, y: 192, angle: -0.36 });
       else {
         expect(p.y).toBeGreaterThan(181);
         expect(p.y).toBeLessThan(199.5);
@@ -99,51 +99,48 @@ describe("painted forearms", () => {
     }
   });
 
-  it("only adds short paw pads to the puppy and kitten", () => {
-    expect(CHARACTER_IDS.filter(hasRoundPaws).sort()).toEqual(["nai-gou", "nai-mao"]);
-    expect(NO_KEYBOARD_HAND_IDS).toEqual(["sigma-nai", "xiao-nai-wa", "nai-dan", "nai-dou", "nai-cha", "nai-wa"]);
+  it("uses only the painted limbs for all eight Milk Family portraits", () => {
+    expect(NO_KEYBOARD_HAND_IDS).toEqual(["sigma-nai", "xiao-nai-wa", "nai-dan", "nai-dou", "nai-cha", "nai-wa", "nai-mao", "nai-gou"]);
   });
 
   it.each(MODEL_STYLE_IDS)("aligns mirrored %s cuffs to the outer arms", style => {
-    const pawSpan = style === "figurine-3d" || style === "hd-pixel" ? 29 : 23;
-    const spans = { lobster: 34, "milk-dragon": 34, doubao: 34, "overtime-cat": 30, "cyber-cat": 29,
-      "qwen-girl": 28, "nai-mao": pawSpan, "nai-gou": pawSpan };
+    const spans = { lobster: 35, "milk-dragon": 33, doubao: 33, "overtime-cat": 32, "cyber-cat": 30,
+      "qwen-girl": 28, "kimi-girl": 25, whale: 27 };
     for (const character of Object.keys(spans) as (keyof typeof spans)[]) {
       const [left, right] = ([-1, 1] as const).map(side => deskHandPose(side, "idle", 0, 0, 0, 0, 201, 0, character, style));
       expect(left.x + right.x).toBe(292);
       expect(left.x).toBe(146 - spans[character]);
       expect(left.angle).toBe(-right.angle);
-      if (hasRoundPaws(character)) expect(characterHandRig(character, style)).toMatchObject({ width: 21, height: 16.5, baseAngle: 0.14 });
     }
   });
 
   it("caps both lobster arms, snaps on the keys and swings to the mouse", () => {
     const rig = characterHandRig("lobster");
-    expect(rig).toMatchObject({ width: 33, height: 33, baseAngle: 0.64 });
+    expect(rig).toMatchObject({ width: 31, height: 31, baseAngle: 0.34 });
     for (const side of [-1, 1] as const) {
       const rest = deskHandPose(side, "idle", 0, 0, 0, 0, 201, 0, "lobster");
-      expect(rest.x + 0.85 * rig.height * Math.sin(rest.angle)).toBeCloseTo(146 + side * 51, 0);
+      expect(rest).toMatchObject({ x: 146 + side * 35, y: 194.4 });
       for (let i = 0; i < 100; i++) {
         const t = i / 20;
         const pose = deskHandPose(side, "coding", t, t * 19, 1, 0, 201, Math.sin(t) * 4, "lobster");
-        expect(pose.x).toBeGreaterThanOrEqual(106);
-        expect(pose.x).toBeLessThanOrEqual(186);
+        expect(pose.x).toBeGreaterThanOrEqual(107);
+        expect(pose.x).toBeLessThanOrEqual(185);
       }
     }
-    expect(deskHandPose(1, "tool", 0, 0, 1, 0, 201, 0, "lobster")).toMatchObject({ x: 200.5, y: 189.5, angle: -0.10 });
+    expect(deskHandPose(1, "tool", 0, 0, 1, 0, 201, 0, "lobster")).toMatchObject({ x: 200.4, y: 192.8, angle: -0.22 });
   });
 
-  it("alternates strikes and draws a faint ghost above the sharp hand", () => {
+  it("alternates strikes and draws each hand once at full opacity", () => {
     const poses = ([-1, 1] as const).map(side => deskHandPose(side, "coding", 0, Math.PI / 2, 1, 0, 201));
-    expect(poses[0]).toMatchObject({ x: 120, y: expect.closeTo(194.4), squash: 0.06, trail: true });
-    expect(poses[1]).toMatchObject({ x: 175.4, y: expect.closeTo(186.6), squash: 0, trail: true });
+    expect(poses[0]).toMatchObject({ x: 119, y: expect.closeTo(195.9), squash: 0.06 });
+    expect(poses[1]).toMatchObject({ x: 176.4, y: expect.closeTo(189.7), squash: 0 });
     const ctx = recordingContext();
     const image = { complete: true, naturalWidth: 192 } as HTMLImageElement;
     setHandSpriteForTest(handSpriteUrl("live2d-cel", "glm-girl"), image);
     drawCharacterHand(ctx, "glm-girl", getCharacterSkin("glm-girl", "tuxedo"), "live2d-cel", "#fff", -1, poses[0]);
     expect(ctx.scale).toHaveBeenCalledWith(1.06, 0.94);
-    expect(ctx.alphas).toEqual([0.22, 1]);
-    expect(ctx.drawImage.mock.calls).toEqual([-3.5, 0].map(dy => [image, -27 * 0.52, -27 * 0.9 + dy, 27, 27]));
+    expect(ctx.alphas).toEqual([1]);
+    expect(ctx.drawImage.mock.calls).toEqual([[image, -26 * 0.52, -26 * 0.88, 26, 26]]);
   });
 
   it("balances the fallback when images are unavailable", () => {
@@ -167,18 +164,18 @@ function recordingContext() {
   return ctx;
 }
 
-it.each(["gpt-girl", "nai-mao", "lobster"] as const)("follows %s key travel and wrist rotation", character => {
+it.each(["gpt-girl", "overtime-cat", "lobster"] as const)("follows %s key travel and wrist rotation", character => {
   const spec = characterHandRig(character);
   for (const t of [0.1, 0.25, 0.4]) {
-    const rig = computePortraitRig("coding", t, 1, 0, false);
+    const rig = computePortraitRig("coding", t, 1, 0, false, character);
     for (const side of [-1, 1] as const) {
       const limb = side === -1 ? rig.leftArm : rig.rightArm;
       const pose = deskHandPose(side, "coding", t, armStrokePhase(t, 1), 1, 0, 201, rig.torsoDx, character);
       const home = 146 + side * spec.halfSpan;
       expect(pose.x).toBeCloseTo(home + rig.torsoDx * 0.35 + limb.travelX);
-      expect(pose.y).toBeCloseTo(190.5 + limb.strike * 3.9);
+      expect(pose.y).toBeCloseTo(spec.homeY - 0.2 + limb.strike * 3.1);
       const base = side * spec.baseAngle;
-      expect(pose.angle).toBeCloseTo(base - side * limb.strike * 0.11 * spec.snapScale);
+      expect(pose.angle).toBeCloseTo(base - side * limb.strike * 0.09 * spec.snapScale);
     }
   }
 });
