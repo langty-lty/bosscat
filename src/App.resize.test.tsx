@@ -309,9 +309,9 @@ describe("steady scale controls", () => {
     const info = { key: "codex", name: "Codex" };
     const next = setSlotAppearance(settings(tree).knownAgents, info, 2, { character: "whale", skin: "sakura" });
     settings(tree).onKnownAgents(next); tree = render();
-    expect(stage(tree).cats).toMatchObject([{ character: "milk-dragon", skin: "tuxedo" }, { character: "whale", skin: "sakura" }]);
+    expect(stage(tree).cats).toMatchObject([{ character: "gpt-girl", skin: "tuxedo" }, { character: "whale", skin: "sakura" }]);
     settings(tree).onKnownAgents(removeSlotAppearance(settings(tree).knownAgents, "codex", 2)); tree = render();
-    expect(stage(tree).cats).toMatchObject([{ character: "milk-dragon", skin: "tuxedo" }, { character: "milk-dragon", skin: "tuxedo" }]);
+    expect(stage(tree).cats).toMatchObject([{ character: "gpt-girl", skin: "tuxedo" }, { character: "gpt-girl", skin: "tuxedo" }]);
     expect(Object.hasOwn(settings(tree).knownAgents.codex, "slots")).toBe(false);
   });
   it("keeps custom AI identities and raw names when editing and hiding numbered sessions", () => {

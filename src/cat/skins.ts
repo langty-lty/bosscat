@@ -25,7 +25,7 @@ export const whalePalettes: Record<CatSkinId, Omit<CatSkin, "name" | "desk">> = 
   "cyber-void": { fur: "#342654", patch: "#6861b0", shade: "#211c3b", muzzle: "#f4e5ef", innerEar: "#70d3eb" },
   sakura: { fur: "#889cc9", patch: "#b7b6df", shade: "#56678f", muzzle: "#fff0e9", innerEar: "#f4c4df" },
 };
-export const dragonPalettes: Record<CatSkinId, Omit<CatSkin, "name" | "desk">> = {
+export const doubaoPalettes: Record<CatSkinId, Omit<CatSkin, "name" | "desk">> = {
   tuxedo: { fur: "#ffd84d", patch: "#f5b623", shade: "#df9414", muzzle: "#f3e6d3", innerEar: "#8ed68c" },
   calico: { fur: "#ffe09c", patch: "#f7b75f", shade: "#dc8c42", muzzle: "#fff0d9", innerEar: "#88cc94" },
   "cyber-void": { fur: "#f5ef65", patch: "#e5c736", shade: "#ba8d29", muzzle: "#e6ddf5", innerEar: "#77dca5" },

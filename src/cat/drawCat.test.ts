@@ -1,5 +1,5 @@
 import { armStrokePhase, computePortraitRig, inwardArmTuck, paintedArmSpan, portraitMeshProfile, PORTRAIT_MESH_TRIANGLES } from "./portraitMesh";
-import { NO_KEYBOARD_HAND_IDS, characterHandRig, clearHandSpriteCache, handSpriteUrl, setHandSpriteForTest } from "./characterHands";
+import { characterHandRig, clearHandSpriteCache, handSpriteUrl, setHandSpriteForTest } from "./characterHands";
 import * as deskDecor from "./deskDecor";
 import * as deskThemes from "./deskThemes";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -258,20 +258,15 @@ describe("crafted workstation integration", () => {
       const { session } = createCat("keystrokes", "codex", state, intensity, character);
       const frame = flipContext();
       drawCat(frame.ctx, session, getCharacterSkin(character, "tuxedo"), time, { particles: [], state, enteredAt: 0, lastSpawn: 0 }, false, "en", character, false, 0, undefined, false, undefined, theme.id);
-      const handsFree = NO_KEYBOARD_HAND_IDS.some(id => id === character);
       const aura = frame.strokes.find(stroke => stroke.oval?.y === 189.5 && stroke.width === 1.2);
-      if (handsFree && state === "tool") {
-        const mouseX = 201 + Math.sin(phase * 0.5) * 1.2;
-        expect(aura?.oval).toMatchObject({ x: expect.closeTo(mouseX), rx: expect.closeTo(7.2 + Math.sin(phase) * 0.9) });
-        expect(frame.texts).toContainEqual(expect.objectContaining({ value: "✦", x: expect.closeTo(mouseX + Math.cos(time * 7) * 8) }));
-      } else expect(aura).toBeUndefined();
+      expect(aura).toBeUndefined();
       const impacts = frame.strokes.filter((stroke) => stroke.oval && stroke.color === `${theme.laptop.emblem}88`);
       if (state === "tool" && side === 1) { expect(impacts).toHaveLength(0); continue; }
       expect(impacts).toHaveLength(1);
       const impact = impacts[0];
-      const span = handsFree ? 24 : characterHandRig(character).halfSpan;
+      const span = characterHandRig(character).halfSpan;
       const x = 146 + side * span + (side === -1 ? Math.sin(time * 4.6) : Math.cos(time * 5.3)) * 3.4;
-      expect(impact.oval).toEqual({ x, y: handsFree ? 189.5 : 190, rx: 13, ry: 3.5 });
+      expect(impact.oval).toEqual({ x, y: 190, rx: 13, ry: 3.5 });
       expect(impact.matrix).toEqual([1, 0, 0, 1, 0, 0]);
       expect(impact.width).toBe(1);
       const keycaps = frame.rects.filter((rect) => rect.color === theme.keyboard.keyShade);
@@ -281,14 +276,9 @@ describe("crafted workstation integration", () => {
       const keyboardCase = frame.rects.find(rect => rect.color === theme.keyboard.case)!;
       expect(laptop.order).toBeGreaterThan(keyboardCase.order);
       expect(laptop.order).toBeGreaterThan(Math.max(...keycaps.map(cap => cap.order)));
-      if (handsFree) {
-        expect(frame.ellipses).toContainEqual(expect.objectContaining({ x, y: 189.5, rx: 2.6 }));
-        expect(frame.texts).toContainEqual(expect.objectContaining({ value: "✦", x, y: 181 }));
-      } else {
-        const spark = frame.ellipses.find((ellipse) => ellipse.rx === 1 && ellipse.ry === 1 && ellipse.color === theme.laptop.emblem)!;
-        expect(spark).toMatchObject({ x: x + 1, y: 185 });
-        expect(spark.order).toBeGreaterThan(impact.order);
-      }
+      const spark = frame.ellipses.find((ellipse) => ellipse.rx === 1 && ellipse.ry === 1 && ellipse.color === theme.laptop.emblem)!;
+      expect(spark).toMatchObject({ x: x + 1, y: 185 });
+      expect(spark.order).toBeGreaterThan(impact.order);
       expect(frame.stack).toHaveLength(0);
     }
     const { session } = createCat("no-keystroke", "codex", "coding", intensity, character);
@@ -318,7 +308,6 @@ describe("crafted workstation integration", () => {
       const hand = { complete: true, naturalWidth: 192 } as HTMLImageElement;
       setModelSpriteForTest(modelSpriteUrl(style, character), { complete: true, naturalWidth: 576, naturalHeight: 544 } as HTMLImageElement);
       setHandSpriteForTest(handSpriteUrl(style, character), hand);
-      const handsFree = NO_KEYBOARD_HAND_IDS.some(id => id === character);
       const waving = character === "overtime-cat" && style === "gacha-chibi";
       for (const state of AGENT_STATES) {
         const t = state === "idle" ? 0.5 : 0.35;
@@ -327,7 +316,7 @@ describe("crafted workstation integration", () => {
         drawCat(frame.ctx, session, getCharacterSkin(character, "tuxedo"), t,
           { particles: [], state, enteredAt: 0, lastSpawn: 0 }, false, "en", character, false, 0, undefined, false, undefined, "cyber-neon", false, style);
         const palms = frame.images.filter(entry => entry.args[0] === hand);
-        expect(palms, character).toHaveLength(handsFree ? 0 : waving ? 1 : 2);
+        expect(palms, character).toHaveLength(waving ? 1 : 2);
         const rig = computePortraitRig(state, t, 1, 0, false, character, style);
         const span = paintedArmSpan(character, style);
         if (waving) expect(inwardArmTuck(character, style, 1)).toBe(0);
@@ -358,7 +347,7 @@ describe("crafted workstation integration", () => {
       expect(frame.images.length).toBeGreaterThan(0);
       expect(frame.strokes.filter((stroke) => stroke.width >= 9 && stroke.points.length === 2 && [121, 171].includes(stroke.points[0][0]))).toHaveLength(0);
       const palms = frame.images.filter(image => image.args[0] === hand);
-      const count = NO_KEYBOARD_HAND_IDS.some(id => id === character) ? 0 : character === "overtime-cat" ? 1 : 2;
+      const count = character === "overtime-cat" ? 1 : 2;
       expect(new Set(palms.map(image => image.matrix[4])).size).toBe(count);
       if (count && state !== "idle") {
         const rig = computePortraitRig(state, 0.35, 0.8, 0, false);
@@ -528,7 +517,7 @@ describe("four-style Retina portraits", () => {
         drawCat(frame.ctx, session, getCharacterSkin(character, "tuxedo"), t, { particles: [], state, enteredAt: 0, lastSpawn: 0 }, false, "en", character, false, pettedUntil, undefined, false, undefined, "cyber-neon", false, style);
         return frame;
       });
-      const anchor = new Map([["milk-dragon", 214], ["nai-cha", 211], ["qwen-girl", 209], ["doubao", 207]]).get(character) ?? 204;
+      const anchor = new Map([["qwen-girl", 209], ["doubao", 207]]).get(character) ?? 204;
       expect(portraitAnchorY(character)).toBe(anchor);
       for (const { images } of frames) {
         expect(images).toHaveLength(PORTRAIT_MESH_TRIANGLES);
@@ -776,6 +765,6 @@ it.each(["coding", "tool"] as const)("avoids blurred shadows for %s effects and 
   const blur = vi.fn();
   Object.defineProperty(frame.ctx, "shadowBlur", { set: blur });
   drawCat(frame.ctx, createCat("effects", "codex", state).session, getSkin("tuxedo"), 1,
-    { particles: [], state, enteredAt: 0, lastSpawn: 0 }, false, "en", "nai-mao", false, 0, "Hi");
+    { particles: [], state, enteredAt: 0, lastSpawn: 0 }, false, "en", "overtime-cat", false, 0, "Hi");
   expect(blur).not.toHaveBeenCalled();
 });

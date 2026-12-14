@@ -98,3 +98,20 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+Third-Party Trademarks & Compatibility Disclaimer / 第三方商标与兼容性免责声明
+============================================================================
+
+BossCat performs local compatibility monitoring and status visualization only.
+All third-party AI tool, editor, and product names mentioned (such as Codex,
+Claude Code, Gemini, Cursor, Windsurf, ChatGPT, and DeepSeek) and their trademarks
+belong to their respective owners. These names are used solely to identify local
+compatibility monitoring. BossCat is an independent open-source project with no
+official affiliation, sponsorship, or endorsement from any third-party AI vendor.
+All built-in characters are original designs.
+
+BossCat 仅进行本地兼容性监测与状态可视化。文中提及的所有第三方 AI 工具、
+编辑器及产品名称（如 Codex、Claude Code、Gemini、Cursor、Windsurf、ChatGPT、
+DeepSeek 等）及其商标均归各自权利人所有；这些名称仅用于说明本地兼容性监测对象。
+BossCat 是独立开源项目，与任何第三方 AI 厂商均无官方关联、赞助或背书关系。
+所有内置角色均为原创设计。

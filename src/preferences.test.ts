@@ -130,9 +130,32 @@ describe("automatic companion preferences", () => {
     vi.stubGlobal("localStorage", { getItem: () => { throw Error("blocked"); }, setItem: () => { throw Error("blocked"); } });
     expect(read()).toBe(true); expect(() => write(false)).not.toThrow();
   });
-  it("casts the recognized ChatGPT app as GPT Girl", () => {
+  it("casts the recognized ChatGPT app as Silver Dragon", () => {
     expect(defaultCharacterForProvider("ChatGPT")).toBe("gpt-girl");
     expect(mergeKnownAgents({}, [{ key: "chatgpt", name: "ChatGPT" }]).chatgpt.character).toBe("gpt-girl");
+  });
+  it.each(["codex", "gpt", "openai"])("defaults %s to Silver Dragon", (provider) => {
+    expect(defaultCharacterForProvider(provider)).toBe("gpt-girl");
+  });
+  it.each(["milk-dragon", "nai-wa", "nai-dan", "nai-dou", "xiao-nai-wa", "nai-mao", "nai-gou", "nai-cha", "sigma-nai"])("falls back safely from retired stored character %s", (character) => {
+    const values = storage();
+    values.set("bosscat.knownAgents", JSON.stringify({ codex: { character, slots: { "2": { character } } } }));
+    for (const slot of [1, 2]) expect(getSlotAppearance(getInitialKnownAgents(), "codex", slot).character).toBe("gpt-girl");
+
+    values.delete("bosscat.knownAgents");
+    values.set("bosscat.providerCharacters", JSON.stringify({ codex: character }));
+    expect(getSlotAppearance(getInitialKnownAgents(), "codex").character).toBe("gpt-girl");
+
+    values.set("bosscat.knownAgents", JSON.stringify({ codex: { character: "whale", slots: { "2": { character, skin: "sakura" } } } }));
+    const registry = getInitialKnownAgents();
+    expect(getSlotAppearance(registry, "codex", 2).character).toBe("whale");
+    persistKnownAgents(registry);
+    expect(JSON.stringify(getInitialKnownAgents())).not.toContain(character);
+
+    values.clear();
+    values.set("bosscat.agentCharacters", JSON.stringify({ codex: character }));
+    values.set("bosscat.agentSlots", JSON.stringify({ codex: { "2": { character } } }));
+    expect(getSlotAppearance(getInitialKnownAgents(), "codex", 2).character).toBe("gpt-girl");
   });
   it("persists only supported dock modes and tolerates blocked storage", () => {
     const values = storage();

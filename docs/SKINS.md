@@ -10,7 +10,23 @@ Assign characters under **Settings → AIs → Recognized AIs**. BossCat remembe
 
 ## Contribute a built-in portrait
 
-The 22 built-in characters use four styles each, for **88 Retina portraits**. The Modeling Style and Character cards are separate. Each portrait keeps its original colors.
+The **13 built-in original characters (4 mascots + 9 original chibi girls)** use four styles each, for **52 Retina portraits (13 × 4)**. The Modeling Style and Character cards are separate. Each portrait keeps its original colors.
+
+| Character ID | Original character / 原创角色 |
+| --- | --- |
+| `overtime-cat` | Overtime Cat / 加班猫 |
+| `lobster` | Coding Lobster / 小龙虾 |
+| `doubao` | Soy Milk / 豆奶 |
+| `cyber-cat` | Cyber Cat / 赛博猫 |
+| `whale` | Whale Maid / 鲸鱼娘 |
+| `gpt-girl` | Silver Dragon / 银龙娘 |
+| `claude-girl` | Scholar Girl / 学者娘 |
+| `gemini-girl` | Starcat Girl / 星猫娘 |
+| `grok-girl` | Gothic Girl / 哥特娘 |
+| `glm-girl` | Ink Wolf / 墨狼娘 |
+| `qwen-girl` | Cloud Hanfu / 青云娘 |
+| `kimi-girl` | Moonlight Girl / 月光娘 |
+| `ernie-girl` | Bamboo Ink / 竹墨娘 |
 
 | Style | Asset directory under `public/models/` |
 | --- | --- |
@@ -20,7 +36,7 @@ The 22 built-in characters use four styles each, for **88 Retina portraits**. Th
 | HD Pixel · 高精像素 | `hd-pixel/` |
 
 1. Check character and style IDs in [agent.ts](../src/types/agent.ts). Supply a transparent, front-facing **576 × 544** PNG at `public/models/{gacha-chibi,live2d-cel,figurine-3d,hd-pixel}/<id>.png` for each style. Match the framing of a neighboring portrait and leave the desktop peripherals out of the image.
-2. Map the character to a hand archetype in [characterHands.ts](../src/cat/characterHands.ts). Nine archetypes across four styles give **36 sprites** at `public/models/hands/<style>/<archetype>.png`. For example, Claude Lobster uses `lobster-claw.png` in every style.
+2. Map the character to a hand archetype in [characterHands.ts](../src/cat/characterHands.ts). Eight archetypes across four styles give **32 painted hand, paw, and claw sprites (8 × 4)** at `public/models/hands/<style>/<archetype>.png`. For example, Coding Lobster uses `lobster-claw.png` in every style.
 3. Check the painted arm spans and shoulder alignment in [portraitMesh.ts](../src/cat/portraitMesh.ts). Preview both typing strokes and the raised hand in all four styles. Watch for sleeve gaps, facial distortion, or hands crossing the desk edge.
 
 ## Customize the desk and laptop emblem

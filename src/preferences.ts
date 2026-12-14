@@ -94,12 +94,12 @@ export function persistActiveOnly(enabled: boolean) {
 
 export function defaultCharacterForProvider(provider: string): CharacterId {
   const defaults: Record<string, CharacterId> = {
-    dsh: "whale", deepseek: "whale", claude: "lobster", codex: "milk-dragon", gpt: "milk-dragon", openai: "milk-dragon", chatgpt: "gpt-girl",
+    dsh: "whale", deepseek: "whale", claude: "lobster", codex: "gpt-girl", gpt: "gpt-girl", openai: "gpt-girl", chatgpt: "gpt-girl",
     gemini: "gemini-girl", kimi: "kimi-girl", qwen: "qwen-girl", glm: "glm-girl", grok: "grok-girl", ernie: "ernie-girl",
     doubao: "doubao", workbuddy: "overtime-cat", cursor: "overtime-cat",
   };
   const key = normalizeProvider(provider);
-  const fallback: CharacterId[] = ["cyber-cat", "overtime-cat", "milk-dragon", "whale", "lobster"];
+  const fallback: CharacterId[] = ["cyber-cat", "overtime-cat", "gpt-girl", "whale", "lobster"];
   return Object.hasOwn(defaults, key) ? defaults[key] : fallback[providerHash(key) % fallback.length];
 }
 

@@ -4,7 +4,7 @@ import { computeDeskDecor, type DeskDecorState } from "../cat/deskDecor";
 import { useEffect, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { POMODORO_PRESETS, type usePomodoro } from "../hooks/usePomodoro";
-import { MODEL_STYLE_IDS, type ModelStyleId, DOCK_MODES, type DockMode, MASCOT_CHARACTER_IDS, MILK_FAMILY_CHARACTER_IDS, AI_GIRL_CHARACTER_IDS, normalizeProvider, type CatSkinId, type CharacterId, type HookConnectionInfo, type HookInstallResult, type AppVersionInfo, type UpdateCheckResult, type UpdateProgressEvent } from "../types/agent";
+import { MODEL_STYLE_IDS, type ModelStyleId, DOCK_MODES, type DockMode, MASCOT_CHARACTER_IDS, AI_GIRL_CHARACTER_IDS, normalizeProvider, type CatSkinId, type CharacterId, type HookConnectionInfo, type HookInstallResult, type AppVersionInfo, type UpdateCheckResult, type UpdateProgressEvent } from "../types/agent";
 import { translations, type Language } from "../i18n";
 import { resolveOfficialAttribution } from "../attribution";
 import { DAILY_BUDGET_OPTIONS, getAgentKey, getSlotAppearance, LAYOUT_ROW_MODES, MAX_CATS_OPTIONS, MAX_DESK_CATS, mergeKnownAgents, removeSlotAppearance, setSlotAppearance, type KnownAgentRegistry, type LayoutRows, type MaxCats } from "../preferences";
@@ -57,13 +57,11 @@ export function SettingsPanel(props: Props) {
   const tabs = ["cast", "layout", "ais", "prefs"] as const;
   const activeGroup = isCustomCharacterId(props.character) ? "custom"
     : MASCOT_CHARACTER_IDS.some((id) => id === props.character) ? "mascots"
-    : MILK_FAMILY_CHARACTER_IDS.some((id) => id === props.character) ? "milkFamily"
     : "girls";
   const [group, setGroup] = useState(activeGroup);
   useEffect(() => setGroup(activeGroup), [activeGroup, props.character]);
   const groups = [
     ["mascots", t.characterGroups.mascots, MASCOT_CHARACTER_IDS],
-    ["milkFamily", t.characterGroups.milkFamily, MILK_FAMILY_CHARACTER_IDS],
     ["girls", t.characterGroups.girls, AI_GIRL_CHARACTER_IDS],
   ] as const;
   const [newAgent, setNewAgent] = useState("");
@@ -185,7 +183,7 @@ export function SettingsPanel(props: Props) {
       </div>
       <div className="cast-card character-picker-card">
         <span className="cast-card-title">{zh ? "角色形象" : "Character"}</span>
-        <div className="character-tabs" role="group" aria-label={t.cast}>{groups.map(([id, , ids]) => <button key={id} aria-pressed={group === id} aria-controls="character-choices" onClick={() => setGroup(id)}>{id === "mascots" ? (zh ? "萌宠" : "Mascots") : id === "milkFamily" ? (zh ? "奶龙家族" : "Milk Fam") : (zh ? "AI 娘" : "AI Girls")} ({ids.length})</button>)}<button aria-pressed={group === "custom"} aria-controls="character-choices" onClick={() => setGroup("custom")}>{zh ? "自定义" : "Custom"} ({customCharacters.length})</button></div>
+        <div className="character-tabs" role="group" aria-label={t.cast}>{groups.map(([id, label, ids]) => <button key={id} aria-pressed={group === id} aria-controls="character-choices" onClick={() => setGroup(id)}>{label} ({ids.length})</button>)}<button aria-pressed={group === "custom"} aria-controls="character-choices" onClick={() => setGroup("custom")}>{zh ? "自定义" : "Custom"} ({customCharacters.length})</button></div>
         <div id="character-choices" className="character-pills">{group === "custom" ? customCharacters.map((entry) => <span className="custom-character-pill" key={entry.id}><button aria-pressed={props.character === entry.id} onClick={() => props.onCharacter(entry.id)}><img src={entry.idleImage} alt="" />{entry.name}</button><button type="button" aria-label={`${zh ? "导出" : "Export"} ${entry.name}`} onClick={() => void exportCharacter(entry)}>↓</button><button aria-label={`${zh ? "删除" : "Delete"} ${entry.name}`} onClick={() => removeCharacter(entry.id)}>×</button></span>) : (groups.find(([id]) => id === group)?.[2] ?? MASCOT_CHARACTER_IDS).map((id) => <button key={id} aria-pressed={props.character === id} title={t.characterHints[id]} onClick={() => props.onCharacter(id)}>{t.characters[id]}</button>)}</div>
         {group === "custom" && <details className="custom-import"><summary>+ {zh ? "导入 PNG 角色" : "Import PNG character"}</summary><form onSubmit={(event) => void importCharacter(event)}>
           <label>{zh ? "角色名称" : "Character name"}<input aria-label={zh ? "角色名称" : "Character name"} required maxLength={40} placeholder={zh ? "我家橘猫 / 卡皮巴拉" : "My orange cat / Capybara"} value={characterName} onChange={(event) => setCharacterName(event.target.value)} /></label>
@@ -293,6 +291,7 @@ export function SettingsPanel(props: Props) {
           </div><p>{t.hookHelp}</p><details><summary>{t.viewCommands}</summary><pre>{[props.hookInfo.claudeHookSnippet, props.hookInfo.codexNotifySnippet?.trim() ? props.hookInfo.codexNotifySnippet : undefined, props.hookInfo.powershellTestCommand, props.hookInfo.curlTestCommand].filter(Boolean).join("\n\n")}</pre></details>
         </> : <p>{props.hookInfo ? t.serverUnavailable : t.openDesktop}</p>}
       </details>
+      <p className="trademark-disclaimer">{t.trademarkDisclaimer}</p>
     </section>}
     </div>
     <footer className="settings-footer">

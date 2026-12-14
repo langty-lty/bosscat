@@ -5,7 +5,7 @@ import { SettingsPanel } from "./SettingsPanel";
 import { createCat } from "../demo/scenarios";
 import { getInitialKnownAgents, getSlotAppearance, mergeKnownAgents, setAgentHidden, setSlotAppearance, type KnownAgentRegistry } from "../preferences";
 import { liveCats } from "../hooks/liveCats";
-import { CHARACTER_IDS, MASCOT_CHARACTER_IDS, MILK_FAMILY_CHARACTER_IDS, AI_GIRL_CHARACTER_IDS, MODEL_STYLE_IDS, DOCK_MODES, type CharacterId } from "../types/agent";
+import { CHARACTER_IDS, MASCOT_CHARACTER_IDS, AI_GIRL_CHARACTER_IDS, MODEL_STYLE_IDS, DOCK_MODES, type CharacterId } from "../types/agent";
 import { translations } from "../i18n";
 import * as custom from "../cat/customCharacters";
 import { computeAttributionSeal } from "../attribution";
@@ -55,20 +55,31 @@ function panel(overrides: Partial<Parameters<typeof SettingsPanel>[0]> = {}, tab
 }
 
 describe("compact settings pages", () => {
-  it.each(MILK_FAMILY_CHARACTER_IDS.flatMap((character) => (["zh-CN", "en"] as const).map((language) => ({ character, language }))))("selects $character from the Milk Family tab in $language", ({ character, language }) => {
+  it.each(["zh-CN", "en"] as const)("shows the localized disclaimer at the bottom of Prefs in %s", (language) => {
+    const { tree, render } = panel({ language }, "prefs");
+    const note = byClass(tree, "trademark-disclaimer");
+    expect(note.type).toBe("p");
+    expect(note.props.children).toBe(translations[language].trademarkDisclaimer);
+    expect(find(tree, (node) => node.type === "section").props.children.at(-1)).toBe(note);
+    for (const tab of ["cast", "layout", "ais"]) {
+      find(render(), (node) => node.props?.id === `settings-tab-${tab}`).props.onClick();
+      expect(byClass(render(), "trademark-disclaimer")).toBeUndefined();
+    }
+  });
+  it.each(AI_GIRL_CHARACTER_IDS.flatMap((character) => (["zh-CN", "en"] as const).map((language) => ({ character, language }))))("selects $character from the the chibi collection tab in $language", ({ character, language }) => {
     const { props, tree, render } = panel({ character, language });
     const tabs = byClass(tree, "character-tabs");
     const buttons = nodes(tabs).filter((node) => node.type === "button");
     expect(buttons.map((button) => button.props.children.flat().join(""))).toEqual(language === "zh-CN"
-      ? ["萌宠 (5)", "奶龙家族 (8)", "AI 娘 (9)", "自定义 (0)"]
-      : ["Mascots (5)", "Milk Fam (8)", "AI Girls (9)", "Custom (0)"]);
-    expect(buttons.map((button) => button.props["aria-pressed"])).toEqual([false, true, false, false]);
+      ? ["萌宠 / 梗 (4)", "萌娘图鉴 (9)", "自定义 (0)"]
+      : ["Mascots & memes (4)", "Chibi Collection (9)", "Custom (0)"]);
+    expect(buttons.map((button) => button.props["aria-pressed"])).toEqual([false, true, false]);
     buttons[0].props.onClick();
-    expect(byClass(render(), "character-pills").props.children).toHaveLength(5);
+    expect(byClass(render(), "character-pills").props.children).toHaveLength(4);
     buttons[1].props.onClick();
     const cast = render();
     const choices = byClass(cast, "character-pills").props.children;
-    expect(choices.map((button: any) => button.key)).toEqual([...MILK_FAMILY_CHARACTER_IDS]);
+    expect(choices.map((button: any) => button.key)).toEqual([...AI_GIRL_CHARACTER_IDS]);
     const choice = choices.find((button: any) => button.key === character);
     expect(choice.props.title).toBe(translations[language].characterHints[character]);
     choice.props.onClick();
@@ -76,14 +87,14 @@ describe("compact settings pages", () => {
     for (const name of ["palette-dots", "palette-dot", "agent-palettes"]) expect(byClass(cast, name)).toBeUndefined();
     expect(props.onSkin).not.toHaveBeenCalled();
   });
-  it.each(["zh-CN", "en"] as const)("offers Milk Family for recognized AIs and numbered slots in %s", (language) => {
+  it.each(["zh-CN", "en"] as const)("offers the chibi collection for recognized AIs and numbered slots in %s", (language) => {
     const known = setSlotAppearance(recognized, recognized.dsh, 2, { character: "whale", skin: "sakura" });
     const { props, tree } = panel({ language, knownAgents: known }, "ais");
     for (const name of ["DSH", "DSH 2"]) {
       const select = byLabel(tree, name);
-      const family = nodes(select).find((node) => node.type === "optgroup" && node.props.label === translations[language].characterGroups.milkFamily);
-      expect(family.props.children.map((option: any) => option.props.value)).toEqual([...MILK_FAMILY_CHARACTER_IDS]);
-      for (const character of MILK_FAMILY_CHARACTER_IDS) {
+      const girls = nodes(select).find((node) => node.type === "optgroup" && node.props.label === translations[language].characterGroups.girls);
+      expect(girls.props.children.map((option: any) => option.props.value)).toEqual([...AI_GIRL_CHARACTER_IDS]);
+      for (const character of AI_GIRL_CHARACTER_IDS) {
         select.props.onChange({ target: { value: character } });
         const updated = vi.mocked(props.onKnownAgents).mock.lastCall![0];
         expect(getSlotAppearance(updated, "dsh", name === "DSH" ? 1 : 2).character).toBe(character);
@@ -197,7 +208,7 @@ describe("compact settings pages", () => {
     add(2);
     expect(byLabel(render(), "DSH 2").props.value).toBe("whale");
     const options = nodes(byLabel(render(), "DSH 2")).filter((node) => node.type === "option").map((node) => node.props.value);
-    expect(options).toEqual([...MASCOT_CHARACTER_IDS, ...MILK_FAMILY_CHARACTER_IDS, ...AI_GIRL_CHARACTER_IDS, entry.id]);
+    expect(options).toEqual([...MASCOT_CHARACTER_IDS, ...AI_GIRL_CHARACTER_IDS, entry.id]);
     byLabel(render(), "DSH 2").props.onChange({ target: { value: entry.id } });
     expect(props.knownAgents.dsh.slots?.["2"]).toEqual({ character: entry.id });
     expect(props.knownAgents.dsh.character).toBe("whale"); expect(props.knownAgents.dsh.skin).toBeUndefined();
@@ -234,7 +245,7 @@ describe("compact settings pages", () => {
   it("switches Codex 1 and Codex 2 on the cast page and edits each selected appearance", () => {
     let known = mergeKnownAgents({}, [{ key: "codex", name: "Codex" }]);
     const sessions = ["a", "b"].map((id) => createCat(id, "codex").session);
-    const { props, render } = panel({ knownAgents: known, onlineAgentKeys: ["codex"], cats: liveCats(sessions), activeId: "a", character: "milk-dragon" });
+    const { props, render } = panel({ knownAgents: known, onlineAgentKeys: ["codex"], cats: liveCats(sessions), activeId: "a", character: "gpt-girl" });
     const refresh = () => {
       props.knownAgents = known; props.cats = liveCats(sessions, undefined, "en", "overtime-cat", known);
       const cat = props.cats.find((cat) => cat.session.id === props.activeId)!;
@@ -244,6 +255,7 @@ describe("compact settings pages", () => {
     vi.mocked(props.onCharacter).mockImplementation((character: CharacterId) => { known = setSlotAppearance(known, known.codex, props.activeId === "a" ? 1 : 2, { character }); refresh(); });
     const select = (id: string) => nodes(byClass(render(), "target-switcher")).find((node) => node.type === "button" && node.props.title === `Codex ${id === "a" ? 1 : 2}`)!.props.onClick();
     select("a");
+    nodes(byClass(render(), "character-tabs")).find((node) => node.key === "mascots")!.props.onClick();
     byClass(render(), "character-pills").props.children.find((node: any) => node.key === "lobster").props.onClick();
     select("b");
     byClass(render(), "character-pills").props.children.find((node: any) => node.key === "doubao").props.onClick();
@@ -371,14 +383,14 @@ describe("compact settings pages", () => {
     lobster.props.onClick(); expect(props.onCharacter).toHaveBeenCalledWith("lobster");
     expect(props.onSkin).not.toHaveBeenCalled();
   });
-  it("edits recognized characters, groups all 22 options, and only forgets offline AIs", () => {
+  it("edits recognized characters, groups all 13 options, and only forgets offline AIs", () => {
     const { props, tree } = panel({}, "ais");
     const rows = byClass(tree, "provider-cast").props.children;
     expect(rows.map((row: any) => row.key)).toEqual(["dsh", "workbuddy"]);
     expect(byLabel(rows[0], "Forget DSH")).toBeUndefined();
     const select = byLabel(tree, "DSH");
     const groups = select.props.children.flat().filter(Boolean);
-    expect(groups).toHaveLength(3);
+    expect(groups).toHaveLength(2);
     expect(groups.flatMap((group: any) => group.props.children.map((option: any) => option.props.value)).sort()).toEqual([...CHARACTER_IDS].sort());
     select.props.onChange({ target: { value: "lobster" } });
     expect(props.onKnownAgents).toHaveBeenLastCalledWith({ ...recognized, dsh: { ...recognized.dsh, character: "lobster" } });
@@ -742,16 +754,16 @@ describe("model style selector", () => {
     expect(picker.props.className).toBe("cast-card character-picker-card");
     expect(picker.props.children).toContain(byClass(picker, "character-pills"));
     const categories = nodes(byClass(picker, "character-tabs")).filter((node) => node.type === "button");
-    expect(categories.map((button) => button.props["aria-controls"])).toEqual(Array(4).fill("character-choices"));
+    expect(categories.map((button) => button.props["aria-controls"])).toEqual(Array(3).fill("character-choices"));
     categories[1].props.onClick();
     const updated = render();
     const updatedPicker = byClass(updated, "cast-card character-picker-card");
     byClass(updatedPicker, "character-pills").props.children[0].props.onClick();
-    expect(props.onCharacter).toHaveBeenCalledExactlyOnceWith(MILK_FAMILY_CHARACTER_IDS[0]);
+    expect(props.onCharacter).toHaveBeenCalledExactlyOnceWith(AI_GIRL_CHARACTER_IDS[0]);
     expect(props.onSkin).not.toHaveBeenCalled();
     expect(onModelStyle).toHaveBeenCalledTimes(MODEL_STYLE_IDS.length);
     expect(byLabel(updated, translations[language].modelStyle).props.children.at(-1).props["aria-pressed"]).toBe(true);
-    categories[3].props.onClick();
+    categories[2].props.onClick();
     const customPicker = byClass(render(), "cast-card character-picker-card");
     expect(byClass(customPicker, "custom-import")).toBeDefined();
     expect(byClass(customPicker, "skin-pack-import")).toBeDefined();

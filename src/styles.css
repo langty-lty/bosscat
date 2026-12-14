@@ -73,6 +73,7 @@ pre, code { user-select: text; }
 .settings-panel [role="tabpanel"]::-webkit-scrollbar-thumb:hover { background: #93a8d675; }
 .icon-button { border: 0; font-size: 21px; line-height: 1; padding: 4px 7px; background: transparent; }
 .settings-section { padding: 11px 0 0; }
+.trademark-disclaimer { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid #ffffff12; color: #9fafcb; font-size: 11px; line-height: 1.6; overflow-wrap: anywhere; }
 .settings-section h3, .setting-row label { margin: 0 0 9px; color: #aebbd2; font-size: 12px; font-weight: 500; }
 .setting-row label { margin: 0; }
 .setting-row output { font-size: 12px; color: #a9ecff; }
@@ -109,7 +110,7 @@ input[type="range"] { accent-color: #8bdfff; cursor: pointer; }
 .dock-left .settings-panel, .dock-right .settings-panel, .dock-left .boss-report, .dock-right .boss-report { max-height: calc(100dvh - 44px); }
 .dock-left .settings-panel [role="tabpanel"], .dock-right .settings-panel [role="tabpanel"] { max-height: min(560px, calc(100dvh - 136px)); }
 .dock-left .state-label, .dock-right .state-label { overflow: hidden; text-overflow: ellipsis; min-width: 0; flex-shrink: 1; }
-.character-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; padding: 3px; margin: 0; border: 1px solid #ffffff10; border-radius: 10px; background: #070b16; }
+.character-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; padding: 3px; margin: 0; border: 1px solid #ffffff10; border-radius: 10px; background: #070b16; }
 .character-tabs button { min-width: 0; padding: 5px 2px; border-color: transparent; border-radius: 7px; background: transparent; color: #9ab0cf; font-size: 10.5px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .character-tabs button:hover { background: #ffffff08; color: #eef4ff; }
 .character-tabs button[aria-pressed="true"] { background: #243350; border-color: #ffffff22; color: #eef7ff; box-shadow: inset 0 1px 0 #ffffff10, 0 1px 4px #02050e60; }

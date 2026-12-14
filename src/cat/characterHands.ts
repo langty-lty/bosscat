@@ -1,16 +1,15 @@
-import { isCustomCharacterId, isMilkFamilyCharacter, type AgentState, type BuiltInCharacterId, type CharacterId, type ModelStyleId } from "../types/agent";
+import { isCustomCharacterId, type AgentState, type BuiltInCharacterId, type CharacterId, type ModelStyleId } from "../types/agent";
 import { isAnimeGirl } from "./animeGirls";
 import { paletteFilterForSkin, prepareSprite } from "./modelSprites";
 import type { CatSkin } from "./skins";
 
 export const HAND_ARCHETYPES = [
   "frill-white", "poet-cream", "blazer-dark", "maid-blue", "cat-ginger",
-  "cat-cyber", "dough-yellow", "mochi-white", "lobster-claw",
+  "cat-cyber", "mochi-white", "lobster-claw",
 ] as const;
 export type HandArchetype = typeof HAND_ARCHETYPES[number];
 
 export function handArchetypeForCharacter(character: BuiltInCharacterId): HandArchetype {
-  if (isMilkFamilyCharacter(character)) return "dough-yellow";
   switch (character) {
     case "gpt-girl": case "qwen-girl": return "frill-white";
     case "claude-girl": case "ernie-girl": case "gemini-girl": return "poet-cream";
@@ -20,7 +19,6 @@ export function handArchetypeForCharacter(character: BuiltInCharacterId): HandAr
     case "cyber-cat": return "cat-cyber";
     case "doubao": return "mochi-white";
     case "lobster": return "lobster-claw";
-    case "milk-dragon": return "dough-yellow";
   }
 }
 
@@ -62,10 +60,8 @@ export function clearHandSpriteCache(): void {
 }
 
 type Side = -1 | 1;
-export const NO_KEYBOARD_HAND_IDS = ["sigma-nai", "xiao-nai-wa", "nai-dan", "nai-dou", "nai-cha", "nai-wa", "nai-mao", "nai-gou"] as const;
-
 export function visibleHandSides(character: CharacterId, style: ModelStyleId): readonly Side[] {
-  if (isCustomCharacterId(character) || (NO_KEYBOARD_HAND_IDS as readonly string[]).includes(character)) return [];
+  if (isCustomCharacterId(character)) return [];
   return character === "overtime-cat" && style === "gacha-chibi" ? [-1] : [-1, 1];
 }
 
@@ -97,9 +93,6 @@ export function characterHandRig(character: CharacterId, _style: ModelStyleId = 
     case "lobster":
       return { ...defaultRig, halfSpan: 35, baseAngle: 0.34, width: 31, height: 31, anchorX: 0.5,
         snapScale: 1.3, homeY: 194.4, mouseAngle: -0.22, mouseOffsetX: -0.6, mouseOffsetY: 2.8 };
-    case "milk-dragon":
-      return { ...defaultRig, halfSpan: 33, baseAngle: 0.24, width: 25, height: 25, anchorX: 0.5,
-        mouseAngle: -0.32, mouseOffsetX: -0.8, mouseOffsetY: 2.2 };
     case "doubao":
       return { ...defaultRig, halfSpan: 33, baseAngle: 0.22, width: 24, height: 24, anchorX: 0.5,
         mouseAngle: -0.34, mouseOffsetX: -0.8, mouseOffsetY: 2.2 };

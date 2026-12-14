@@ -70,15 +70,15 @@ describe("live crew", () => {
   it("uses provider defaults, stable identities, and per-session overrides", () => {
     const sessions = ["d", "b", "a", "c"].map((id) => createCat(id).session);
     const cats = liveCats(sessions, undefined, "en", "overtime-cat");
-    expect(cats.every((cat) => cat.character === "milk-dragon")).toBe(true);
+    expect(cats.every((cat) => cat.character === "gpt-girl")).toBe(true);
     expect(liveCats([...sessions].reverse(), undefined, "en", "overtime-cat").reverse()).toEqual(cats);
     const overrides = Object.fromEntries(cats.map((cat) => [cat.session.id, cat.character]));
     overrides.a = "whale";
-    const changed = liveCats(sessions, undefined, "en", "milk-dragon", registry, overrides);
+    const changed = liveCats(sessions, undefined, "en", "gpt-girl", registry, overrides);
     expect(changed.find((cat) => cat.session.id === "a")?.character).toBe("whale");
     expect(changed.filter((cat) => cat.session.id !== "a")).toEqual(cats.filter((cat) => cat.session.id !== "a"));
     expect(liveCats([], undefined, "en", "whale")[0].character).toBe("whale");
-    expect(liveCats([], undefined, "en", "whale", registry, { "bosscat-idle": "milk-dragon" })[0].character).toBe("milk-dragon");
+    expect(liveCats([], undefined, "en", "whale", registry, { "bosscat-idle": "gpt-girl" })[0].character).toBe("gpt-girl");
   });
   it.each(PROVIDERS)("automatically casts %s and respects provider preferences", (provider) => {
     const session = createCat("real", provider, "coding").session;

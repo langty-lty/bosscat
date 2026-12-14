@@ -16,7 +16,7 @@
 <p align="center"><b>KuroCat types when you type. BossCat types when your AI agents type.</b></p>
 
 <p align="center">
-  BossCat is a transparent, always-on-top local desktop companion for Codex, Claude Code, Gemini, Cursor, T3, and your own tools.<br />
+  BossCat is a transparent, always-on-top desktop companion for local compatibility monitoring and status visualization of Codex, Claude Code, Gemini, Cursor, T3, and your own tools.<br />
   No account. No model keys. No cloud dashboard. No uploads. Just cats that make invisible agent work feel alive.
 </p>
 
@@ -82,7 +82,7 @@ Windows SmartScreen: **More info → Run anyway**.
 
 | Your desk, upgraded | What you get |
 | --- | --- |
-| **A crew for every agent** | Zero-config activity for Claude Code, Codex, Cursor, Gemini, T3, Windsurf, and more; some tools use log-based estimates. Up to **8 desks**, **22 built-in characters (5 Mascots + 8 Milk Dragon Family + 9 AI Girls)** with **4 Character Modeling Styles**, and custom PNG skin packs. |
+| **A crew for every agent** | Zero-config local activity monitoring for Claude Code, Codex, Cursor, Gemini, T3, Windsurf, and more; some tools use log-based estimates. Up to **8 desks**, **13 built-in original characters (4 mascots + 9 original chibi girls)** with **4 Character Modeling Styles**, and custom PNG skin packs. |
 | **Catch approvals; keep code in reach** | Approval flags and optional system notifications; click an approval bubble to focus its window. **60 Hz** smart passthrough on Windows/macOS, **18% opacity** Hover Fade-Through, and a global hide shortcut. |
 | **A daily coffee receipt** | Export a **1200 × 630** English or Chinese report PNG. Explore **today / 7 days / 30 days** of local tokens, cache hit rates, and estimated costs. |
 | **100% local privacy** | Local metadata and loopback events; no retained conversation text, API keys, accounts, telemetry, or uploads. |
@@ -93,9 +93,9 @@ You're the boss now. Your tiny desk crew thinks, types, runs tools, waves for ap
 
 ![BossCat character crew at their desks](docs/assets/characters-showcase.png)
 
-Open **Settings → Cast** for three built-in categories: **Mascots & memes (5)** — Overtime Cat, Claude Lobster, Milk Dragon, Soy Milk and Cyber Cat; **Milk Family (8)** — Nai Wa, Nai Dan, Nai Dou, Lil Nai Frog, Nai Cat, Nai Pup, Milk Tea and Sigma Nai; **AI girl collection (9)** — Whale Maid (DeepSeek), GPT Girl, Claude Girl, Gemini Girl, Grok Girl, GLM Girl, Qwen Girl, Kimi Girl and ERNIE Girl. All 22 support seven animated states, four modeling styles in the original artwork colors, crisp scaling and the Boss Report Card. Codex defaults to Milk Dragon, Claude to Lobster, DSH/T3 to Whale Maid, Gemini to Gemini Girl, and Cursor/WorkBuddy to Overtime Cat. **Settings → AIs → Recognized AIs** lists locally discovered and previously seen tools, with online indicators, grouped character choices, hiding/restoring tools, offline forgetting, and an **Add AI** field. Each AI remembers its character across sessions on this computer; unknown tools receive stable defaults.
+Open **Settings → Cast** for two built-in categories: **Mascots & Memes (4)** — Overtime Cat, Coding Lobster, Soy Milk and Cyber Cat; **Chibi Collection (9)** — Whale Maid, Silver Dragon, Scholar Girl, Starcat Girl, Gothic Girl, Ink Wolf, Cloud Hanfu, Moonlight Girl and Bamboo Ink. All 13 original characters support seven animated states, four modeling styles in the original artwork colors, crisp scaling and the Boss Report Card. For local compatibility monitoring, Codex defaults to Silver Dragon, Claude Code to Coding Lobster, DSH/DeepSeek to Whale Maid, Gemini to Starcat Girl, and Cursor/WorkBuddy to Overtime Cat. **Settings → AIs → Recognized AIs** lists locally discovered and previously seen tools, with online indicators, grouped character choices, hiding/restoring tools, offline forgetting, and an **Add AI** field. Each AI remembers its character across sessions on this computer; unknown tools receive stable defaults.
 
-**4 Character Modeling Styles.** All **22 built-in characters (5 Mascots + 8 Milk Dragon Family + 9 AI Girls)** come in four built-in styles, with **576 × 544 Retina front-facing character portraits seated behind BossCat’s live interactive vector workstation**:
+**4 Character Modeling Styles.** All **13 built-in original characters (4 mascots + 9 original chibi girls)** come in four built-in styles, for **52 Retina portraits (13 × 4)** at **576 × 544**, seated front-facing behind BossCat’s live interactive vector workstation:
 
 | Modeling style | Look and feel |
 | --- | --- |
@@ -128,7 +128,7 @@ Your own orange cat deserves a desk too. **Settings → Cast → Custom → Impo
 
 ![BossCat magnetic edge docking](docs/assets/docking-modes.png)
 
-Drag near any monitor work-area edge to snap, or choose **Settings → Layout → Dock → Free / Bottom / Top / Left / Right**. All 22 built-in characters keep their seven live states: full desks at the taskbar, paws draped from the top, or sideways peeking heads with upright clickable approval alerts. Side crews use one vertical column in Single row mode or two in Multi-row mode; Settings and Report always open inward. Docking is remembered locally, and **Free** detaches the window from the edge.
+Drag near any monitor work-area edge to snap, or choose **Settings → Layout → Dock → Free / Bottom / Top / Left / Right**. All 13 built-in original characters keep their seven live states: full desks at the taskbar, paws draped from the top, or sideways peeking heads with upright clickable approval alerts. Side crews use one vertical column in Single row mode or two in Multi-row mode; Settings and Report always open inward. Docking is remembered locally, and **Free** detaches the window from the edge.
 
 ## Your daily coffee receipt
 
@@ -146,12 +146,12 @@ Only today's aggregate snapshot persists in app-local `daily-stats.json`. Startu
 
 ## What's new
 
-### v0.9.14 — 88 Retina portraits, Metal GPU 60 FPS mesh & 3D angled desk
+### v0.9.14 — 52 Retina portraits, Metal GPU 60 FPS mesh & 3D angled desk
 
 - **Metal GPU-accelerated 60 FPS pipeline & quieter manners.** Pre-filtered 2× Retina sprite mipmaps, tight per-triangle sub-rect sampling, cached static-idle portraits, smart **60 FPS active / 25 FPS calm-idle** pacing, and stationary-cursor wakeup elision cut `WebKit.GPU` rendering cost by **98%**; user-cancelled Codex turns settle quietly to `idle` instead of triggering error alarms.
 
-- **22 characters × 4 modeling styles, all 88 portraits in their original colors.** The 5 mascots (Overtime Cat, Claude Lobster, Milk Dragon, Soy Milk / 豆奶, and Cyber Cat), 8 Milk Dragon Family members, and 9 AI Girls each come in Gacha Chibi (原画立绘), Cel Sticker (赛璐璐贴纸), 3D Figurine (3D 手办), and HD Pixel (高精像素). Settings now separates Modeling Style and Character into two cards. Cast, Recognized AIs, and the Boss Report Card drop the tint swatches so the artwork keeps its original hues.
-- **A 58-triangle Live2D-style arm rig and 36 style-matched hand, paw, and pincer sprites.** Upper arms and sleeves stay joined as the arms alternate across all 88 portraits. The desk plane clips foreground hands while chibi faces keep their shape. Claude Lobster snaps its pincers. Milk Family members tap with their own paws or summon cyan rings over the keys and mouse as they type telekinetically. The crew trades sharp roasts in English and Chinese.
+- **13 original characters × 4 modeling styles, all 52 portraits in their original colors.** The 4 mascots (Overtime Cat, Coding Lobster, Soy Milk / 豆奶, and Cyber Cat) and 9 original chibi girls each come in Gacha Chibi (原画立绘), Cel Sticker (赛璐璐贴纸), 3D Figurine (3D 手办), and HD Pixel (高精像素). Settings now separates Modeling Style and Character into two cards. Cast, Recognized AIs, and the Boss Report Card drop the tint swatches so the artwork keeps its original hues.
+- **A 58-triangle Live2D-style arm rig and 32 painted hand, paw, and claw sprites (8 archetypes × 4 styles).** Upper arms and sleeves stay joined as the arms alternate across all 52 portraits. The desk plane clips foreground hands while chibi faces keep their shape. Coding Lobster snaps its pincers. The crew trades sharp roasts in English and Chinese.
 - **A fully visible, centered 65% mechanical keyboard.** The 3D laptop with its AI emblem sits at the front-right corner, angled back and left toward the character. Pick from 4 Desk Peripheral Themes — Cyber Neon, Mac Silver & Black, Retro Cream HHKB, and Sakura Desk.
 
 ### v0.8.0 — A desk that sounds, focuses and reports better
@@ -322,6 +322,12 @@ Bring a portrait, desk theme, adapter, or better cat joke. Start with [CONTRIBUT
 BossCat is licensed under [GNU GPL-3.0](LICENSE) (`GPL-3.0-only`), with original author attribution and trademark terms in [NOTICE](NOTICE). Redistributed derivatives must stay open-source under GPL-3.0 and preserve visible original author attribution: **langty-lty · QQ: 673102075**. Commercial distribution is allowed when it complies with the GPL; modified releases must be clearly identified.
 
 Enjoying your cyber cats? Give [BossCat a ⭐ Star on GitHub](https://github.com/langty-lty/bosscat), or click **Star on GitHub** in Settings. It helps more cat bosses find the crew.
+
+## Trademark & Compatibility Disclaimer / 商标与免责声明
+
+BossCat performs local compatibility monitoring and status visualization only. All third-party AI tool, editor, and product names mentioned (such as Codex, Claude Code, Gemini, Cursor, Windsurf, ChatGPT, and DeepSeek) and their trademarks belong to their respective owners. These names are used solely to identify local compatibility monitoring. BossCat is an independent open-source project with no official affiliation, sponsorship, or endorsement from any third-party AI vendor. All built-in characters are original designs.
+
+BossCat 仅进行本地兼容性监测与状态可视化。文中提及的所有第三方 AI 工具、编辑器及产品名称（如 Codex、Claude Code、Gemini、Cursor、Windsurf、ChatGPT、DeepSeek 等）及其商标均归各自权利人所有；这些名称仅用于说明本地兼容性监测对象。BossCat 是独立开源项目，与任何第三方 AI 厂商均无官方关联、赞助或背书关系。所有内置角色均为原创设计。
 
 ## Contact
 

@@ -6,6 +6,18 @@ import { detectLanguage, getInitialLanguage, localizeDetail, persistLanguage, tr
 afterEach(() => vi.unstubAllGlobals());
 
 describe("app language", () => {
+  it.each(["zh-CN", "en"] as const)("uses original character names and local compatibility wording in %s", (language) => {
+    const t = translations[language];
+    expect(Object.values(t.characters)).toEqual(language === "zh-CN"
+      ? ["加班猫", "小龙虾", "豆奶", "赛博猫", "鲸鱼娘", "银龙娘", "学者娘", "星猫娘", "哥特娘", "墨狼娘", "青云娘", "月光娘", "竹墨娘"]
+      : ["Overtime Cat", "Coding Lobster", "Soy Milk", "Cyber Cat", "Whale Maid", "Silver Dragon", "Scholar Girl", "Starcat Girl", "Gothic Girl", "Ink Wolf", "Cloud Hanfu", "Moonlight Girl", "Bamboo Ink"]);
+    expect(t.characterGroups).toEqual(language === "zh-CN" ? { mascots: "萌宠 / 梗", girls: "萌娘图鉴" } : { mascots: "Mascots & memes", girls: "Chibi Collection" });
+    expect(t.characterHints.doubao).toContain(language === "zh-CN" ? "白色豆奶" : "white soy-milk");
+    expect(t.characterHints.doubao).toContain(language === "zh-CN" ? "嫩芽与吸管" : "sprout, a straw");
+    expect(t.trademarkDisclaimer).toBe(language === "zh-CN"
+      ? "免责声明：BossCat 仅做本地兼容性监测与状态可视化。界面提及的第三方 AI 工具名称（如 Codex、Claude Code、Gemini、Cursor 等）及其商标均归各自权利人所有，与本项目无任何官方关联。全部内置角色均为原创形象。"
+      : "Disclaimer: BossCat performs local compatibility monitoring only. Third-party AI tool names mentioned (such as Codex, Claude Code, Gemini, Cursor) are trademarks of their respective owners with no official affiliation or endorsement. All built-in characters are original.");
+  });
   it.each(["en", "zh-CN"] as const)("labels GitHub support and its successful opening in %s", (language) => {
     const t = translations[language];
     expect(t.starOnGithub).toBe(language === "zh-CN" ? "觉得好用？去 GitHub 点个 Star" : "Enjoying BossCat? Star on GitHub");
@@ -53,7 +65,7 @@ describe("app language", () => {
       expect(Object.keys(text.accessories)).toEqual(PROVIDERS);
       expect(Object.keys(text.characters)).toEqual(CHARACTER_IDS);
       expect(Object.keys(text.characterHints)).toEqual(CHARACTER_IDS);
-      expect(Object.keys(text.characterGroups)).toEqual(["mascots", "milkFamily", "girls"]);
+      expect(Object.keys(text.characterGroups)).toEqual(["mascots", "girls"]);
       for (const id of CHARACTER_IDS) expect(Object.keys(text.palettes[id])).toEqual(SKIN_IDS);
     }
     expect(translations["zh-CN"].waiting).toBe("老板，等你拍板！");

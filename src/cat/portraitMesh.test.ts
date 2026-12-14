@@ -99,14 +99,8 @@ it("clamps both sleeves below the desk at maximum jump and mirrors celebration w
   }
 });
 
-const roundBodies = ["nai-cha", "nai-dan", "nai-dou", "nai-wa"] as const;
-
 it.each(CHARACTER_IDS)("preserves the full rigid rectangle for %s in every state", character => {
-  const chin = character === "xiao-nai-wa" ? 0.45 : character === "sigma-nai" ? 0.57
-    : roundBodies.some(id => character === id) ? 0.76
-    : character === "nai-mao" || character === "nai-gou" ? 0.74
-    : character === "milk-dragon" ? 0.75
-    : ["cyber-cat", "lobster", "doubao"].includes(character) ? 0.72 : 0.67;
+  const chin = ["cyber-cat", "lobster", "doubao"].includes(character) ? 0.72 : 0.67;
   expect(portraitMeshProfile(character).vStops[1]).toBe(chin);
   for (const state of AGENT_STATES) for (const time of [0.12, 0.76, 2.4]) {
     const rig = computePortraitRig(state, time, 1, -13, false, character);
@@ -121,16 +115,7 @@ it.each(CHARACTER_IDS)("preserves the full rigid rectangle for %s in every state
   }
 });
 
-it.each(roundBodies)("excludes all arm motion from the one-piece %s portrait", character => {
-  const rig = { ...computePortraitRig("coding", Math.PI / 38, 1, 0, false), headTilt: 0 };
-  const rows = buildPortraitMesh(190, 179, rig, character);
-  for (const row of rows.slice(2)) for (const point of row) expect(point.y).toBe(row[0].y);
-  const { leftArm, rightArm } = computePortraitRig("idle", 0, 0, 0, false);
-  expect(rows).toEqual(buildPortraitMesh(190, 179, { ...rig, leftArm, rightArm }, character));
-  expect(rows[5].every(point => point.y === 0)).toBe(true);
-});
-
-it.each(CHARACTER_IDS.filter(id => !roundBodies.some(round => round === id)))("keeps %s sleeves in phase with alternating hands", character => {
+it.each(CHARACTER_IDS)("keeps %s sleeves in phase with alternating hands", character => {
   for (const t of [Math.PI / 38, 3 * Math.PI / 38]) {
     const rig = computePortraitRig("coding", t, 1, 0, false, character);
     const rows = buildPortraitMesh(190, 179, rig, character);
@@ -150,18 +135,6 @@ it("keeps the reading cadence independent of keystrokes at both arm peaks", () =
     expect(rig.headDy).toBeCloseTo((Math.sin(t * 4.4) + 1) * (0.6 + level * 0.4), 10);
     expect(Math.abs(rig.leftArm.dy)).toBeGreaterThan(4.4);
     expect(Math.abs(rig.rightArm.dy)).toBeGreaterThan(4.4);
-  }
-});
-
-it.each(["nai-dan", "nai-dou", "nai-cha", "nai-wa"] as const)("rocks %s on alternating beats with a planted waist", character => {
-  for (const sign of [1, -1]) {
-    const t = (sign === 1 ? 1 : 3) * Math.PI / 38;
-    const rig = computePortraitRig("coding", t, 1, 0, false, character);
-    expect(rig).toMatchObject({ headDx: sign * 3.4, headDy: -4.4, headTilt: sign * 0.032 });
-    const tool = computePortraitRig("tool", t, 1, 0, false, character);
-    expect(tool.headDy).toBeCloseTo(-2);
-    expect(tool.headDx).toBeCloseTo(2.4 + Math.sin(t * 9.5) * 2.2);
-    for (const pose of [rig, tool]) expect(buildPortraitMesh(190, 179, pose, character)[5].every(pt => pt.y === 0)).toBe(true);
   }
 });
 

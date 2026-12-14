@@ -29,15 +29,10 @@ function arm(dx: number, dy: number, shoulderDy: number, strike = 0, travelX = 0
   return { dx, dy, shoulderDy, strike, travelX };
 }
 
-export function isBouncyArmlessCharacter(character: CharacterId): boolean {
-  return character === "nai-dan" || character === "nai-dou" || character === "nai-cha" || character === "nai-wa";
-}
-
 // Half-width from the portrait center to the painted arm at the desk edge.
 const PAINTED_SPANS: Partial<Record<BuiltInCharacterId, Record<ModelStyleId, number>>> = {
   "overtime-cat": { "gacha-chibi": 45, "live2d-cel": 48, "figurine-3d": 50, "hd-pixel": 53 },
   "lobster": { "gacha-chibi": 54, "live2d-cel": 55, "figurine-3d": 51, "hd-pixel": 56 },
-  "milk-dragon": { "gacha-chibi": 53, "live2d-cel": 54, "figurine-3d": 49, "hd-pixel": 53 },
   "doubao": { "gacha-chibi": 53, "live2d-cel": 54, "figurine-3d": 53, "hd-pixel": 51 },
   "cyber-cat": { "gacha-chibi": 43, "live2d-cel": 47, "figurine-3d": 43, "hd-pixel": 47 },
   "whale": { "gacha-chibi": 40, "live2d-cel": 42, "figurine-3d": 35, "hd-pixel": 40 },
@@ -71,17 +66,6 @@ export function computePortraitRig(state: AgentState, t: number, intensity: numb
   const tuckR = inwardArmTuck(character, style, 1);
   const p = armStrokePhase(t, lvl);
   const strikeL = Math.sin(p), strikeR = -strikeL;
-  if (isBouncyArmlessCharacter(character) && (state === "coding" || state === "tool")) {
-    const typing = state === "coding";
-    const glide = Math.sin(p * 0.5);
-    const headDx = typing ? strikeL * (2.4 + lvl) : 2.4 + glide * 2.2;
-    const headDy = -Math.abs(strikeL) * (typing ? 2.6 + lvl * 1.8 : 2);
-    return {
-      headDx, headDy, headTilt: typing ? strikeL * 0.032 : 0.02 + glide * 0.022,
-      torsoDx: headDx * (typing ? 0.65 : 0.6), torsoDy: headDy * (typing ? 0.55 : 0.5),
-      leftArm: arm(0, 0, 0), rightArm: arm(0, 0, 0),
-    };
-  }
   switch (state === "idle" && petted ? "done" : state) {
     case "coding": {
       const travelL = keyTravel(t, true), travelR = keyTravel(t, false);
@@ -150,26 +134,15 @@ const MESH_U = [0, 0.14, 0.28, 0.43, 0.57, 0.72, 0.86, 1] as const;
 
 export interface PortraitMeshProfile {
   vStops: readonly [number, number, number, number, number, number];
-  armScale: number;
 }
 
 // The first strip rotates as one piece. Start sleeve motion below each portrait's chin.
 export function portraitMeshProfile(character: CharacterId = "gpt-girl"): PortraitMeshProfile {
   switch (character) {
-    case "xiao-nai-wa":
-      return { vStops: [0, 0.45, 0.51, 0.64, 0.82, 1], armScale: 1 };
-    case "sigma-nai":
-      return { vStops: [0, 0.57, 0.63, 0.76, 0.90, 1], armScale: 1 };
-    case "nai-mao": case "nai-gou":
-      return { vStops: [0, 0.74, 0.79, 0.86, 0.93, 1], armScale: 1 };
-    case "nai-dan": case "nai-dou": case "nai-cha": case "nai-wa":
-      return { vStops: [0, 0.76, 0.82, 0.88, 0.94, 1], armScale: 0 };
-    case "milk-dragon":
-      return { vStops: [0, 0.75, 0.79, 0.86, 0.93, 1], armScale: 1 };
     case "cyber-cat": case "lobster": case "doubao":
-      return { vStops: [0, 0.72, 0.77, 0.84, 0.92, 1], armScale: 1 };
+      return { vStops: [0, 0.72, 0.77, 0.84, 0.92, 1] };
     default:
-      return { vStops: [0, 0.67, 0.73, 0.82, 0.91, 1], armScale: 1 };
+      return { vStops: [0, 0.67, 0.73, 0.82, 0.91, 1] };
   }
 }
 
@@ -198,7 +171,7 @@ export function buildPortraitMesh(drawW: number, drawH: number, rig: PortraitRig
         u, v, x: rig.headDx + x0 * cos - (y0 - pivotY) * sin,
         y: pivotY + rig.headDy + x0 * sin + (y0 - pivotY) * cos,
       };
-      const l = ARM_L_U[c] * profile.armScale, right = ARM_R_U[c] * profile.armScale;
+      const l = ARM_L_U[c], right = ARM_R_U[c];
       const x = x0 + rig.torsoDx * TORSO_W[r] + (l * leftDx + right * rightDx) * SWING_X_V[r];
       const collarTilt = r === 2 ? x0 * sin * 0.45 : 0;
       const y = y0 + collarTilt + rig.torsoDy * TORSO_W[r] + l * lift(leftArm) + right * lift(rightArm);

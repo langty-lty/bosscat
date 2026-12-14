@@ -12,8 +12,6 @@ import { drawLaptopEmblem, drawMechanicalKeyboard, getDeskTheme, type DeskThemeI
 
 export function portraitAnchorY(character: CharacterId): number {
   switch (character) {
-    case "milk-dragon": return 214;
-    case "nai-cha": return 211;
     case "qwen-girl": return 209;
     case "doubao": return 207;
     default: return 204;
@@ -251,7 +249,6 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
   });
   const mouseX = 201 + (state === "tool" ? Math.sin(phase * 0.5) * 1.2 : 0);
   const sides = visibleHandSides(character, modelStyle);
-  const handsFree = !isCustomCharacterId(character) && sides.length === 0;
   const hands = sides.map(side => ({
     side, pose: deskHandPose(side, petted ? "done" : state, t, phase, intensity, bounce, mouseX, bodySwayX, character, modelStyle),
   }));
@@ -267,19 +264,16 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
     ctx.restore();
   }
   // Keep impact light on the keys, beneath the fingers.
-  const impactSpan = handsFree ? 24 : characterHandRig(character, modelStyle).halfSpan;
+  const impactSpan = characterHandRig(character, modelStyle).halfSpan;
   if (typing || state === "tool") for (const side of [-1, 1] as const) {
     if (state === "tool" && side === 1) continue;
     const strike = Math.sin(phase + (side === 1 ? Math.PI : 0));
-    if (strike <= (handsFree ? 0.15 : 0.2)) continue;
+    if (strike <= 0.2) continue;
     const x = 146 + side * impactSpan + keyTravel(t, side === -1);
     ctx.save();
-    ctx.beginPath(); ctx.ellipse(x, handsFree ? 189.5 : 190, 9 + strike * 4, 2 + strike * 1.5, 0, 0, Math.PI * 2);
+    ctx.beginPath(); ctx.ellipse(x, 190, 9 + strike * 4, 2 + strike * 1.5, 0, 0, Math.PI * 2);
     ctx.strokeStyle = `${workstationAccent}88`; ctx.lineWidth = 1; ctx.stroke();
-    if (handsFree) {
-      ellipse(x, 189.5, 2.6, 1.5, "#ffffff");
-      text("✦", x, 185 - strike * 4, workstationAccent, 7);
-    } else ellipse(x + 1, 187 - strike * 2, 1, 1, workstationAccent);
+    ellipse(x + 1, 187 - strike * 2, 1, 1, workstationAccent);
     ctx.restore();
   }
 
@@ -291,15 +285,6 @@ export function drawCat(ctx: CanvasRenderingContext2D, session: AgentSession, sk
   rect(mouseX - 0.8, mouseY - 3.7, 1.6, 3, 0.8, theme.mouse.wheel);
   rect(mouseX - 0.45, mouseY - 3.2, 0.9, 1.7, 0.4, theme.mouse.light);
   for (let i = 0; i < 3; i++) line([[mouseX - 3 + i * 2, mouseY + 4], [mouseX - 1 + i * 2, mouseY + 4]], theme.keyboard.underglow[i], 0.8);
-  if (handsFree && state === "tool") {
-    ctx.save();
-    ctx.strokeStyle = `${workstationAccent}aa`; ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.ellipse(mouseX, mouseY - 0.5, 7.2 + Math.sin(phase) * 0.9, 6.4 + Math.cos(phase) * 0.7, 0, 0, Math.PI * 2);
-    ctx.stroke();
-    text("✦", mouseX + Math.cos(t * 7) * 8, mouseY - 5 + Math.sin(t * 7) * 3, workstationAccent, 7);
-    ctx.restore();
-  }
   drawClippedHands(false);
 
   if (decor) drawDeskOrnaments(ctx, decor, t, accent, true);

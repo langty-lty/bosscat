@@ -5,17 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#090b10">
 <title>BossCat · Your AI crew on your desktop</title>
-<meta name="description" content="Watch your coding agents at work with 22 animated desktop companions for macOS, Windows and Linux. Open source, local and private.">
+<meta name="description" content="Local compatibility monitoring and status visualization with 13 original desktop companions for macOS, Windows and Linux. Independent, open source and private.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://langty-lty.github.io/bosscat/">
 <meta property="og:title" content="BossCat · You sip coffee. Your AI crew smashes the keyboard.">
-<meta property="og:description" content="22 animated desktop companions for your AI coding agents. 你负责喝咖啡，AI 战队负责敲代码。">
+<meta property="og:description" content="13 original desktop companions for local AI tool status visualization. 13 位原创工位搭子，本地兼容性监测与状态可视化。">
 <meta property="og:image" content="https://langty-lty.github.io/bosscat/assets/social-preview.png">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="BossCat · Your AI crew on your desktop">
-<meta name="twitter:description" content="22 animated desktop companions. 4 modeling styles. 100% local.">
+<meta name="twitter:description" content="13 original desktop companions. 52 portraits in 4 modeling styles. Local compatibility monitoring only.">
 <meta name="twitter:image" content="https://langty-lty.github.io/bosscat/assets/social-preview.png">
 <style>
 :root{color-scheme:dark;--ink:#f6f6f8;--muted:#a2aab9;--mint:#8bedd1;--gold:#ffcd8d;--line:#ffffff1b;--panel:linear-gradient(135deg,#ffffff0a,#ffffff03);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif}
@@ -91,6 +91,9 @@ h3{margin:28px 0 12px}
 figcaption{padding:17px 16px 24px}
 footer{padding:38px 0 55px;border-top:1px solid var(--line)}
 footer .star{margin-left:auto}
+.disclaimer{flex-basis:100%}
+.disclaimer h3{font-size:16px;margin:0 0 10px}
+.disclaimer p+p{margin-top:12px}
 @media(max-width:1050px){
 .hero{grid-template-columns:1fr;padding:68px 0;gap:46px;max-width:790px;margin:auto}
 h1{font-size:58px;max-width:17ch}
@@ -142,7 +145,7 @@ figcaption{font-size:17px;padding:12px}
   <div>
     <div class="badge" data-zh="v0.9.14 · 开源 GPL-3.0 · 100% 本地">v0.9.14 · Open Source GPL-3.0 · 100% Local</div>
     <h1><b data-zh="你负责喝咖啡，">You sip coffee.</b> <span data-zh="AI 战队负责敲代码。">Your AI crew smashes the keyboard.</span></h1>
-    <p class="intro" data-zh="让每个编程助手坐上自己的工位。谁在写代码，谁在等你审批，看一眼桌面就知道。">Give each coding agent a desk. See who’s typing, who’s finished, and who needs your approval at a glance.</p>
+    <p class="intro" data-zh="仅做本地兼容性监测与状态可视化，让每个编程助手坐上自己的工位。谁在写代码，谁在等你审批，看一眼桌面就知道。">Local compatibility monitoring and status visualization only. Give each coding agent a desk and see who’s typing, who’s finished, and who needs your approval.</p>
     <div class="downloads">
       <a class="download primary" href="https://github.com/langty-lty/bosscat/releases/latest">↓ macOS<small>Universal .dmg</small></a>
       <a class="download" href="https://github.com/langty-lty/bosscat/releases/latest">↓ Windows<small>.exe</small></a>
@@ -157,7 +160,7 @@ figcaption{font-size:17px;padding:12px}
   <div>
     <div class="frame"><img src="./assets/demo-preview.gif" width="960" height="540" alt="Four BossCat desks coding, requesting approval and celebrating" data-alt="四位搭子敲代码、举旗等审批、庆祝收工"></div>
     <div class="bar">
-      <span data-zh="22 位工位搭子 · 4 套建模画风">22 characters · 4 modeling styles</span>
+      <span data-zh="13 位内置原创搭子 · 4 套建模画风">13 built-in original characters · 4 modeling styles</span>
       <a class="star" href="https://github.com/langty-lty/bosscat" data-zh="★ 在 GitHub 点星">★ Star on GitHub</a>
     </div>
   </div>
@@ -165,6 +168,7 @@ figcaption{font-size:17px;padding:12px}
 <section id="studio">
   <div class="eyebrow" data-zh="01 / 角色试衣间">01 / Character studio</div>
   <h2 data-zh="今天谁陪你加班？">Who’s on your shift?</h2>
+  <p data-zh="萌宠 / 梗（4）与萌娘图鉴（9），共 13 位原创角色、52 张 Retina 立绘（13 × 4 套画风）。">Mascots &amp; Memes (4) and Chibi Collection (9): 13 original characters and 52 Retina portraits (13 × 4 styles).</p>
   <div class="studio">
     <div class="stage"><img id="portrait" width="576" height="544" alt=""></div>
     <div class="controls">
@@ -179,9 +183,9 @@ figcaption{font-size:17px;padding:12px}
   <div class="eyebrow" data-zh="02 / 核心功能">02 / Features</div>
   <h2 data-zh="盯着进度，也留得住专注。">Keep track without losing focus.</h2>
   <div class="features">
-    <article data-icon="22 × 4">
-      <h3 data-zh="22 角色 × 4 画风，Live2D 风格骨骼动效">22 characters, 4 styles, Live2D-style motion</h3>
-      <p data-zh="88 张 Retina 立绘配上 58 个三角形的手臂网格和 36 张手掌、爪子、虾钳贴图。每位搭子都有自己的敲键动作。">A 58-triangle arm rig and 36 hand, paw and pincer sprites bring all 88 Retina portraits to life.</p>
+    <article data-icon="13 × 4">
+      <h3 data-zh="13 位原创角色 × 4 套画风，Live2D 风格骨骼动效">13 original characters, 4 styles, Live2D-style motion</h3>
+      <p data-zh="52 张 Retina 立绘（13 × 4）配上 58 个三角形的手臂网格和 32 张手绘手掌、爪子、虾钳贴图（8 种手部原型 × 4 套画风）。每位搭子都有自己的敲键动作。">A 58-triangle arm rig and 32 painted hand, paw and claw sprites (8 archetypes × 4 styles) bring all 52 Retina portraits (13 × 4) to life.</p>
     </article>
     <article data-icon="⌨ ♪">
       <h3 data-zh="3D 机械键盘桌搭与轴体 ASMR">Mechanical desks in 3D, with switch ASMR</h3>
@@ -209,8 +213,8 @@ figcaption{font-size:17px;padding:12px}
   <div class="eyebrow" data-zh="03 / 实机渲染图集">03 / Gallery</div>
   <h2 data-zh="从第一下敲键，到最后一份战报。">From first keystroke to final report.</h2>
   <figure>
-    <figcaption data-zh="全员到齐 · 22 位工位搭子">Meet all 22 companions</figcaption>
-    <a href="./assets/characters-showcase.png"><img loading="lazy" src="./assets/characters-showcase.png" width="2400" height="1920" alt="Character roster and four modeling styles" data-alt="全角色图鉴与四种画风对比"></a>
+    <figcaption data-zh="全员到齐 · 13 位原创工位搭子">Meet all 13 original companions</figcaption>
+    <a href="./assets/characters-showcase.png"><img loading="lazy" src="./assets/characters-showcase.png" width="2400" height="1920" alt="13 original characters and four modeling styles" data-alt="13 位原创角色图鉴与四种画风对比"></a>
   </figure>
   <figure>
     <figcaption data-zh="四边磁吸停靠 · 给代码留出空间">Dock on any edge to make room for code</figcaption>
@@ -227,6 +231,11 @@ figcaption{font-size:17px;padding:12px}
   <span>GNU GPL-3.0</span>
   <a href="https://github.com/langty-lty/bosscat/releases" data-zh="历史版本">Releases</a>
   <a class="star" href="https://github.com/langty-lty/bosscat" data-zh="★ 在 GitHub 点星">★ Star on GitHub</a>
+  <div class="disclaimer">
+    <h3>Trademark &amp; Local Compatibility Disclaimer / 商标与本地兼容性免责声明</h3>
+    <p lang="en">BossCat performs local compatibility monitoring and status visualization only. All third-party AI tool, editor, and product names mentioned (such as Codex, Claude Code, Gemini, Cursor, Windsurf, ChatGPT, and DeepSeek) and their trademarks belong to their respective owners. These names are used solely to identify local compatibility monitoring. BossCat is an independent open-source project with no official affiliation, sponsorship, or endorsement from any third-party AI vendor. All built-in characters are original designs.</p>
+    <p lang="zh-CN">BossCat 仅进行本地兼容性监测与状态可视化。文中提及的所有第三方 AI 工具、编辑器及产品名称（如 Codex、Claude Code、Gemini、Cursor、Windsurf、ChatGPT、DeepSeek 等）及其商标均归各自权利人所有；这些名称仅用于说明本地兼容性监测对象。BossCat 是独立开源项目，与任何第三方 AI 厂商均无官方关联、赞助或背书关系。所有内置角色均为原创设计。</p>
+  </div>
 </footer>
 <script>
 const byId = id => document.getElementById(id)
@@ -235,10 +244,13 @@ const styles = [
   ['figurine-3d','3D Figurine','3D 手办'], ['hd-pixel','HD Pixel','高精像素']
 ]
 const crew = [
-  ['milk-dragon','Milk Dragon','奶龙'], ['overtime-cat','Overtime Cat','加班猫'],
-  ['lobster','Claude Lobster','小龙虾'], ['doubao','Soy Milk','豆奶'],
-  ['gpt-girl','GPT Girl','GPT 娘'], ['gemini-girl','Gemini Girl','Gemini 娘'],
-  ['whale','Whale Maid','鲸鱼娘'], ['nai-mao','Nai Cat','奶猫']
+  ['overtime-cat','Overtime Cat','加班猫'], ['lobster','Coding Lobster','小龙虾'],
+  ['doubao','Soy Milk','豆奶'], ['cyber-cat','Cyber Cat','赛博猫'],
+  ['whale','Whale Maid','鲸鱼娘'], ['gpt-girl','Silver Dragon','银龙娘'],
+  ['claude-girl','Scholar Girl','学者娘'], ['gemini-girl','Starcat Girl','星猫娘'],
+  ['grok-girl','Gothic Girl','哥特娘'], ['glm-girl','Ink Wolf','墨狼娘'],
+  ['qwen-girl','Cloud Hanfu','青云娘'], ['kimi-girl','Moonlight Girl','月光娘'],
+  ['ernie-girl','Bamboo Ink','竹墨娘']
 ]
 let zh = navigator.language.toLowerCase().startsWith('zh')
 try {

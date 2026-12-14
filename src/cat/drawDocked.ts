@@ -1,5 +1,5 @@
 import { drawDeskOrnaments, drawSideDeskOrnaments, type DeskDecorState } from "./deskDecor";
-import { isCustomCharacterId, type AgentSession, type CharacterId, type DockMode, type ModelStyleId } from "../types/agent";
+import { type AgentSession, type CharacterId, type DockMode, type ModelStyleId } from "../types/agent";
 import { drawCharacterHand, visibleHandSides } from "./characterHands";
 import { waitingText, type Language } from "../i18n";
 import type { CatSkin } from "./skins";
@@ -48,9 +48,7 @@ export function drawDocked(ctx: CanvasRenderingContext2D, dock: DockMode, sessio
   ctx.restore();
 
   const hands = visibleHandSides(character, modelStyle);
-  const handsFreeTyping = typing && !isCustomCharacterId(character) && hands.length === 0;
-  const hop = handsFreeTyping ? Math.abs(Math.sin(t * 15)) * 2.5 : 0;
-  const peek = (side && state === "waiting" ? 5 : state === "coding" ? 3 + Math.sin(t * 13) * 2 : 0) + hop;
+  const peek = side && state === "waiting" ? 5 : state === "coding" ? 3 + Math.sin(t * 13) * 2 : 0;
   ctx.save(); ctx.translate(128, side ? -22 - peek : -10 + peek); ctx.scale(0.66, 0.66); ctx.translate(-150, 0);
   // Crop the sprite above the keyboard rail; custom portraits retain their body renderer.
   ctx.beginPath(); ctx.roundRect(60, 12, 200, 145, [18, 18, 35, 35]); ctx.clip();
@@ -70,16 +68,6 @@ export function drawDocked(ctx: CanvasRenderingContext2D, dock: DockMode, sessio
       const travel = (t * 35 + i * 9) % 20;
       label(state === "tool" ? "⌕" : "✦", 83 + i * 22, inward(119 + travel), accent, 7 + i % 3);
     }
-  }
-  if (handsFreeTyping) {
-    ctx.save(); ctx.shadowColor = accent; ctx.shadowBlur = 3;
-    ctx.strokeStyle = accent; ctx.lineWidth = 0.8;
-    for (const s of [-1, 1]) {
-      if (-s * Math.sin(t * 15) <= 0.15) continue;
-      oval(128 + s * (side ? 44 : 24), side ? 83 : 104, 5, 2, `${accent}66`);
-      ctx.stroke();
-    }
-    ctx.restore();
   }
   for (const hand of hands) {
     const tap = typing ? Math.sin(t * 17 + hand * Math.PI / 2) * 3.2 : Math.sin(t * 2);

@@ -6,62 +6,6 @@ type Lines = Record<Mood, readonly (readonly [string, string])[]>;
 export interface CatReaction { text: string; until: number; pettedUntil?: number; pet?: boolean }
 
 const lines: Record<BuiltInCharacterId, Lines> = {
-  "nai-wa": {
-    idle: [["脖子长好偷看别人", "Long neck. Copying your work."], ["呆若木鸡薪水照拿", "Blank stare. Full paycheck."]],
-    coding: [["看不懂但先敲为敬", "No clue. Typing respectfully."], ["脖子伸长也看不懂", "Long neck, zero understanding."]],
-    error: [["坏了，装死混过去", "Play dead. Collect paycheck."], ["脖子缩了锅也甩了", "Neck in. Blame out."]],
-    done: [["草率交差，下一题", "Half-baked. Next ticket."], ["伸个脖子就算验收", "Neck stretched. QA complete."]],
-    pet: [["拍扁了算工伤啊", "Flatten me? Workers' comp."], ["脖子按次收费谢谢", "Neck pats billed per touch."]],
-  },
-  "nai-dan": {
-    idle: [["彻底躺平，勿扶", "Flat out. No resuscitation."], ["一颗蛋能有什么坏心思", "Just an egg. With bad ideas."]],
-    coding: [["没手全靠意念编程", "No hands. Just vibes and bugs."], ["键盘滚一圈算写了", "Rolled on keys. Code done."]],
-    error: [["完蛋，真成完蛋了", "Egg.exe is officially fried."], ["壳裂了，项目也裂了", "Cracked shell. Cracked build."]],
-    done: [["滚去下班咯~", "Rolling out. Not my problem."], ["交了，别问熟没熟", "Shipped. Don't check the yolk."]],
-    pet: [["再盘真要秃了!", "Keep rubbing. I'll go bald!"], ["轻点，工伤算你的", "Crack me, pay the damages."]],
-  },
-  "nai-dou": {
-    idle: [["表面微笑内心骂娘", "Smiles out. Swears in."], ["给多少钱干多少活", "Minimum wage, minimum bean."]],
-    coding: [["笑嘻嘻地写Bug", "Smiling while shipping bugs."], ["豆大点工资还想咋样", "Bean pay buys bean code."]],
-    error: [["裂开了，字面意思", "I'm split. Literally."], ["笑不出来了赔钱", "Smile crashed. Refund me."]],
-    done: [["糊弄学大师结业!", "Master of barely good enough."], ["笑着交差笑着跑路", "Smile, ship, flee the scene."]],
-    pet: [["别戳，笑僵了都", "Stop poking. Smile's stuck."], ["捏豆收费不开发票", "Bean squeezing: cash only."]],
-  },
-  "xiao-nai-wa": {
-    idle: [["张开双手准备摆烂", "Arms open. Work rejected."], ["今天也在快乐摸鱼", "Paid to croak. Dream job."]],
-    coding: [["乱按键盘做法中", "Keyboard ritual. No skill."], ["呱两声假装有进度", "Two croaks. Call it progress."]],
-    error: [["妈妈我把库搞炸了", "Mom, I nuked the database."], ["池子炸了先跳为敬", "Pond's on fire. Time to hop."]],
-    done: [["芜湖！下班起飞!", "Ribbit! Clock-out speedrun."], ["呱完交差，禁止返工", "Croaked and shipped. No redo."]],
-    pet: [["抱一下五块钱谢谢", "Hugs cost five bucks. Thanks."], ["呱也要收费的老板", "Even the ribbits cost extra."]],
-  },
-  "nai-mao": {
-    idle: [["猫猫不语只是一味摆烂", "Silent cat. Loud refusal."], ["揣手手看你改Bug", "Paws tucked. Fix your own bug."]],
-    coding: [["猫爪乱踩也能编译", "Walked on keys. It compiled."], ["踩一脚算一次提交", "One paw stomp, one commit."]],
-    error: [["键盘自己动的手!", "Keyboard did it. Ask the keys."], ["喵的，锅别往猫身上甩", "Don't blame the damn cat."]],
-    done: [["搞定，猫粮拿来", "Done. Kibble. Now."], ["交了，罐头先结一下", "Shipped. Settle the tuna bill."]],
-    pet: [["撸猫按分钟计费", "Purrs billed by the minute."], ["摸够没，猫粮续上", "Done petting? Refill the bowl."]],
-  },
-  "nai-gou": {
-    idle: [["舔狗写码一无所有", "Good dog. Bad salary."], ["摇尾巴不代表想加班", "Wags aren't overtime consent."]],
-    coding: [["含泪接下第8版需求", "Spec v8. Tail down, tears up."], ["老板扔的锅也得叼", "Good dog. Fetching more blame."]],
-    error: [["汪的一声哭出来", "Woof. That was a cry for help."], ["锅比饭盆还大啊", "Blame bowl bigger than dinner."]],
-    done: [["交差！快夸我快夸", "Shipped! Praise me, damn it."], ["代码叼来了饭呢", "Code fetched. Where's food?"]],
-    pet: [["摸头管饭我就干", "Pats and food. Then we talk."], ["尾巴摇累了加鸡腿", "Tail's tired. Add a drumstick."]],
-  },
-  "nai-cha": {
-    idle: [["三分糖七分摆烂", "30% sugar. 70% doing nothing."], ["脑子进奶茶了勿扰", "Brain full of boba. Go away."]],
-    coding: [["再催泼你一身奶茶", "Rush me, wear the milk tea."], ["珍珠都比需求有逻辑", "Boba has better logic."]],
-    error: [["翻车了，洒了一地", "Build spilled. Sticky mess."], ["这锅奶茶我不背", "Not my tea-stained disaster."]],
-    done: [["全糖去冰，准点下班", "Full sugar. Zero overtime."], ["封口交付别再戳了", "Sealed. Quit poking."]],
-    pet: [["别晃！珍珠要吐了", "Stop shaking. Boba feels sick."], ["摸坏奶盖照价赔偿", "Break the foam, pay up."]],
-  },
-  "sigma-nai": {
-    idle: [["强者从不看文档", "Docs are for mere mortals."], ["注释是弱者才写的", "Comments? My biceps explain."]],
-    coding: [["硬刚生产环境不解释", "Rawdogging prod. No questions."], ["测试不跑胸肌来保", "Tests skipped. Pecs approved."]],
-    error: [["报错？是编译器错了", "Compiler's wrong. I'm jacked."], ["代码没错世界错了", "Code's fine. Reality broke."]],
-    done: [["基操勿6，退下吧", "Basic stuff. Stop clapping."], ["单手上线双手插兜", "One-hand deploy. Both pockets."]],
-    pet: [["别摸，影响我练胸", "Hands off. Chest day."], ["胸肌不保修别乱按", "Pecs have no warranty. Stop."]],
-  },
   "overtime-cat": {
     idle: [["老板画饼我摸鱼", "Boss sells hype. I sell naps."], ["带薪发呆，勿扰", "Paid to stare. Go away."]],
     coding: [["能跑就行别乱动!", "Touch it, you own it."], ["这屎山谁写的啊", "Who built this pile of crap?"], ["又改需求？毁灭吧", "New specs again? End me."]],
@@ -69,18 +13,11 @@ const lines: Record<BuiltInCharacterId, Lines> = {
     done: [["糊弄完了快下班!", "Good enough. Clock out now!"], ["跑通了！别问原理", "It works! Don't ask me how."]],
     pet: [["光摸头不涨薪是吧", "Pats again? Where's my raise?"], ["再摸算你加班费", "Extra pats billed as overtime."]],
   },
-  "milk-dragon": {
-    idle: [["摸鱼才是第一生产力", "Slacking is peak productivity."], ["先吃饱再假装干活", "Eat first. Fake work later."]],
-    coding: [["瞎敲一通碰碰运气", "Mashing keys. Trust the carbs."], ["吃饱撑着写Bug", "Full belly. Fresh bugs."]],
-    error: [["代码把脑子干烧了", "Code fried my last brain cell."], ["烤糊了不包退啊", "Burnt code. No refunds."]],
-    done: [["居然没崩？我真牛", "Didn't crash? I'm a genius."], ["能跑了蛋糕端上来", "It runs. Bring the cake."]],
-    pet: [["摸我可以别摸我饼", "Pat me. Hands off my cake."], ["摸头不能抵饭钱啊", "Pats won't cover my food bill."]],
-  },
   doubao: {
     idle: [["脑子空空，全是豆浆", "No thoughts. Only soy milk."], ["圆润是为了方便滚", "Round for a quick getaway."]],
     coding: [["两眼一闭就是糊", "Eyes shut. Ship the paste."], ["豆浆搅匀当思考了", "Soy stirred. Thought done."]],
     error: [["坏了，脑浆摇匀了", "Oops. Brain is soy mush now."], ["糊锅了还问什么原理", "It's burnt. Quit asking how."]],
-    done: [["包熟了，端走吧", "Bun's cooked. Take it and go."], ["凑合吃吧别挑刺", "Edible enough. Quit whining."]],
+    done: [["豆浆打好了，端走吧", "Soy milk ready. Take it away."], ["凑合吃吧别挑刺", "Edible enough. Quit whining."]],
     pet: [["别捏了豆浆要洒了", "Quit squeezing. Spill risk."], ["捏坏了不负责补脑", "Pop my brain? You're buying."]],
   },
   lobster: {
@@ -134,14 +71,14 @@ const lines: Record<BuiltInCharacterId, Lines> = {
   },
   "glm-girl": {
     idle: [["冷静看着你瞎折腾", "Calmly judging your nonsense."], ["在算了别催命了", "Computing. Quit pinging me."]],
-    coding: [["智谱清言：建议重开", "Clear advice: start over."], ["狼耳听够了画饼声", "Wolf ears tired of empty hype."]],
+    coding: [["墨狼建议：从头再来", "Clear advice: start over."], ["狼耳听够了画饼声", "Wolf ears tired of empty hype."]],
     error: [["逻辑闭环式报错!", "A perfect loop of failure!"], ["推理半天推出个锅", "Much reasoning. More blame."]],
     done: [["满分交卷，别改了", "Full marks. Stop editing."], ["狼尾一甩下班了", "Tail flick. Shift over."]],
     pet: [["高冷人设要崩了喂", "My cool persona is collapsing."], ["尾巴摇了不代表原谅", "Tail wags. Grudge stays."]],
   },
   "qwen-girl": {
     idle: [["神仙也救不了这需求", "Gods can't save this spec."], ["掐指一算今天宜摸鱼", "Today's fortune: dodge work."]],
-    coding: [["千问万问不如不问", "A thousand asks. Zero sense."], ["施法中别给我加需求", "Casting. Stop adding scope."]],
+    coding: [["反复追问不如动手", "Less asking. More doing."], ["施法中别给我加需求", "Casting. Stop adding scope."]],
     error: [["渡劫失败，报错了", "Ascension failed. Stack trace."], ["这屎山仙术也净不了", "No spell can clean this repo."]],
     done: [["施法完毕，能跑就行", "Spell done. It runs. Take it."], ["收扇跑路概不返修", "Fan shut. No bug-fix warranty."]],
     pet: [["发髻乱了赔钱啊", "Mess up my bun, pay damages."], ["摸仙女得先交香火钱", "Fairy pats need an offering."]],

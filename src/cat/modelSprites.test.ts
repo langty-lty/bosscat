@@ -22,13 +22,18 @@ afterEach(() => {
 });
 
 describe("model sprite assets", () => {
+  it.each(MODEL_STYLE_IDS)("ships exactly the 13 surviving portraits in %s", async (style) => {
+    const moduleName = "node:fs";
+    const fs: { readdirSync(path: string): string[] } = await import(moduleName);
+    expect(fs.readdirSync(`public/models/${style}`).sort()).toEqual(CHARACTER_IDS.map((id) => `${id}.png`).sort());
+  });
   it.each(MODEL_STYLE_IDS.flatMap((style) => CHARACTER_IDS.map((character) => ({ style, character }))))("resolves $style / $character", ({ style, character }) => {
     expect(modelSpriteUrl(style, character)).toBe(`/models/${style}/${character}.png`);
   });
-  it.each(MODEL_STYLE_IDS)("preloads all 22 Retina front-facing portraits for %s without replacing their dimensions", async (style) => {
+  it.each(MODEL_STYLE_IDS)("preloads all 13 Retina front-facing portraits for %s without replacing their dimensions", async (style) => {
     vi.stubGlobal("Image", SpriteImage);
     const ready = preloadModelSprites(style, [...CHARACTER_IDS, "custom:portrait"]);
-    expect(SpriteImage.created).toHaveLength(22);
+    expect(SpriteImage.created).toHaveLength(13);
     SpriteImage.created.forEach((image) => image.load());
     await ready;
     CHARACTER_IDS.forEach((character, index) => {
@@ -36,7 +41,7 @@ describe("model sprite assets", () => {
       expect(image).toBe(SpriteImage.created[index]);
       expect(image).toMatchObject({ src: modelSpriteUrl(style, character), naturalWidth: 576, naturalHeight: 544 });
     });
-    expect(SpriteImage.created).toHaveLength(22);
+    expect(SpriteImage.created).toHaveLength(13);
   });
   it.each(["/nested", "/nested/", "/nested///", ""])("normalizes the deployment base %s", (base) => {
     vi.stubEnv("BASE_URL", base);

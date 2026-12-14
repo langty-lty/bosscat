@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AGENT_STATES, CHARACTER_IDS, MODEL_STYLE_IDS, type BuiltInCharacterId } from "../types/agent";
 import { getCharacterSkin } from "./characters";
 import {
-  HAND_ARCHETYPES, NO_KEYBOARD_HAND_IDS, characterHandRig, clearHandSpriteCache, deskHandPose, drawCharacterHand, getLoadedHandSprite, getPreparedHandSprite,
+  HAND_ARCHETYPES, characterHandRig, clearHandSpriteCache, deskHandPose, drawCharacterHand, getLoadedHandSprite, getPreparedHandSprite,
   handArchetypeForCharacter, handSpriteUrl, setHandSpriteForTest, visibleHandSides, type HandArchetype,
 } from "./characterHands";
 import { paletteFilterForSkin } from "./modelSprites";
@@ -14,20 +14,19 @@ const expected: Record<BuiltInCharacterId, HandArchetype> = {
   "claude-girl": "poet-cream", "glm-girl": "blazer-dark", "grok-girl": "blazer-dark",
   "gemini-girl": "poet-cream", "kimi-girl": "blazer-dark", whale: "maid-blue",
   "overtime-cat": "cat-ginger", "cyber-cat": "cat-cyber", doubao: "mochi-white", lobster: "lobster-claw",
-  "milk-dragon": "dough-yellow", "nai-wa": "dough-yellow", "nai-dan": "dough-yellow",
-  "nai-dou": "dough-yellow", "xiao-nai-wa": "dough-yellow", "nai-mao": "dough-yellow",
-  "nai-gou": "dough-yellow", "nai-cha": "dough-yellow", "sigma-nai": "dough-yellow",
 };
 
 afterEach(() => { clearHandSpriteCache(); vi.unstubAllGlobals(); });
 
 describe("painted forearms", () => {
-  it("resolves all 88 character/style pairs to the 36 shipped sprites", async () => {
+  it("resolves all 52 character/style pairs to the 32 shipped sprites across eight archetypes", async () => {
     const moduleName = "node:fs";
-    const fs: { existsSync(path: string): boolean } = await import(moduleName);
+    const fs: { existsSync(path: string): boolean; readdirSync(path: string): string[] } = await import(moduleName);
     const urls = new Set<string>();
-    expect(CHARACTER_IDS).toHaveLength(22);
+    expect(CHARACTER_IDS).toHaveLength(13);
+    expect(HAND_ARCHETYPES).toHaveLength(8);
     expect(new Set(HAND_ARCHETYPES)).toEqual(new Set(Object.values(expected)));
+    for (const style of MODEL_STYLE_IDS) expect(fs.readdirSync(`public/models/hands/${style}`).sort()).toEqual(HAND_ARCHETYPES.map((id) => `${id}.png`).sort());
     for (const style of MODEL_STYLE_IDS) for (const character of CHARACTER_IDS) {
       expect(handArchetypeForCharacter(character)).toBe(expected[character]);
       const url = handSpriteUrl(style, character);
@@ -35,7 +34,7 @@ describe("painted forearms", () => {
       expect(fs.existsSync(`public${url}`), url).toBe(true);
       urls.add(url);
     }
-    expect(urls.size).toBe(36);
+    expect(urls.size).toBe(32);
   });
 
   it("shares pending and failed requests by URL until cleared", () => {
@@ -65,8 +64,7 @@ describe("painted forearms", () => {
   it.each(MODEL_STYLE_IDS)("preserves existing limbs and applies each %s portrait palette", style => {
     expect(visibleHandSides("custom:avatar", style)).toEqual([]);
     for (const character of CHARACTER_IDS) {
-      const sides = NO_KEYBOARD_HAND_IDS.some(id => id === character) ? [] :
-        character === "overtime-cat" && style === "gacha-chibi" ? [-1] : [-1, 1];
+      const sides = character === "overtime-cat" && style === "gacha-chibi" ? [-1] : [-1, 1];
       expect(visibleHandSides(character, style)).toEqual(sides);
       const image = { complete: true, naturalWidth: 192 } as HTMLImageElement;
       setHandSpriteForTest(handSpriteUrl(style, character), image);
@@ -99,12 +97,8 @@ describe("painted forearms", () => {
     }
   });
 
-  it("uses only the painted limbs for all eight Milk Family portraits", () => {
-    expect(NO_KEYBOARD_HAND_IDS).toEqual(["sigma-nai", "xiao-nai-wa", "nai-dan", "nai-dou", "nai-cha", "nai-wa", "nai-mao", "nai-gou"]);
-  });
-
   it.each(MODEL_STYLE_IDS)("aligns mirrored %s cuffs to the outer arms", style => {
-    const spans = { lobster: 35, "milk-dragon": 33, doubao: 33, "overtime-cat": 32, "cyber-cat": 30,
+    const spans = { lobster: 35, doubao: 33, "overtime-cat": 32, "cyber-cat": 30,
       "qwen-girl": 28, "kimi-girl": 25, whale: 27 };
     for (const character of Object.keys(spans) as (keyof typeof spans)[]) {
       const [left, right] = ([-1, 1] as const).map(side => deskHandPose(side, "idle", 0, 0, 0, 0, 201, 0, character, style));

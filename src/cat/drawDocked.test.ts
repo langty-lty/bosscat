@@ -1,5 +1,5 @@
 import { PORTRAIT_MESH_TRIANGLES } from "./portraitMesh";
-import { NO_KEYBOARD_HAND_IDS, clearHandSpriteCache, handSpriteUrl, setHandSpriteForTest } from "./characterHands";
+import { clearHandSpriteCache, handSpriteUrl, setHandSpriteForTest } from "./characterHands";
 import { computeDeskDecor } from "./deskDecor";
 import * as deskThemes from "./deskThemes";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -277,7 +277,7 @@ it.each(MODEL_STYLE_IDS)("renders compact %s hands on all three edge keyboards",
     drawDocked(frame.ctx, dock, session, getCharacterSkin(character, "tuxedo"), 0,
       { particles: [], state: "idle", enteredAt: 0, lastSpawn: 0 }, false, "en", character, 0, undefined, false, undefined, "retro-cream", false, style);
     const hands = frame.images.filter(entry => entry.args[0] === image);
-    const count = NO_KEYBOARD_HAND_IDS.some(id => id === character) ? 0 : character === "overtime-cat" && style === "gacha-chibi" ? 1 : 2;
+    const count = character === "overtime-cat" && style === "gacha-chibi" ? 1 : 2;
     expect(hands).toHaveLength(count);
     const size = character === "lobster" ? 23 : AI_GIRL_CHARACTER_IDS.some(id => id === character) ? 20 : 21;
     hands.forEach(({ args, matrix, smoothing, quality }, index) => {
@@ -305,22 +305,5 @@ it.each(["coding", "tool"] as const)("rocks the compact portrait and alternates 
     expect(left.matrix[4]).toBeCloseTo(98 + Math.cos(t * 5 - 1) * 1.8);
     expect(left.matrix[5]).toBeCloseTo(103 - Math.cos(t * 17) * 3.2);
     expect(left.matrix[5] + right.matrix[5]).toBeCloseTo(206);
-  }
-});
-
-it.each(NO_KEYBOARD_HAND_IDS)("alternates glowing edge keys without drawing %s hands", character => {
-  const image = { complete: true, naturalWidth: 192 } as HTMLImageElement;
-  setHandSpriteForTest(handSpriteUrl("gacha-chibi", character), image);
-  for (const dock of ["top", "left", "right"] as const) for (const state of ["coding", "tool"] as const) {
-    const { session } = createCat("edge", "codex", state, 1, character);
-    for (const s of [-1, 1]) {
-      const frame = recordingContext();
-      drawDocked(frame.ctx, dock, session, getCharacterSkin(character, "tuxedo"), (2 + s) * Math.PI / 30,
-        { particles: [], state, enteredAt: 0, lastSpawn: 0 }, false, "en", character);
-      expect(frame.images.some(entry => entry.args[0] === image)).toBe(false);
-      expect(frame.ellipses).toContainEqual(expect.objectContaining({
-        x: 128 + s * (dock === "top" ? 24 : 44), y: dock === "top" ? 104 : 83, rx: 5, ry: 2,
-      }));
-    }
   }
 });
